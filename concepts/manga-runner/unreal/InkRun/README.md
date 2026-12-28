@@ -33,7 +33,7 @@ Things worth changing: `Tuning` in `Sim/InkTypes.h` (speeds, jump, ads), `Sim/In
 ## Check it without the engine
 
 ```
-Tools/check.sh           # strict compile, 2,400 checks, eight hours of simulated play
+Tools/check.sh           # strict compile, 2,500 checks, eight hours of simulated play
 Tools/check.sh preview   # renders thirteen moments with Blender into Saved/Preview
 ```
 

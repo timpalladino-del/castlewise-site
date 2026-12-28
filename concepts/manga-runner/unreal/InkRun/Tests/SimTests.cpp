@@ -1,6 +1,7 @@
 // Tests for the engine-free core. Run with Tools/check.sh.
 #include "../Source/InkRun/Sim/InkAutoPilot.h"
 #include "../Source/InkRun/Sim/InkGame.h"
+#include "../Source/InkRun/Sim/InkHud.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -200,8 +201,75 @@ static int Soak(uint64_t From, uint64_t To)
 	return Failed ? 1 : 0;
 }
 
+/// Draws a page the way the engine does and finds things on it by the words a player would read.
+struct Screen
+{
+	Hud H; Canvas C; DrawList L;
+	Screen() { H.Measure = [](const std::string& S, Font, float Size) { return static_cast<float>(S.size()) * Size * 0.45f; }; }
+	void Draw(const Game& G) { L.clear(); H.Draw(G, C, L); }
+	void Run(Game& G, float Seconds) { for (float t = 0.f; t < Seconds; t += 1.f / 60.f) { G.Tick(1.f / 60.f); H.Tick(G, G.TakeEvents(), 1.f / 60.f); } Draw(G); }
+	const DrawCmd* Find(const std::string& Words) const { for (const DrawCmd& D : L) if (D.bText && D.Text.find(Words) != std::string::npos) return &D; return nullptr; }
+	bool Press(Game& G, const std::string& Words) { Draw(G); const DrawCmd* D = Find(Words); if (!D) return false; const float X = D->x, Y = D->y; H.PointerDown(G, X, Y); H.PointerUp(G, X, Y); Draw(G); return true; }
+	void Drag(Game& G, float Dx, float Dy) { Draw(G); H.PointerDown(G, 540.f, 1300.f); H.PointerMove(G, 540.f + Dx * 0.5f, 1300.f + Dy * 0.5f); H.PointerMove(G, 540.f + Dx, 1300.f + Dy); H.PointerUp(G, 540.f + Dx, 1300.f + Dy); }
+	/// Every number finite, every triangle list whole, all words inside the page's width.
+	bool Sound() const
+	{
+		for (const DrawCmd& D : L)
+		{
+			if (D.Verts.size() % 3 || (!D.bText && D.Verts.empty())) return false;
+			for (const Vertex& V : D.Verts) if (!std::isfinite(V.x) || !std::isfinite(V.y) || !(V.C.a >= 0.f && V.C.a <= 1.f)) return false;
+			if (D.bText && (!std::isfinite(D.x) || !std::isfinite(D.y) || !(D.Style.Size > 0.f) || D.Text.empty())) return false;
+		}
+		return true;
+	}
+};
+
+static void Pages()
+{
+	TEST(PagesTitle)
+	{ Game G; Screen S; Boot(G); S.Run(G, 1.f); CHECK(S.Find("TAP TO RUN")); CHECK(S.Find(Story::Build)); CHECK(S.Sound()); CHECK(S.Press(G, "SOUND: ON")); CHECK(!G.Save.bSoundOn); CHECK(S.Press(G, "SOUND: OFF")); CHECK(G.Save.bSoundOn); CHECK(S.Press(G, "TAP TO RUN")); CHECK(G.State() == GameState::Running); }
+	TEST(PagesWardrobe)
+	{
+		Game G; Screen S; G.Save.Bank = 350; Boot(G); S.Run(G, 1.f); CHECK(S.Press(G, "WARDROBE")); CHECK(S.H.IsWardrobeOpen()); CHECK(S.Sound());
+		CHECK(S.Press(G, "BUY 800")); CHECK(G.Save.Outfit == "default"); CHECK(G.Save.Bank == 350);                 // cannot afford it
+		CHECK(S.Press(G, "BUY 300")); CHECK(G.Save.Outfit == "delivery"); CHECK(G.Save.Bank == 50);
+		S.H.PointerDown(G, 540.f, 60.f); S.H.PointerUp(G, 540.f, 60.f); CHECK(G.State() == GameState::Idle);          // a stray tap here does not start a run
+		CHECK(S.Press(G, "BACK")); CHECK(!S.H.IsWardrobeOpen()); CHECK(!S.H.Back(G));
+	}
+	TEST(PagesSwipe)
+	{
+		Game G; Screen S; Boot(G); G.StartRun(); S.Run(G, 0.2f);
+		S.Drag(G, 200.f, 20.f); S.Run(G, 0.05f); CHECK(G.Lane() == 2); S.Drag(G, -200.f, 20.f); S.Run(G, 0.05f); CHECK(G.Lane() == 1);
+		S.Drag(G, 10.f, 8.f); S.Run(G, 0.05f); CHECK(G.Lane() == 1); CHECK(!G.IsAirborne());                         // a small wobble is not a swipe
+		S.Drag(G, 10.f, -200.f); S.Run(G, 0.05f); CHECK(G.IsAirborne());
+		S.H.PointerDown(G, 540.f, 1300.f); S.H.PointerCancel(); S.H.PointerMove(G, 900.f, 1300.f); S.Run(G, 0.05f); CHECK(G.Lane() == 1);
+	}
+	TEST(PagesPause)
+	{ Game G; Screen S; Boot(G); G.StartRun(); S.Run(G, 0.3f); CHECK(S.Press(G, "II")); CHECK(G.State() == GameState::Paused); S.Run(G, 0.3f); CHECK(S.Sound()); CHECK(S.H.Back(G)); CHECK(G.State() == GameState::Running); CHECK(S.H.Back(G)); S.H.Confirm(G); CHECK(G.State() == GameState::Running); }
+	TEST(PagesAfterACrash)
+	{
+		const OnePattern Wall(ItemKind::Wall); Game G; Screen S; G.Patterns = &Wall.P; Boot(G); G.StartRun();
+		for (int i = 0; i < 6000 && G.State() != GameState::Revive; ++i) { S.Run(G, 1.f / 60.f); if (!S.Sound()) { CHECK(!"broken page"); break; } }
+		CHECK(G.State() == GameState::Revive); S.Run(G, 0.5f);
+		const DrawCmd* K = S.Find("KEEP RUNNING"); CHECK(K);
+		if (K) { S.H.PointerDown(G, K->x, K->y); S.H.PointerUp(G, 20.f, 20.f); CHECK(!G.IsAdPlaying()); }              // sliding off a button lets go of it
+		CHECK(S.Press(G, "KEEP RUNNING")); CHECK(G.IsAdPlaying()); S.Run(G, 3.5f); CHECK(G.State() == GameState::Running);
+		for (int i = 0; i < 6000 && G.State() != GameState::Revive && G.State() != GameState::Results; ++i) S.Run(G, 1.f / 60.f);
+		if (G.State() == GameState::Revive) { S.Run(G, 0.5f); CHECK(S.Press(G, "Give up") || S.Press(G, "GIVE UP")); }
+		S.Run(G, 0.6f); CHECK(G.State() == GameState::Results); CHECK(S.Sound()); CHECK(S.Press(G, "TITLE PAGE")); CHECK(G.State() == GameState::Idle);
+	}
+	TEST(PagesFit)
+	for (const Canvas& C : { Canvas{ 1080.f, 1920.f, 0.f, 0.f }, Canvas{ 1080.f, 2340.f, 130.f, 90.f }, Canvas{ 1440.f, 1920.f, 60.f, 40.f }, Canvas{ 3413.f, 1920.f, 0.f, 0.f } })
+	{
+		Game G; Screen S; S.C = C; Boot(G); S.Run(G, 1.f);
+		for (const char* W : { "TAP TO RUN", "WARDROBE", "SOUND", "INK RUN" }) { const DrawCmd* D = S.Find(W); CHECK(D && D->y > C.SafeTop + 20.f && D->y < C.H - C.SafeBottom - 20.f && D->x > 100.f && D->x < C.W - 100.f); }
+		G.StartRun(); S.Run(G, 0.5f); const DrawCmd* P = S.Find("II"); CHECK(P && P->x < C.W - 40.f && P->y > C.SafeTop + 40.f); CHECK(S.Sound());
+	}
+}
+
 int main(int argc, char** argv)
 {
 	if (argc == 4 && !std::strcmp(argv[1], "soak")) return Soak(static_cast<uint64_t>(std::atoi(argv[2])), static_cast<uint64_t>(std::atoi(argv[3])));
+	Pages();
 	return Unit();
 }
