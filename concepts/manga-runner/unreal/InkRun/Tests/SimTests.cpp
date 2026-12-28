@@ -1,0 +1,207 @@
+// Tests for the engine-free core. Run with Tools/check.sh.
+#include "../Source/InkRun/Sim/InkAutoPilot.h"
+#include "../Source/InkRun/Sim/InkGame.h"
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
+#include <set>
+
+using namespace InkRun;
+
+static int Passed = 0, Failed = 0;
+static const char* Name = "";
+#define CHECK(X) do { if (X) Passed++; else { Failed++; std::printf("  FAIL %s: %s (line %d)\n", Name, #X, __LINE__); } } while (0)
+#define TEST(N) Name = #N;
+
+static void Boot(Game& G, uint64_t Seed = 5) { G.Boot(Seed); }
+static void Run(Game& G, float Seconds, float Dt = 1.f / 60.f) { for (float t = 0.f; t < Seconds; t += Dt) G.Tick(Dt); }
+static bool Near(float A, float B, float E = 0.01f) { return std::fabs(A - B) <= E; }
+
+/// One pattern repeated forever, so a test can meet a known obstacle.
+struct OnePattern { std::vector<Pattern> P; explicit OnePattern(ItemKind K, int Lane = 1, float H = 0.f) { P.resize(1); P[0].Length = 60.f; P[0].Add(K, Lane, 0.f, H); } };
+
+static float DistanceTo(const Game& G, ItemKind K) { float Z = 1e9f; for (const Item& I : G.Items()) if (I.Kind == K && I.bVisible && I.Pos.z > -0.3f) Z = std::min(Z, I.Pos.z); return Z; }
+/// Runs until the obstacle is this close, then acts.
+static void Meet(Game& G, ItemKind K, float At, Swipe S) { for (int i = 0; i < 4000 && DistanceTo(G, K) > At && G.State() == GameState::Running; ++i) G.Tick(1.f / 120.f); if (S != Swipe::None) G.OnSwipe(S); }
+
+static int Unit()
+{
+	const Tuning T;
+	TEST(Tuning)
+	CHECK(Near(T.SpeedAt(0, false, false), 13.f)); CHECK(T.SpeedAt(5000, false, false) > T.SpeedAt(500, false, false)); CHECK(T.SpeedAt(1e6f, false, false) <= 26.001f);
+	CHECK(Near(T.SpeedAt(0, false, true), 13.f * 1.7f)); CHECK(T.SpeedAt(1000, true, false) < T.SpeedAt(1000, false, false));
+	CHECK(Near(T.PatternGapAt(0, false), 12.f)); CHECK(T.PatternGapAt(1e6f, false) >= 5.999f); CHECK(T.PatternGapAt(0, true) > T.PatternGapAt(0, false));
+	CHECK(Thousands(0) == "0"); CHECK(Thousands(999) == "999"); CHECK(Thousands(6484) == "6,484"); CHECK(Thousands(1234567) == "1,234,567"); CHECK(Thousands(-1000) == "-1,000");
+
+	TEST(Patterns)
+	CHECK(DefaultPatterns().size() == 17);
+	for (const Pattern& P : DefaultPatterns())
+	{
+		CHECK(!P.Entries.empty()); CHECK(P.Weight > 0.f);
+		// at every depth at least one lane is not a train
+		for (float Z = -5.f; Z < P.Length + 6.f; Z += 0.5f)
+		{
+			bool Blocked[3] = {};
+			for (const PatternEntry& E : P.Entries) if (E.Kind == ItemKind::Wall && Z >= E.ZOffset && Z <= E.ZOffset + 6.f) Blocked[E.Lane] = true;
+			CHECK(!(Blocked[0] && Blocked[1] && Blocked[2]));
+		}
+		for (const PatternEntry& E : P.Entries) { CHECK(E.Lane >= 0 && E.Lane <= 2); CHECK(E.Height >= -0.001f); }
+	}
+
+	TEST(SaveRoundTrip)
+	{
+		SaveData A; A.BestDistance = 6484; A.Bank = 4120; A.bSoundOn = false; A.Owned.push_back("ronin"); A.Outfit = "ronin"; A.RecentRunSeconds = { 8.5f, 12.f }; A.Sessions = 26;
+		A.bStarterBought = true; A.RewardedWatched = 4; A.LastInterstitialUnix = 1792879200; A.InterstitialTimes = { 1792879200, 1792879900 }; Missions::EnsureDay(A, "2026-10-25"); A.Missions[1].Progress = 1;
+		const SaveData B = SaveData::FromText(A.ToText());
+		CHECK(B.ToText() == A.ToText()); CHECK(B.BestDistance == 6484); CHECK(B.Outfit == "ronin"); CHECK(B.Missions.size() == 3); CHECK(B.Missions[1].Progress == 1);
+		const SaveData Junk = SaveData::FromText("best=abc\nnonsense\noutfit=crown\nbank=999999999999999\nmission=x\n\n=\n");
+		CHECK(Junk.BestDistance == 0); CHECK(Junk.Outfit == "default"); CHECK(Junk.Owns("default")); CHECK(Junk.Bank == 2000000000); CHECK(Junk.Missions.empty());
+		CHECK(SaveData::FromText("").Owns("default"));
+	}
+
+	TEST(Assist)
+	{
+		SaveData S; CHECK(!S.ShouldAssist(T)); S.RecordRun(8, T); S.RecordRun(12, T); CHECK(!S.ShouldAssist(T)); S.RecordRun(5, T); CHECK(S.ShouldAssist(T)); S.RecordRun(45, T); CHECK(!S.ShouldAssist(T));
+	}
+
+	TEST(Missions)
+	{
+		SaveData S; CHECK(Missions::EnsureDay(S, "2026-10-25")); CHECK(!Missions::EnsureDay(S, "2026-10-25"));
+		std::set<std::string> Ids; for (const auto& V : Missions::View(S)) { Ids.insert(V.Id); CHECK(V.Target > 0); CHECK(!V.Text.empty()); } CHECK(Ids.size() == 3);
+		SaveData S2; Missions::EnsureDay(S2, "2026-10-25"); CHECK(S2.ToText() == S.ToText());
+		RunStats Big; Big.Jumps = Big.Coins = Big.Slides = Big.Smashes = Big.Revives = Big.CloseCalls = 9999; Big.Distance = 99999; Big.bReachedHarbor = true;
+		const MissionResult R = Missions::ApplyRun(S, Big); CHECK(R.Cleared.size() == 3); CHECK(R.CoinsEarned > 0); CHECK(Missions::ApplyRun(S, Big).CoinsEarned == 0);
+		std::set<std::string> Days; for (int d = 1; d < 29; ++d) { SaveData D; Missions::EnsureDay(D, "2026-02-" + std::to_string(d)); Days.insert(D.Missions[0].Id + D.Missions[1].Id + D.Missions[2].Id); } CHECK(Days.size() > 10);
+	}
+
+	TEST(AdPacing)
+	{
+		SaveData S; const long long Now = 1000000; S.Sessions = 3; CHECK(!AdPacing::CanShowInterstitial(S, T, Now)); S.Sessions = 4; CHECK(AdPacing::CanShowInterstitial(S, T, Now));
+		AdPacing::RecordInterstitial(S, Now); CHECK(!AdPacing::CanShowInterstitial(S, T, Now + 10)); CHECK(AdPacing::CanShowInterstitial(S, T, Now + 200));
+		for (int i = 0; i < 3; ++i) AdPacing::RecordInterstitial(S, Now + 200 * (i + 1)); CHECK(!AdPacing::CanShowInterstitial(S, T, Now + 1000)); CHECK(AdPacing::CanShowInterstitial(S, T, Now + 5000));
+		S.bAdFree = true; CHECK(!AdPacing::CanShowInterstitial(S, T, Now + 9000));
+	}
+
+	TEST(Wardrobe)
+	{
+		SaveData S; S.Bank = 299; CHECK(!Offers::BuyOrWear(S, "delivery")); CHECK(S.Bank == 299); S.Bank = 300; CHECK(Offers::BuyOrWear(S, "delivery")); CHECK(S.Bank == 0); CHECK(S.Outfit == "delivery");
+		CHECK(Offers::BuyOrWear(S, "default")); CHECK(Offers::BuyOrWear(S, "delivery")); CHECK(S.Bank == 0); CHECK(!Offers::BuyOrWear(S, "crown"));
+		SaveData N; N.Sessions = 1; CHECK(Offers::ShowStarterBundle(N)); Offers::GrantStarterBundle(N); Offers::GrantStarterBundle(N); CHECK(N.Bank == 1500); CHECK(N.Owns("delivery")); CHECK(!Offers::ShowStarterBundle(N));
+	}
+
+	TEST(TitleStandsStill)
+	{ Game G; Boot(G); Run(G, 2.f); CHECK(G.State() == GameState::Idle); CHECK(G.Run().Distance == 0.f); CHECK(G.Hero().bVisible); CHECK(!G.Crew().bVisible); CHECK(G.Items().size() >= 9); }
+
+	TEST(Barrier)
+	{
+		OnePattern O(ItemKind::Barrier);
+		{ Game G; G.Patterns = &O.P; Boot(G); G.StartRun(); Meet(G, ItemKind::Barrier, 1.f, Swipe::None); Run(G, 0.3f); CHECK(G.State() == GameState::Crashed); CHECK(G.LastCrashKind() == ItemKind::Barrier); }
+		{ Game G; G.Patterns = &O.P; Boot(G); G.StartRun(); Meet(G, ItemKind::Barrier, 4.f, Swipe::Up); Run(G, 0.8f); CHECK(G.State() == GameState::Running); CHECK(G.Run().CloseCalls == 1); CHECK(G.Run().Jumps == 1); }
+		{ Game G; G.Patterns = &O.P; Boot(G); G.StartRun(); Meet(G, ItemKind::Barrier, 9.f, Swipe::Left); Run(G, 1.2f); CHECK(G.State() == GameState::Running); CHECK(G.Run().CloseCalls == 0); }
+		{ Game G; G.Patterns = &O.P; Boot(G); G.StartRun(); Meet(G, ItemKind::Barrier, 3.f, Swipe::Down); Run(G, 0.5f); CHECK(G.State() == GameState::Crashed); }
+	}
+	TEST(Sign)
+	{
+		OnePattern O(ItemKind::Sign);
+		{ Game G; G.Patterns = &O.P; Boot(G); G.StartRun(); Meet(G, ItemKind::Sign, 1.f, Swipe::None); Run(G, 0.3f); CHECK(G.State() == GameState::Crashed); }
+		{ Game G; G.Patterns = &O.P; Boot(G); G.StartRun(); Meet(G, ItemKind::Sign, 4.f, Swipe::Down); Run(G, 0.8f); CHECK(G.State() == GameState::Running); CHECK(G.Run().Slides == 1); CHECK(G.Run().CloseCalls == 1); }
+		{ Game G; G.Patterns = &O.P; Boot(G); G.StartRun(); Meet(G, ItemKind::Sign, 4.f, Swipe::Up); Run(G, 0.8f); CHECK(G.State() != GameState::Running); }
+	}
+	TEST(Gap)
+	{
+		OnePattern O(ItemKind::Gap);
+		{ Game G; G.Patterns = &O.P; Boot(G); G.StartRun(); Meet(G, ItemKind::Gap, 1.f, Swipe::None); Run(G, 0.4f); CHECK(G.State() == GameState::Crashed); CHECK(G.LastCrashKind() == ItemKind::Gap); }
+		{ Game G; G.Patterns = &O.P; Boot(G); G.StartRun(); Meet(G, ItemKind::Gap, 3.f, Swipe::Up); Run(G, 0.8f); CHECK(G.State() == GameState::Running); }
+	}
+	TEST(Wall)
+	{
+		OnePattern O(ItemKind::Wall);
+		for (Swipe S : { Swipe::None, Swipe::Up, Swipe::Down }) { Game G; G.Patterns = &O.P; Boot(G); G.StartRun(); Meet(G, ItemKind::Wall, 3.f, S); Run(G, 0.8f); CHECK(G.State() != GameState::Running); }
+		Game G; G.Patterns = &O.P; Boot(G); G.StartRun(); Meet(G, ItemKind::Wall, 8.f, Swipe::Right); Run(G, 1.2f); CHECK(G.State() == GameState::Running); CHECK(Near(G.HeroPos().x, 2.f, 0.05f));
+	}
+	TEST(SlowFramesStillCollide)
+	for (float Fps : { 10.f, 15.f, 30.f, 60.f, 240.f })
+	{ OnePattern O(ItemKind::Barrier); Game G; G.Patterns = &O.P; Boot(G); G.StartRun(); for (int i = 0; i < 6000 && G.State() == GameState::Running && G.Run().Distance < 120.f; ++i) G.Tick(1.f / Fps); CHECK(G.State() == GameState::Crashed); CHECK(Near(G.Run().Distance, 94.4f, 0.6f)); }
+
+	TEST(PickupsAndDash)
+	{
+		OnePattern C(ItemKind::Coin); { Game G; G.Patterns = &C.P; Boot(G); G.StartRun(); Run(G, 9.f); CHECK(G.Run().Coins >= 1); }
+		// off-lane coins only come with a magnet
+		std::vector<Pattern> P(1); P[0].Length = 60.f; P[0].Add(ItemKind::Magnet, 1, 0.f, 0.6f).Add(ItemKind::Coin, 2, 12.f).Add(ItemKind::Coin, 0, 14.f);
+		{ Game G; G.Patterns = &P; Boot(G); G.StartRun(); Run(G, 9.5f); CHECK(G.Run().Coins == 2); }
+		std::vector<Pattern> D(1); D[0].Length = 60.f; D[0].Add(ItemKind::Dash, 1, 0.f, 0.6f).Add(ItemKind::Wall, 1, 20.f).Add(ItemKind::Barrier, 1, 40.f);
+		{ Game G; G.Patterns = &D; Boot(G); G.StartRun(); Meet(G, ItemKind::Dash, 0.f, Swipe::None); CHECK(G.IsDashing()); const float Before = G.Run().Distance; Run(G, 2.6f); CHECK(G.State() == GameState::Running); CHECK(G.Run().Smashes == 2); CHECK(G.Run().Distance - Before > 50.f); }
+	}
+
+	TEST(ReviveOnce)
+	{
+		OnePattern O(ItemKind::Barrier); Game G; G.Patterns = &O.P; Boot(G); G.StartRun(); Meet(G, ItemKind::Barrier, 0.5f, Swipe::None); Run(G, 0.2f); CHECK(G.State() == GameState::Crashed); CHECK(G.TimeScale() < 1.f);
+		Run(G, 1.f); CHECK(G.State() == GameState::Revive); G.RequestRevive(); G.RequestRevive(); CHECK(G.IsAdPlaying()); G.GiveUp(); CHECK(G.State() == GameState::Revive);
+		Run(G, 3.2f); CHECK(G.State() == GameState::Running); CHECK(G.Run().Revives == 1); CHECK(G.InvulnerableLeft() > 1.f); CHECK(G.Save.RewardedWatched == 1);
+		Meet(G, ItemKind::Barrier, 0.5f, Swipe::None); Run(G, 1.4f); CHECK(G.State() == GameState::Results); CHECK(G.Save.BestDistance > 100); CHECK(G.Result().bRecord);
+	}
+	TEST(CountdownGivesUp)
+	{ OnePattern O(ItemKind::Barrier); Game G; G.Patterns = &O.P; Boot(G); G.StartRun(); Run(G, 9.f); CHECK(G.State() == GameState::Revive); Run(G, 5.2f); CHECK(G.State() == GameState::Results); }
+
+	TEST(DoubleCoinsOnce)
+	{
+		std::vector<Pattern> P(1); P[0].Length = 60.f; P[0].Add(ItemKind::Coin, 1, -4.f).Add(ItemKind::Coin, 1, -2.f).Add(ItemKind::Barrier, 1, 4.f);
+		Game G; G.Patterns = &P; Boot(G); G.T.RevivesPerRun = 0; G.StartRun(); for (int i = 0; i < 1200 && G.State() != GameState::Results; ++i) G.Tick(1.f / 60.f); CHECK(G.State() == GameState::Results); CHECK(G.Run().Coins == 2);
+		const int Bank = G.Save.Bank; CHECK(G.CanDoubleCoins()); G.RequestDoubleCoins(); G.RequestDoubleCoins(); G.StartRun(); CHECK(G.State() == GameState::Results); Run(G, 3.2f); CHECK(G.Save.Bank == Bank + 2); CHECK(!G.CanDoubleCoins()); G.RequestDoubleCoins(); Run(G, 3.2f); CHECK(G.Save.Bank == Bank + 2);
+		G.BackToStart(); CHECK(G.State() == GameState::Idle);
+	}
+
+	TEST(PauseFreezes)
+	{ Game G; Boot(G); G.StartRun(); Run(G, 1.f); const float D = G.Run().Distance; G.Pause(); Run(G, 2.f); CHECK(G.Run().Distance == D); G.OnSwipe(Swipe::Left); CHECK(G.Lane() == 1); G.Resume(); Run(G, 0.5f); CHECK(G.Run().Distance > D); }
+
+	TEST(ChaptersAndGang)
+	{
+		std::vector<Pattern> P(1); P[0].Length = 500.f; P[0].Add(ItemKind::Coin, 0, 0.f);
+		Game G; G.Patterns = &P; Boot(G); G.StartRun(); int Chapters = 0; bool bGang = false; std::set<int> Seen; float FirstGang = -1.f;
+		for (int i = 0; i < 60 * 200; ++i) { G.Tick(1.f / 60.f); for (const Event& E : G.TakeEvents()) if (E.Type == EventType::Chapter) Chapters++; Seen.insert(G.AreaIndex()); if (G.Gang()[0].bVisible) { if (FirstGang < 0.f) FirstGang = G.Run().Seconds; bGang = true; CHECK(Near(G.Gang()[0].Pos.y, G.CurrentArea().RoofHeight, 0.2f)); } }
+		CHECK(Seen.size() == 3); CHECK(Chapters >= 4); CHECK(bGang); CHECK(FirstGang > 2.f && FirstGang < 3.f); CHECK(G.Run().bReachedHarbor);
+	}
+
+	TEST(DeterministicReplay)
+	{
+		auto Play = [](uint64_t Seed) { Game G; AutoPilot A(3); A.bDriveMenus = false; G.Boot(Seed); G.StartRun(); for (int i = 0; i < 60 * 60; ++i) { A.Tick(G, 1.f / 60.f); G.Tick(1.f / 60.f); } return std::to_string(G.Run().Distance) + "/" + std::to_string(G.Run().Coins) + "/" + std::to_string(G.Run().Jumps); };
+		CHECK(Play(11) == Play(11)); CHECK(Play(11) != Play(12));
+	}
+
+	TEST(TrackAlwaysCoversTheView)
+	{ Game G; AutoPilot A; Boot(G); for (int i = 0; i < 60 * 120; ++i) { A.Tick(G, 1.f / 60.f); G.Tick(1.f / 60.f); G.TakeEvents(); float Lo = 1e9f, Hi = -1e9f; int N = 0; for (const Item& I : G.Items()) if (I.Kind == ItemKind::TrackPiece) { Lo = std::min(Lo, I.Pos.z); Hi = std::max(Hi, I.Pos.z + 10.f); N++; } if (!(Lo < -3.9f && Hi > 80.f && N <= 13))   /* the camera first sees ground about 3 m behind the hero */ { CHECK(false); break; } } CHECK(true); }
+
+	std::printf("%d checks passed, %d failed\n", Passed, Failed);
+	return Failed ? 1 : 0;
+}
+
+// hours of autopilot play over a range of seeds: no stalls, no runaway memory
+static int Soak(uint64_t From, uint64_t To)
+{
+	TEST(Soak)
+	{
+		float Longest = 0.f, Total = 0.f; int Runs = 0, Crashes = 0; size_t MaxItems = 0;
+		for (uint64_t Seed = From; Seed <= To; ++Seed)
+		{
+			Game G; AutoPilot A(Seed); A.MistakeChance = Seed % 3 == 0 ? 0.03f : 0.f; G.Boot(Seed); float LastD = -1.f; int Stuck = 0; const float Dt = Seed % 2 ? 1.f / 60.f : 1.f / 30.f;
+			for (int i = 0; i < static_cast<int>(1800.f / Dt); ++i)
+			{
+				A.Tick(G, Dt); G.Tick(Dt); G.TakeEvents(); MaxItems = std::max(MaxItems, G.Items().size()); Longest = std::max(Longest, G.Run().Distance);
+				if (G.State() == GameState::Running) { Stuck = G.Run().Distance <= LastD ? Stuck + 1 : 0; if (Stuck > 3) { CHECK(!"distance stalled"); break; } } LastD = G.State() == GameState::Running ? G.Run().Distance : -1.f;
+			}
+			Runs += A.Runs; Crashes += A.Crashes; Total += 1800.f;
+		}
+		std::printf("  soak: %.0f hours, %d runs, %d crashes, longest %.0f m, at most %zu items alive\n", Total / 3600.f, Runs, Crashes, Longest, MaxItems);
+		CHECK(Longest > 3000.f); CHECK(MaxItems < 250);
+	}
+
+	std::printf("%d checks passed, %d failed\n", Passed, Failed);
+	return Failed ? 1 : 0;
+}
+
+int main(int argc, char** argv)
+{
+	if (argc == 4 && !std::strcmp(argv[1], "soak")) return Soak(static_cast<uint64_t>(std::atoi(argv[2])), static_cast<uint64_t>(std::atoi(argv[3])));
+	return Unit();
+}

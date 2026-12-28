@@ -1,0 +1,4 @@
+// Written by Tools/build_art.py. Joint positions in metres, game axes (x right, y up, z ahead).
+static const FInkFigureJoints HeroJoints = { { 0.0000f, 0.0000f, 0.0299f }, { 0.0000f, 1.4309f, 0.0071f }, { -0.1866f, 1.3004f, -0.0963f }, { 0.1866f, 1.3004f, -0.0961f }, { -0.1375f, 0.7459f, 0.0000f }, { 0.1375f, 0.7459f, 0.0000f } };
+static const FInkFigureJoints CrewJoints = { { 0.0000f, 0.0000f, -0.2128f }, { 0.0000f, 1.3548f, -0.2398f }, { -0.1688f, 1.2358f, -0.0317f }, { 0.1688f, 1.2358f, -0.0314f }, { -0.1260f, 0.7700f, 0.0000f }, { 0.1260f, 0.7700f, 0.0000f } };
+static const FInkFigureJoints ThugJoints = { { 0.0000f, 0.0000f, 0.0653f }, { 0.0000f, 1.4775f, -0.0613f }, { -0.1740f, 1.3551f, 0.1091f }, { 0.1740f, 1.3551f, -0.0339f }, { -0.1123f, 0.7920f, 0.0002f }, { 0.1355f, 0.7920f, -0.0002f } };
