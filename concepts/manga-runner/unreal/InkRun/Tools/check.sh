@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Everything that can be checked without Unreal: strict compile of the game core, the tests, and the soak runs.
+#   Tools/check.sh            about half a minute on four cores
+#   Tools/check.sh preview    also renders the picture tour with Blender (pip install bpy pillow fonttools) into Saved/Preview
+set -euo pipefail
+cd "$(dirname "$0")/.."
+cxx="${CXX:-c++}"; out="$(mktemp -d)"; trap 'rm -rf "${out:?}"' EXIT
+warn="-std=c++17 -Wall -Wextra -Wno-misleading-indentation"
+pids=(); for f in Source/InkRun/Sim/*.cpp; do "$cxx" $warn -Wshadow -Wundef -Werror -fno-exceptions -fno-rtti -c "$f" -o "$out/$(basename "$f").o" & pids+=($!); done
+"$cxx" $warn -O2 -fsanitize=address,undefined Tests/SimTests.cpp Source/InkRun/Sim/*.cpp -o "$out/tests" & pids+=($!)
+for p in "${pids[@]}"; do wait "$p"; done; echo "core compiles clean"
+"$out/tests"
+pids=(); for r in "1 3" "4 6" "7 9" "10 12"; do "$out/tests" soak $r & pids+=($!); done; for p in "${pids[@]}"; do wait "$p"; done
+"$cxx" $warn -O2 Tools/make_audio.cpp Source/InkRun/Sim/InkSynth.cpp -o "$out/audio"; mkdir -p "$out/wav"; "$out/audio" "$out/wav" > /dev/null
+for f in "$out"/wav/*.wav; do cmp -s "$f" "ArtSource/Audio/$(basename "$f")" || { echo "ArtSource/Audio is out of date: run make_audio" >&2; exit 1; }; done; echo "sounds match their formulas"
+if [ "${1:-}" = preview ]; then
+	python3 - "$out/advances.txt" <<'PY'
+import sys
+from fontTools.ttLib import TTFont
+with open(sys.argv[1], 'w') as o:
+    for i, n in enumerate(('Bangers-Regular.ttf', 'PatrickHand-Regular.ttf')):
+        t = TTFont('Content/InkRun/Fonts/' + n); cm = t.getBestCmap(); u = t['head'].unitsPerEm
+        for c in range(32, 127):
+            if c in cm: o.write(f"{i} {c} {t['hmtx'][cm[c]][0] / u}\n")
+PY
+	"$cxx" $warn -O2 Tests/Preview.cpp Source/InkRun/Sim/*.cpp -o "$out/preview"; mkdir -p "$out/frames"; "$out/preview" "$out/advances.txt" "$out/frames"
+	python3 Tools/render_preview.py "$out/frames" Saved/Preview | grep rendered
+fi

@@ -1,7 +1,6 @@
 // Plays the real game core with the autopilot and writes chosen moments as JSON for Tools/render_preview.py.
 //   preview <font advances file> <output folder>
-#include "../Source/InkRun/Sim/InkAutoPilot.h"
-#include "../Source/InkRun/Sim/InkHud.h"
+#include "../Source/InkRun/Sim/InkTour.h"
 #include <cstdio>
 #include <fstream>
 #include <map>
@@ -53,29 +52,8 @@ int main(int argc, char** argv)
 	{ std::ifstream F(argv[1]); int Face, Code; float A; while (F >> Face >> Code >> A) Advance[Face][Code] = A; }
 	const std::string Dir = argv[2];
 	Hud H; H.Measure = [](const std::string& S, Font F, float Size) { float W = 0.f; for (char c : S) W += Advance[static_cast<int>(F)][static_cast<unsigned char>(c)]; return W * Size; };
-	Game G; G.Save.BestDistance = 1510; G.Save.Bank = 1240; G.Save.Sessions = 8; G.Save.bStarterBought = true; G.Save.Owned.push_back("delivery"); G.Boot(21);
-	AutoPilot A(3); A.bDriveMenus = false;
-	const float Dt = 1.f / 60.f;
-	auto Step = [&] { if (G.State() == GameState::Running) A.Tick(G, Dt); G.Tick(Dt); H.Tick(G, G.TakeEvents(), Dt); };
-	auto Until = [&](const std::function<bool()>& Done, int Max = 60 * 240) { for (int i = 0; i < Max; ++i) { Step(); if (Done()) return true; } std::printf("moment never came\n"); return false; };
-	auto Tap = [&](float X, float Y) { H.PointerDown(G, X, Y); H.PointerUp(G, X, Y); };
-	auto Shot = [&](const char* Name) { Write(Dir, Name, G, H); };
-	auto InFront = [&](ItemKind K, float Lo, float Hi) { for (const Item& I : G.Items()) if (I.Kind == K && I.bVisible && I.Pos.z > Lo && I.Pos.z < Hi) return true; return false; };
-
-	Until([&] { return G.StateSeconds() > 1.f; }); Shot("01-title");
-	Tap(300.f, 1770.f); Step(); Shot("02-wardrobe"); H.Back(G);
-	Tap(540.f, 760.f);
-	Until([&] { return G.Run().Seconds > 1.1f; }); Shot("03-start");
-	Until([&] { return G.Gang()[0].bVisible && G.Gang()[0].Pos.z < 14.f; }); Shot("04-gang");
-	Until([&] { return G.IsAirborne() && G.Height() > 1.2f && InFront(ItemKind::Barrier, -1.f, 4.f); }); Shot("05-jump");
-	Until([&] { return G.IsSliding() && InFront(ItemKind::Sign, 0.2f, 3.f); }); Shot("06-slide");
-	Until([&] { return InFront(ItemKind::Wall, 10.f, 20.f) && InFront(ItemKind::Coin, 3.f, 30.f) && !G.IsAirborne(); }); Shot("07-tram");
-	Until([&] { return G.DashLeft() > 1.f && G.DashLeft() < 3.f; }, 60 * 600); Shot("08-dash");
-	Until([&] { return G.AreaIndex() == 1; }, 60 * 600); Until([&] { static float D = G.Run().Distance; return G.Run().Distance > D + 200.f; }); Shot("09-harbor");
-	Until([&] { return G.AreaIndex() == 2; }, 60 * 600); Until([&] { static float D = G.Run().Distance; return G.Run().Distance > D + 240.f; }); Shot("10-alley");
-	A.MistakeChance = 1.f; A.bChaseCoins = false;
-	Until([&] { return G.State() == GameState::Crashed && G.StateSeconds() > 0.42f; }, 60 * 600); Shot("11-crash");
-	Until([&] { return G.State() == GameState::Revive && G.StateSeconds() > 1.6f; }); Shot("12-revive");
-	Tap(540.f, 960.f + 660.f); Until([&] { return G.State() == GameState::Results && G.StateSeconds() > 0.6f; }); Shot("13-results");
-	return 0;
+	Game G; Tour T; T.Begin(G);
+	while (!T.IsDone()) if (const char* Name = T.Tick(G, H)) Write(Dir, Name, G, H);
+	std::printf("%d moments missed\n", T.Missed());
+	return T.Missed();
 }
