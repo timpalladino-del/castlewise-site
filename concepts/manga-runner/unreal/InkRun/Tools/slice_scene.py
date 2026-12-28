@@ -214,7 +214,8 @@ class Street:
     def obstacles(self):
         b = self.barrier(); g = self.gate(); lamp = lambda t, x: self.put(b, x, 0, self.at(t))
         for t, x in ((1.98, 0), (3.23, -2), (4.52, -2), (8.93, 2), (8.15, 0)): lamp(t, x)
-        self.put(g, 0, 0, self.at(5.38)); far = self.at(11.99)
+        far = self.at(11.99)
+        if not os.environ.get('NO_GATE'): self.put(g, 0, 0, self.at(5.38))      # rendered both ways, so it can fade as it passes the camera
         for d, x in ((26, 0), (52, -2), (78, 0), (104, -2)): self.put(b, x, 0, far + d)
         before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=A + 'Tram.glb'); new = set(bpy.data.objects) - before; src = next(o for o in new if o.type == 'MESH'); me = src.data; me.transform(src.matrix_world)
         for o in new: bpy.data.objects.remove(o)
