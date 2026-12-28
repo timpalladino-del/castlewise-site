@@ -101,13 +101,44 @@ namespace InkRun
 		const float LagLead = std::cos(2.f * Pi * (P - .89f)); Arm(-LagLead, ArmLSwing); Arm(LagLead, ArmRSwing);
 	}
 
+	/// A lane change is a leap, not a drift. The planted foot stays where it is on the road while the hips move away from it,
+	/// the free foot reaches for the new lane, and the body leans into the push and then back against it to stop.
+	void BodyAnimator::Sidestep(const AnimInput& In, float Dt)
+	{
+		const float Left = In.LaneTo - In.LaneX, D = Contact(In.Speed), Fast = Clamp01(std::fabs(In.LaneV) / 7.f);
+		bPushed = !bFirst && std::fabs(In.LaneTo - OldTo) > .1f; if (bPushed) PushSide = In.LaneTo > OldTo ? 1 : -1; OldTo = In.LaneTo;
+		const float V = Clamp(In.LaneV / 8.f, -1.f, 1.f), Brake = V * Clamp01(1.f - std::fabs(Left) / 1.1f) * 1.9f;       // tip into the leap, then back against it to stop
+		Lean.To(V * .85f + Clamp(Left, -1.f, 1.f) * .4f - Brake, 24.f, Dt); Twist.To(Clamp(In.LaneV / 6.f, -1.f, 1.f), 26.f, Dt); Gaze.To(Clamp(Left / 1.2f, -1.f, 1.f), 24.f, Dt);
+		Hop.To(In.Now == Move::Run ? Fast * .11f : 0.f, 26.f, Dt);
+		float Wide = 0.f;
+		for (size_t s = 0; s < 2; ++s)
+		{
+			const float U = Frac(Cycle + (s ? .5f : 0.f)), Own = s ? .055f : -.055f; const bool bOnRoad = In.Now == Move::Run && U < D;
+			if (bOnRoad) { if (!bPlanted[s]) FootAt[s] += Clamp(In.LaneX + Own * .4f + Stride[s].x - FootAt[s], -.10f, .10f); bPlanted[s] = true; FootFrom[s] = FootAt[s]; }
+			else
+			{
+				bPlanted[s] = false; const float Swing = Clamp01((U - D) / (1.f - D)), Time = (1.f - Swing) * (1.f - D) * Period(In.Speed, In.Dash);
+				Glide Then; Then.x = In.LaneX; Then.v = In.LaneV; Then.To(In.LaneTo, 13.f, Time * .8f + .05f);                      // where the hips will be when it lands
+				FootAt[s] = In.Now == Move::Run ? FootFrom[s] + (Then.x - FootFrom[s]) * Ease(0.f, .78f, Swing) : In.LaneX; if (In.Now != Move::Run) FootFrom[s] = In.LaneX;
+			}
+			const float Most = .34f * LegLength / .75f;
+			Stride[s].To(Clamp(FootAt[s] - In.LaneX, -Most, Most), bOnRoad ? 90.f : 28.f, Dt);
+			if (bOnRoad) Wide = std::max(Wide, std::fabs(Stride[s].x));
+		}
+		Sink.To(LegLength - std::sqrt(std::max(.01f, LegLength * LegLength - Wide * Wide)), 34.f, Dt);          // a wide stance is a low stance
+	}
+
 	const BodyPose& BodyAnimator::Tick(const AnimInput& In, float Dt)
 	{
 		const float L = LegLength, T = In.T;
-		const float Before = Cycle; if (In.Now == Move::Run) Cycle = Frac(Cycle + Dt / Period(In.Speed, In.Dash));
+		const float Before = Cycle; if (In.Now == Move::Run) {
+			// hang in the air a little longer while crossing, so the stride is a leap
+			const float D0 = Contact(In.Speed); const bool bAirborne = Frac(Cycle) > D0 && Frac(Cycle + .5f) > D0; Cycle = Frac(Cycle + Dt / Period(In.Speed, In.Dash) * (bAirborne ? 1.f - .38f * Clamp01(std::fabs(In.LaneV) / 8.f) : 1.f));
+		}
 		bLanded = { { In.Now == Move::Run && Cycle < Before, In.Now == Move::Run && Before < .5f && Cycle >= .5f } };
 		if (In.Now != Last && Last != Move::Run && In.Now == Move::Run) Cycle = Last == Move::Slide ? .30f : .97f;    // pick the stride up on a foot that is already there
 
+		Sidestep(In, Dt);
 		Controls C{}; Running(C, In);
 		auto Feet = [&](float LY, float LZ, float LT, float RY_, float RZ_, float RT) { C[FootLY] = AnkleY + LY * L; C[FootLZ] = LZ * L; C[FootLTurn] = LT * Deg; C[FootRY] = AnkleY + RY_ * L; C[FootRZ] = RZ_ * L; C[FootRTurn] = RT * Deg; C[ToeLBend] = C[ToeRBend] = 0.f; };
 		auto Arms = [&](float LS, float LO, float LE, float RS, float RO, float RE) { C[ArmLSwing] = LS * Deg; C[ArmLOut] = LO * Deg; C[ElbowL] = LE * Deg; C[ArmLIn] = 8.f * Deg; C[ArmRSwing] = RS * Deg; C[ArmROut] = RO * Deg; C[ElbowR] = RE * Deg; C[ArmRIn] = 8.f * Deg; };
@@ -162,24 +193,21 @@ namespace InkRun
 		// knees give on landing
 		const bool bNowAir = In.Height > .02f; if (bAir && !bNowAir) LandSpeed = -1.5f; bAir = bNowAir;
 		LandSpeed += (-420.f * LandDip - 30.f * LandSpeed) * std::min(Dt, .033f); LandDip += LandSpeed * std::min(Dt, .033f);
-		// lean into a lane change
-		const float Side = bFirst || Dt < 1e-5f ? 0.f : (In.LaneX - LastX) / Dt; LastX = In.LaneX; Bank += (Clamp(Side / 14.f, -1.f, 1.f) - Bank) * std::min(1.f, Dt * 16.f);
-
-		const Vec3 Root(In.LaneX, In.Height, 0.f); const float Lean = -20.f * Deg * Bank, Turn = 17.f * Deg * Bank;
-		const Quat Way = RY(Turn);
-		Q[Hips] = Way * RZ(Lean) * RY(C[Yaw]) * RX(C[Pitch]) * RZ(C[Roll]);
-		A[Hips] = Root + Way.Rotate(Vec3(-.10f * Bank, 0.f, C[HipZ])) + Vec3(0.f, R.At[Hips].y + C[HipY] + LandDip * LegLength, 0.f);
+		// a lane change: head first, then shoulders, then hips, with the whole body tipping into the push
+		const Vec3 Root(In.LaneX, In.Height, 0.f); const float Tip = -25.f * Deg * Lean.x, Turn = 24.f * Deg * Twist.x; const Quat Way = RY(Turn);
+		Q[Hips] = Way * RZ(Tip) * RY(C[Yaw]) * RX(C[Pitch]) * RZ(C[Roll]);
+		A[Hips] = Root + Way.Rotate(Vec3(0.f, 0.f, C[HipZ])) + Vec3(0.f, R.At[Hips].y + C[HipY] + LandDip * LegLength + Hop.x - Sink.x, 0.f);
 		auto Follow = [&](int j, const Quat& World) { const size_t c = static_cast<size_t>(j), p = static_cast<size_t>(JointParent[c]); A[c] = A[p] + Q[p].Rotate(R.At[c] - R.At[p]); Q[c] = World; };
-		const Quat Bendy = RY(C[SpineYaw] * .5f) * RX(C[SpinePitch] * .5f) * RZ(C[SpineRoll] * .5f - Lean * .28f);
+		const Quat Bendy = RY(C[SpineYaw] * .5f + 11.f * Deg * Gaze.x) * RX(C[SpinePitch] * .5f) * RZ(C[SpineRoll] * .5f - Tip * .20f);
 		Follow(Spine, Q[Hips] * Bendy); Follow(Chest, Q[Spine] * Bendy);
-		const Quat Look = RY(C[HeadYaw] * .5f + 7.f * Deg * Bank) * RX(C[HeadPitch] * .5f) * RZ(-Lean * .22f);
+		const Quat Look = RY(C[HeadYaw] * .5f + 10.f * Deg * Gaze.x - Turn * .3f) * RX(C[HeadPitch] * .5f) * RZ(-Tip * .24f);
 		Follow(Neck, Q[Chest] * Look); Follow(Head, Q[Neck] * Look);
 
 		for (int s = 0; s < 2; ++s)
 		{
 			const float Sign = s ? 1.f : -1.f;
 			// arm: hang it straight down first, then swing, spread and bend it
-			const size_t Cl = s ? ClavR : ClavL, Up = Cl + 1, Fo = Cl + 2, Ha = Cl + 3, Sw = s ? ArmRSwing : ArmLSwing; const float Swing = C[Sw], Spread = C[Sw + 1], Elbow = C[Sw + 2], Inward = C[Sw + 3];
+			const size_t Cl = s ? ClavR : ClavL, Up = Cl + 1, Fo = Cl + 2, Ha = Cl + 3, Sw = s ? ArmRSwing : ArmLSwing; const float Swing = C[Sw], Spread = C[Sw + 1] + 26.f * Deg * std::fabs(Lean.x) * (Sign * Lean.x < 0.f ? 1.f : .45f), Elbow = C[Sw + 2] - 16.f * Deg * std::fabs(Lean.x), Inward = C[Sw + 3];
 			Follow(static_cast<int>(Cl), Q[Chest] * RY(-Sign * Swing * .16f) * RZ(Sign * std::max(0.f, Spread - 20.f * Deg) * .3f));
 			const Quat Upper = Q[Chest] * RZ(Sign * Spread) * RX(-Swing) * RY(-Sign * Inward), Lower = Upper * RX(-Elbow);
 			Follow(static_cast<int>(Up), Upper * Quat::FromTo(R.At[Fo] - R.At[Up], Down)); Follow(static_cast<int>(Fo), Lower * Quat::FromTo(R.At[Ha] - R.At[Fo], Down)); Follow(static_cast<int>(Ha), Lower * RX(-8.f * Deg) * Quat::FromTo(R.At[Ha] - R.At[Fo], Down));
@@ -190,9 +218,14 @@ namespace InkRun
 			const Quat Tumble = In.Now == Move::Flip || std::fabs(C[Pitch]) > 100.f * Deg ? RX(C[Pitch] - 12.f * Deg) : Quat();
 			Vec3 Goal(R.At[Ft].x * .55f + C[F0] * .45f, C[F0 + 1], C[F0 + 2]);
 			if (In.Now == Move::Flip) { const Vec3 Pivot(0.f, R.At[Hips].y, 0.f); Goal = Tumble.Rotate(Goal - Pivot) + Pivot; }
-			Goal = Root + Way.Rotate(Goal);
-			const float a = (R.At[Sh] - R.At[Th]).Length(), b = (R.At[Ft] - R.At[Sh]).Length(); const Vec3 To_ = Goal - A[Th]; const float d = Clamp(To_.Length(), std::fabs(a - b) + .12f, (a + b) * .995f);
-			const Vec3 Dir = Unit(To_, Down), HipX = (Way * RY(C[Yaw] * .4f) * RZ(Lean * .4f)).Rotate(AxisX), Hinge = Unit(HipX - Dir * Dot(HipX, Dir), AxisX), Fwd = Cross(Dir, Hinge);
+			if (In.Now == Move::Run) Goal.y += Hop.x * (bPlanted[static_cast<size_t>(s)] ? 0.f : 1.f);
+			if (In.Now == Move::Run) Goal.y -= std::max(0.f, Goal.y - R.At[Ft].y) * std::min(.6f, std::fabs(Stride[static_cast<size_t>(s)].x) * 1.9f);      // reach across with a long leg, not a folded one
+			Goal = Root + Way.Rotate(Goal) + Vec3(In.Now == Move::Run ? Stride[static_cast<size_t>(s)].x : 0.f, 0.f, 0.f);
+			const float a = (R.At[Sh] - R.At[Th]).Length(), b = (R.At[Ft] - R.At[Sh]).Length(); Vec3 To_ = Tumble.Inverse().Rotate(Goal - A[Th]);
+			// a heel kicked right up to the hip would flip the knee over: keep it on a curve that passes underneath
+			const float Room = .48f * LegLength; To_.y = std::min(To_.y, -std::sqrt(std::max(0.f, Room * Room - To_.x * To_.x - To_.z * To_.z))); To_ = Tumble.Rotate(To_);
+			const float d = Clamp(To_.Length(), std::fabs(a - b) + .12f, (a + b) * .995f);
+			const Vec3 Dir = Unit(To_, Down), HipX = (Way * RY(C[Yaw] * .4f) * RZ(Tip * .4f)).Rotate(AxisX), Hinge = Unit(HipX - Dir * Dot(HipX, Dir), AxisX), Fwd = Cross(Dir, Hinge);
 			const float Along = (a * a - b * b + d * d) / (2.f * d), Off = std::sqrt(std::max(0.f, a * a - Along * Along));
 			A[Sh] = A[Th] + Dir * Along + Fwd * Off; A[Ft] = A[Th] + Dir * d;
 			auto Frame = [](const Vec3& Bone, const Vec3& X) { const Vec3 Y = Unit(Bone, Down) * -1.f, Xo = Unit(X - Y * Dot(X, Y), AxisX); return Quat::Basis(Xo, Y, Cross(Xo, Y)); };

@@ -46,6 +46,7 @@ namespace InkRun
 		float Speed = 13.f;       // metres per second along the road
 		float Dash = 0.f;         // 0..1, how far into the power sprint
 		float LaneX = 0.f, Height = 0.f;
+		float LaneV = 0.f, LaneTo = 0.f;   // sideways speed, and the lane he is heading for: he looks and leans before he gets there
 	};
 
 	class BodyAnimator
@@ -55,6 +56,8 @@ namespace InkRun
 		const BodyPose& Tick(const AnimInput& In, float Dt);
 		const BodyPose& Pose() const { return Out; }
 		float Phase() const { return Cycle; }                              // 0..1; the left foot lands at 0, the right at 0.5
+		/// True on the frame he pushes off into a new lane; the side is -1 for left, +1 for right.
+		bool PushedOff(int& Side) const { Side = PushSide; return bPushed; }
 		bool FootLanded(int Side) const { return bLanded[static_cast<size_t>(Side)]; }   // this frame, for dust and sound
 
 		enum Control : uint8_t
@@ -71,11 +74,14 @@ namespace InkRun
 		void Solve(const Controls& C, const AnimInput& In, float Dt);
 		float Contact(float Speed) const;                                  // share of the cycle one foot is on the ground
 		float Period(float Speed, float Dash) const;
+		void Sidestep(const AnimInput& In, float Dt);
 
 		Rig R; BodyPose Out;
-		float LegLength = 0.85f, AnkleY = 0.09f, Cycle = 0.f, Bank = 0.f, LastX = 0.f, LandDip = 0.f, LandSpeed = 0.f;
+		float LegLength = 0.85f, AnkleY = 0.09f, Cycle = 0.f,  LandDip = 0.f, LandSpeed = 0.f;
 		bool bFirst = true, bAir = false; std::array<bool, 2> bLanded{ { false, false } };
 		Move Last = Move::Run;
+		Glide Lean, Twist, Gaze, Hop, Sink; std::array<Glide, 2> Stride; std::array<float, 2> FootAt{}, FootFrom{}; std::array<bool, 2> bPlanted{ { false, false } };
+		float OldTo = 0.f; bool bPushed = false; int PushSide = 0;
 		Controls Shown{}, Speed{}, Carry{}, CarrySpeed{}; float CarryT = 9.f;
 		struct Loose { Joint Which; Vec3 Tip; float Stiff, Damp, Drag, Most; Vec3 Off, Vel, LastAt; };
 		std::vector<Loose> Loosely;

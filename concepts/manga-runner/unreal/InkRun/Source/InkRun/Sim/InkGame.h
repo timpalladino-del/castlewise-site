@@ -184,7 +184,7 @@ namespace InkRun
 		float ReviveLeft = 0.f, CloseCallReadyAt = 0.f;
 
 		int LaneIndex = 1;
-		float LaneX = 0.f, JumpT = -1.f, SlideT = -1.f, HeroY = 0.f, Squash = 0.f;
+		Glide LaneMove; float LaneX = 0.f, JumpT = -1.f, SlideT = -1.f, HeroY = 0.f, Squash = 0.f;
 
 		std::vector<Item> Live;
 		uint32_t NextId = 1;

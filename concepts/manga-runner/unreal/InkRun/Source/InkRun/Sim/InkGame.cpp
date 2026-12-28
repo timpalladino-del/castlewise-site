@@ -59,7 +59,7 @@ namespace InkRun
 		Stats = RunStats(); Stats.bAssist = Save.ShouldAssist(T);
 		RevivesUsed = 0; DashTime = MagnetTime = SafeTime = 0.f;
 		bNearRecordShown = bHaulDoubled = false; CloseCallReadyAt = 0.f; RunClock = 0.f;
-		LaneIndex = 1; LaneX = 0.f; JumpT = SlideT = -1.f; HeroY = 0.f; Squash = 0.f; HeroFall = 0.f; HeroLastX = 0.f;
+		LaneIndex = 1; LaneMove.Reset(0.f); LaneX = 0.f; JumpT = SlideT = -1.f; HeroY = 0.f; Squash = 0.f; HeroFall = 0.f; HeroLastX = 0.f;
 		CrewX = 0.f; Scale = 1.f;
 		AreaNow = 0;                                            // before the track, so its buildings match chapter 1
 		ResetTrack();
@@ -113,7 +113,7 @@ namespace InkRun
 		if (After > Before) { Word(Thousands(static_cast<long long>(After) * T.MilestoneMeters) + "m!", HeroPos() + Vec3(1.3f, 2.8f, 1.f), 0.8f); Sound("ui", 0.7f); }
 
 		// lanes, jump, slide
-		LaneX = Lerp(LaneX, (LaneIndex - 1) * T.LaneWidth, std::min(1.f, Dt * T.LaneChangeSpeed));
+		LaneMove.To((LaneIndex - 1) * T.LaneWidth, T.LaneChangeSpeed, Dt); LaneX = LaneMove.x;
 		if (SlideT >= 0.f) { SlideT += Dt / T.SlideDuration; if (SlideT >= 1.f) SlideT = -1.f; }
 		if (JumpT >= 0.f) { JumpT += Dt / T.JumpDuration; if (JumpT >= 1.f) { JumpT = -1.f; Squash = 0.14f; Sound("land", 0.5f); } }
 		HeroY = JumpT >= 0.f ? T.JumpHeight * 4.f * JumpT * (1.f - JumpT) : 0.f;
@@ -418,7 +418,7 @@ namespace InkRun
 		if (Current != GameState::Results || bAdPending) return;
 		MaybeInterstitial();
 		Missions::EnsureDay(Save, Today());
-		HeroFall = 0.f; LaneX = 0.f; LaneIndex = 1; HeroY = 0.f;
+		HeroFall = 0.f; LaneMove.Reset(0.f); LaneX = 0.f; LaneIndex = 1; HeroY = 0.f;
 		StartArea(0, true); ResetTrack();
 		SetState(GameState::Idle);
 	}

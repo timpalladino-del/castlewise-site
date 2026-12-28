@@ -35,6 +35,18 @@ namespace InkRun
 	inline float MoveTowards(float a, float b, float step) { return std::fabs(b - a) <= step ? b : a + (b > a ? step : -step); }
 	inline Colour Lerp(const Colour& a, const Colour& b, float t) { return { Lerp(a.r, b.r, t), Lerp(a.g, b.g, t), Lerp(a.b, b.b, t), Lerp(a.a, b.a, t) }; }
 
+	/// Moves to a target with no sudden start, stop or overshoot. A new target part-way keeps the speed it already has.
+	struct Glide
+	{
+		float x = 0.f, v = 0.f;
+		void Reset(float At) { x = At; v = 0.f; }
+		void To(float Target, float Quickness, float Dt)
+		{
+			const float d = x - Target, c = v + Quickness * d, e = std::exp(-Quickness * Dt);
+			x = Target + (d + c * Dt) * e; v = (v - Quickness * c * Dt) * e;
+		}
+	};
+
 	enum class GameState : uint8_t { Idle, Running, Crashed, Revive, Results, Paused };
 	enum class Swipe : uint8_t { None, Left, Right, Up, Down };
 	enum class ItemKind : uint8_t { Barrier, Sign, Wall, Gap, Coin, Magnet, Dash, TrackPiece };
@@ -54,7 +66,7 @@ namespace InkRun
 		float AssistSpeedMultiplier = 0.85f;
 		// lanes and moves
 		float LaneWidth = 2.f;
-		float LaneChangeSpeed = 11.f;
+		float LaneChangeSpeed = 13.f;           // how quickly a lane change is pushed off and caught; 90% across in 0.3 s
 		float JumpDuration = 0.66f;
 		float JumpHeight = 1.6f;
 		float SlideDuration = 0.72f;

@@ -5,9 +5,9 @@ import sys, os, math, glob, numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageChops
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 ROW = 10 + 24 * 7; R = np.fromfile(sys.argv[1], np.float32).reshape(-1, ROW); fps = float(sys.argv[2]); src, out = sys.argv[3], sys.argv[4]; os.makedirs(out, exist_ok=True)
-C, M, Y = (40, 235, 255), (255, 45, 175), (255, 226, 40); COL = (C, M, Y); T = R[:, 0]; DASH = R[:, 3]
+C, M, Y = (40, 235, 255), (255, 45, 175), (255, 226, 40); COL = (C, M, Y); T = R[:, 0]; DASH = R[:, 3]; PUSH = np.round(R[:, 9] / 4); R[:, 9] -= PUSH * 4; GRAB = 4.7 if T[-1] < 9 else 6.5
 def rnd(*k): v = math.sin(sum((i + 1.7) * 91.345 * float(x + 3.1) for i, x in enumerate(k))) * 43758.5453; return v - math.floor(v)
-def on(t, c): return float(np.interp(t, T, R[:, c])) if t > 0 else 0.
+def on(t, c): return float(np.mean([np.interp(t + o, T, R[:, c]) for o in (-.03, -.015, 0, .015, .03)])) if t > 0 else 0.
 class View:
     """The same camera springs as slice_scene.camera_rig."""
     def __init__(s):
@@ -32,6 +32,7 @@ for i in range(1, len(R)):
     for s in (0, 1):
         if R[i, 8 + s] > .5: land.append((T[i], s, R[i, 4], .5 + .5 * DASH[i]))
     if R[i - 1, 5] > .02 >= R[i, 5]: land += [(T[i], 2, R[i, 4], 1.6)]
+    if PUSH[i] and R[i, 5] < .05: land += [(T[i], 4, R[i, 4] - PUSH[i] * .22, 1.35), (T[i] + .28, 2, R[i, 4] + PUSH[i] * 2., .9)]      # the push-off, and the catch on the far side
     if R[i, 6] == 4 and i % 2 == 0: land.append((T[i], 3, R[i, 4], .8))
 def frame(i):
     f = os.path.join(src, f'{i:04d}.png'); im = Image.open(f).convert('RGB'); W, H = im.size; k = 2; V.use(i, W * k, H * k); t = float(T[i]); D = float(DASH[i]); lx, hy = float(R[i, 4]), float(R[i, 5])
@@ -39,7 +40,7 @@ def frame(i):
     for (tt, s, x, big) in land:
         a = (t - tt) / .42
         if not 0 <= a < 1: continue
-        n = {2: 16, 3: 5}.get(s, 7)
+        n = {2: 14, 3: 5, 4: 16}.get(s, 7)
         for j in range(n):
             r1, r2, r3 = rnd(tt, s, j), rnd(tt, s, j, 1), rnd(tt, s, j, 2); px = x + (0 if s > 1 else (-.1, .1)[s]) + (r1 - .5) * (.3 + 1.5 * a * big); py = .05 + (.12 + .5 * r2) * a * big * .8; pz = -.15 - (1.2 + 2.6 * r3) * a - (.9 if s == 3 else 0); q = V(px, py, pz)
             if q is None: continue
@@ -58,16 +59,16 @@ def frame(i):
     if D > .02:
         for j, (ox, oy, c, wd) in enumerate(((-.42, .55, C, .042), (.44, .62, M, .042), (-.30, .12, Y, .034), (.32, .10, C, .034))):
             far = .30; pts = []
-            for q in np.linspace(1, 0, 16):
+            for q in np.linspace(1, 0, 30):
                 lag = q * far; tt = t - lag; w = .05 * math.sin(tt * 19 + j * 2.1) * q; pts.append((on(tt, 4) + ox * (1 + .9 * q) + w, on(tt, 5) + oy * (1 - .35 * q) + .04 * math.sin(tt * 23 + j), -.45 - 3.6 * q))
             taper(nd, pts, lambda q, wd=wd: wd * math.sin(math.pi * min(1, .06 + q * .80)), c, 0., .95 * min(1, D * 1.4))
     # burst when he grabs the power-up, and sparkles from coins
-    e = (t - 6.5) / .5
+    e = (t - GRAB) / .5
     if 0 <= e < 1:
         for j in range(26):
             a = j / 26 * 6.283 + rnd(j); r0, r1 = .25 + 1.6 * e, .45 + (2.0 + rnd(j, 5)) * e ** .7; q0, q1 = V(lx + math.cos(a) * r0, 1.1 + math.sin(a) * r0, 0), V(lx + math.cos(a) * r1, 1.1 + math.sin(a) * r1, 0)
             if q0 and q1: nd.line((q0[0], q0[1], q1[0], q1[1]), fill=(*COL[j % 3], int(255 * (1 - e))), width=int(2 + 9 * (1 - e)))
-    neon = neon.resize((W, H), Image.LANCZOS); dust = dust.filter(ImageFilter.GaussianBlur(15)).resize((W, H), Image.LANCZOS); im.paste(dust, (0, 0), dust)
+    neon = neon.resize((W, H), Image.LANCZOS); soft = dust.getchannel('A').filter(ImageFilter.GaussianBlur(17)).resize((W, H), Image.LANCZOS).point(lambda v: int(v * .62)); im.paste((226, 219, 206), (0, 0, W, H), soft)
     a = np.asarray(neon).astype(float); pre = a[:, :, :3] * a[:, :, 3:] / 255; P8 = Image.fromarray(pre.astype('uint8')); glow = sum(np.asarray(P8.filter(ImageFilter.GaussianBlur(r * W / 540))).astype(float) * g for r, g in ((5, .8), (16, .75)))
     base = np.asarray(im).astype(float); g = base @ np.array((.3, .59, .11)); base = np.clip(g[..., None] + (base - g[..., None]) * 1.32, 0, 255) / 255; base = 255 * np.clip((base * (1 - .30) + .30 * base * base * (3 - 2 * base)) * np.array((1.045, 1.01, .975)), 0, 1)
     hot = Image.fromarray((np.clip(base - 205, 0, 50) * 5).astype('uint8')).filter(ImageFilter.GaussianBlur(9 * W / 540)); base = base + np.asarray(hot).astype(float) * .10

@@ -213,16 +213,17 @@ class Street:
 
     def obstacles(self):
         b = self.barrier(); g = self.gate(); lamp = lambda t, x: self.put(b, x, 0, self.at(t))
-        for t, x in ((1.98, 0), (3.23, -2), (4.52, -2), (8.93, 2), (8.15, 0)): lamp(t, x)
+        lanes = self.lanes = self.t[-1] < 9                        # the short run that is all lane changes
+        for t, x in ((1.32, 0), (2.32, -2), (3.22, 0), (5.60, -2), (6.50, 0)) if lanes else ((1.98, 0), (3.23, -2), (4.52, -2), (8.93, 2), (8.15, 0)): lamp(t, x)
         far = self.at(11.99)
-        if not os.environ.get('NO_GATE'): self.put(g, 0, 0, self.at(5.38))      # rendered both ways, so it can fade as it passes the camera
+        if not lanes and not os.environ.get('NO_GATE'): self.put(g, 0, 0, self.at(5.38))      # rendered both ways, so it can fade as it passes the camera
         for d, x in ((26, 0), (52, -2), (78, 0), (104, -2)): self.put(b, x, 0, far + d)
         before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=A + 'Tram.glb'); new = set(bpy.data.objects) - before; src = next(o for o in new if o.type == 'MESH'); me = src.data; me.transform(src.matrix_world)
         for o in new: bpy.data.objects.remove(o)
         co = np.zeros(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3); lo, hi = co.min(0), co.max(0); k = 2.12 / (hi[1] - lo[1]); self.tram_mesh = me; self.tram_scale = k
         for v in me.vertices: v.co = (v.co - Vector(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]))) * k
         self.trams = []; self.tram_len = (hi[0] - lo[0]) * k
-        for t, v in ((2.45, 7.), (10.75, 8.), (13.6, 6.)):          # passes the hero at t, driving towards him
+        for t, v in ((4.42, 7.), (7.42, 8.), (10.4, 6.)) if lanes else ((2.45, 7.), (10.75, 8.), (13.6, 6.)):          # passes the hero at t, driving towards him
             here = np.interp(t, self.t, self.dist) if t <= self.t[-1] else self.dist[-1] + (t - self.t[-1]) * 13; self.trams.append((self.put(me, 2, .04, 0, name='Tram'), here, t, v))
 
     def coins(self):
@@ -236,7 +237,7 @@ class Street:
             a, b = ring(r, -d * .6), ring(r, d * .6)
             for k in range(n): s.face([a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]], M['Gold'])
             return s.mesh('Coin')
-        me = disc(.36, .27, .055, self.M); times = [float(np.interp(d, self.dist, self.t)) for a, b in ((.35, 1.5), (1.95, 3.62), (4.4, 4.95), (5.95, 6.45), (6.75, 7.6), (7.95, 9.45), (10.2, 11.95)) for d in np.arange(self.at(a), self.at(b), 2.1)]; self.coin = []
+        me = disc(.36, .27, .055, self.M); times = [float(np.interp(d, self.dist, self.t)) for a, b in (((.2, .9), (1.3, 1.9), (2.25, 2.8), (3.15, 3.75), (4.4, 4.65), (4.85, 5.2), (5.55, 6.1), (6.45, 6.9), (7.25, 7.65)) if self.lanes else ((.35, 1.5), (1.95, 3.62), (4.4, 4.95), (5.95, 6.45), (6.75, 7.6), (7.95, 9.45), (10.2, 11.95))) for d in np.arange(self.at(a), self.at(b), 2.1)]; self.coin = []
         for t in times: x = round(float(np.interp(t + .12, self.t, self.lane)) / 2) * 2; y = 1.0 + float(np.interp(t, self.t, self.high)); self.coin.append((self.put(me, x, y, self.at(t)), t, x, y))
         far = self.at(11.99)
         for k in range(14): self.coin.append((self.put(me, 0 if k > 6 else -2, 1., far + 4 + k * 2.2 + (12 if k > 6 else 0)), 99, 0, 1.))
@@ -244,7 +245,7 @@ class Street:
         for k, d, mt in ((1.22, .05, 'BoltRim'), (1., .10, 'Bolt')):
             for sg in (-1, 1): s.face([(x * k, y * k, sg * d) for x, y in pts], self.M[mt])
             for a, b in zip(pts, pts[1:] + pts[:1]): s.face([(a[0] * k, a[1] * k, -d), (b[0] * k, b[1] * k, -d), (b[0] * k, b[1] * k, d), (a[0] * k, a[1] * k, d)], self.M[mt])
-        self.bolt = (self.put(s.mesh('BoltPickup'), 0, 1.25, self.at(6.5)), 6.5)
+        self.bolt = (self.put(s.mesh('BoltPickup'), -2 if self.lanes else 0, 1.25, self.at(4.7 if self.lanes else 6.5)), 4.7 if self.lanes else 6.5)
 
     def hero(self):
         m = bpy.data.materials.new('Hero'); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']; L = nt.links.new

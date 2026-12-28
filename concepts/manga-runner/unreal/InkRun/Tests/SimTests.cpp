@@ -1,4 +1,5 @@
 // Tests for the engine-free core. Run with Tools/check.sh.
+#include "../Source/InkRun/Sim/InkAnim.h"
 #include "../Source/InkRun/Sim/InkAutoPilot.h"
 #include "../Source/InkRun/Sim/InkGame.h"
 #include "../Source/InkRun/Sim/InkHud.h"
@@ -8,6 +9,9 @@
 #include <functional>
 #include <set>
 
+namespace InkRun {
+#include "../Source/InkRun/Sim/InkRigs.inl"
+}
 using namespace InkRun;
 
 static int Passed = 0, Failed = 0;
@@ -269,9 +273,31 @@ static void Pages()
 	}
 }
 
+/// The new body: lane changes must be quick and settle without overshoot, and no joint may jump from one frame to the next.
+static void TestBody()
+{
+	{ Glide X; float Most = 0.f, Fast = 0.f; for (int i = 0; i < 60; ++i) { X.To(2.f, 13.f, 1.f / 60.f); Most = std::max(Most, X.x); Fast = std::max(Fast, X.v); if (i == 0) CHECK(X.x < .1f); if (i == 17) CHECK(X.x > 1.75f); } CHECK(Most <= 2.f); CHECK(X.x > 1.999f); CHECK(Fast < 12.f); }
+	{ Glide A, B; A.To(2.f, 13.f, .1f); for (int i = 0; i < 10; ++i) B.To(2.f, 13.f, .01f); CHECK(std::fabs(A.x - B.x) < 1e-3f); }                       // same at any frame rate
+	for (float Dash : { 0.f, 1.f }) for (float Rate : { 30.f, 60.f, 120.f }) for (int Start = 0; Start < 12; ++Start)
+	{
+		const Rig R = HeroRig(); BodyAnimator B(R); AnimInput In; In.Dash = Dash; In.Speed = 13.f * (1.f + .7f * Dash); Glide X; BodyPose Old = B.Pose(); int Pushes = 0; float Knee = 0.f, Up = 0.f; bool bFinite = true;
+		const int N = static_cast<int>(3.f * Rate); const float Dt = 1.f / Rate, Go = 1.f + static_cast<float>(Start) * .03f;
+		for (int i = 0; i < N; ++i)
+		{
+			const float T = static_cast<float>(i) * Dt; In.LaneTo = T < Go ? 0.f : T < Go + .5f ? 2.f : T < Go + .62f ? 0.f : -2.f; X.To(In.LaneTo, 13.f, Dt); In.LaneX = X.x; In.LaneV = X.v;
+			const BodyPose& P = B.Tick(In, Dt); int Side = 0; if (B.PushedOff(Side)) { ++Pushes; CHECK(Side == (Pushes == 1 ? 1 : -1)); }
+			for (int j : { static_cast<int>(ShinL), static_cast<int>(ShinR) }) { const size_t J = static_cast<size_t>(j); if (i > 5) Knee = std::max(Knee, (P.At[J] - Old.At[J]).Length() / Dt); Up = std::max(Up, P.At[J].y - P.At[Hips].y); }
+			for (const Vec3& V : P.At) bFinite = bFinite && std::isfinite(V.x) && std::isfinite(V.y) && std::isfinite(V.z) && std::fabs(V.x) < 4.f && V.y > -.1f;
+			Old = P;
+		}
+		CHECK(Pushes == 3); CHECK(bFinite); CHECK(Knee < 30.f); CHECK(Up < .15f);                       // a flat-out sprint already lifts the knee .12 above the hips
+		CHECK(std::fabs(Old.At[Hips].x + 2.f) < .1f);
+	}
+}
+
 int main(int argc, char** argv)
 {
 	if (argc == 4 && !std::strcmp(argv[1], "soak")) return Soak(static_cast<uint64_t>(std::atoi(argv[2])), static_cast<uint64_t>(std::atoi(argv[3])));
-	Pages();
+	Pages(); TestBody();
 	return Unit();
 }
