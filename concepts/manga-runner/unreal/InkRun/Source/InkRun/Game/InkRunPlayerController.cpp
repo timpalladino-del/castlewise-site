@@ -25,8 +25,8 @@ void AInkRunPlayerController::SetupInputComponent()
 
 AInkRunDirector* AInkRunPlayerController::Director() const
 {
-	for (TActorIterator<AInkRunDirector> It(GetWorld()); It; ++It) return *It;
-	return nullptr;
+	const TActorIterator<AInkRunDirector> It(GetWorld());
+	return It ? *It : nullptr;
 }
 
 void AInkRunPlayerController::OnLeft() { if (AInkRunDirector* D = Director()) D->Swipe(InkRun::Swipe::Left); }

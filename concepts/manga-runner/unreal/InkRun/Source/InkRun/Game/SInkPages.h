@@ -16,7 +16,7 @@ public:
 
 	void Construct(const FArguments& InArgs);
 	/// The director is going away; stop looking at its game.
-	void Detach() { Game = nullptr; Pages = nullptr; }
+	void Detach() { if (Pages) Pages->Measure = nullptr; Game = nullptr; Pages = nullptr; }
 
 	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(1080.0, 1920.0); }
 	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override;

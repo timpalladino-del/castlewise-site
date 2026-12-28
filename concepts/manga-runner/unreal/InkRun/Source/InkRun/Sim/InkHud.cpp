@@ -102,7 +102,7 @@ namespace InkRun
 		const Vec3 D = W - V.Pos;
 		const float A = V.PitchDown * Pi / 180.f, Fwd = D.z * std::cos(A) - D.y * std::sin(A), Up = D.y * std::cos(A) + D.z * std::sin(A);
 		if (Fwd < 0.5f) return false;
-		Ppm = C.H * 0.5f / std::tan(V.VerticalFov * Pi / 360.f) / Fwd;
+		Ppm = C.W * 0.5f / V.HalfWidthTan(C.W / C.H) / Fwd;
 		X = C.W * 0.5f + D.x * Ppm; Y = C.H * 0.5f - Up * Ppm;
 		return true;
 	}

@@ -1,5 +1,6 @@
 // The whole game as one deterministic object: feed it real seconds and swipes, read back what to draw and what happened.
 #pragma once
+#include <algorithm>
 #include "InkMeta.h"
 #include "InkPatterns.h"
 #include "InkStory.h"
@@ -39,7 +40,13 @@ namespace InkRun
 		float Bob = 0.f;
 	};
 
-	struct CameraView { Vec3 Pos; float PitchDown = 0.f; float Roll = 0.f; float VerticalFov = 60.f; };
+	struct CameraView
+	{
+		Vec3 Pos; float PitchDown = 0.f, Roll = 0.f;
+		float VerticalFov = 60.f;                          // on a 9:16 screen
+		/// Tangent of half the view's width. Taller phones keep the 9:16 width, so the outer lanes are never cut off.
+		float HalfWidthTan(float Aspect) const { return std::tan(VerticalFov * 3.14159265f / 360.f) * std::max(Aspect, 9.f / 16.f); }
+	};
 
 	enum class EventType : uint8_t { State, Word, Sound, Chapter, NearRecord, Analytics, SaveNeeded };
 	struct Event { EventType Type; std::string Text; Vec3 Pos; float Value = 1.f; };

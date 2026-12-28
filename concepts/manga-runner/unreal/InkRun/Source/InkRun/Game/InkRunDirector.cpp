@@ -265,10 +265,9 @@ void AInkRunDirector::ShowWorld()
 {
 	const InkRun::CameraView& V = Game.Camera();
 	Camera->SetRelativeLocationAndRotation(InkToUnreal(V.Pos), InkToUnrealRotation(V.PitchDown, 0.f, V.Roll));
-	// the core thinks in vertical field of view; Unreal's is horizontal
 	FVector2D View(1080.0, 1920.0);
 	if (GEngine && GEngine->GameViewport) { FVector2D S; GEngine->GameViewport->GetViewportSize(S); if (S.X > 1.0 && S.Y > 1.0) View = S; }
-	Camera->SetFieldOfView(FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(V.VerticalFov * 0.5)) * View.X / View.Y)));
+	Camera->SetFieldOfView(FMath::RadiansToDegrees(2.f * FMath::Atan(V.HalfWidthTan(static_cast<float>(View.X / View.Y)))));
 
 	if (AccentInk) AccentInk->SetVectorParameterValue(BaseParam, InkToLinear(Game.Accent()));
 	if (AccentFlat) AccentFlat->SetVectorParameterValue(BaseParam, InkToLinear(Game.Accent()));

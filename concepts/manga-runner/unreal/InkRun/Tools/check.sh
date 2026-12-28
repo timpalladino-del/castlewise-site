@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Everything that can be checked without Unreal: strict compile of the game core, the tests, and the soak runs.
-#   Tools/check.sh            about half a minute on four cores
+#   Tools/check.sh            about twenty seconds on four cores
 #   Tools/check.sh preview    also renders the picture tour with Blender (pip install bpy pillow fonttools) into Saved/Preview
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cxx="${CXX:-c++}"; out="$(mktemp -d)"; trap 'rm -rf "${out:?}"' EXIT
 warn="-std=c++17 -Wall -Wextra -Wno-misleading-indentation"
 pids=(); for f in Source/InkRun/Sim/*.cpp; do "$cxx" $warn -Wshadow -Wundef -Werror -fno-exceptions -fno-rtti -c "$f" -o "$out/$(basename "$f").o" & pids+=($!); done
-"$cxx" $warn -O2 -fsanitize=address,undefined Tests/SimTests.cpp Source/InkRun/Sim/*.cpp -o "$out/tests" & pids+=($!)
+for f in Tests/SimTests.cpp Source/InkRun/Sim/*.cpp; do "$cxx" $warn -O1 -fsanitize=address,undefined -c "$f" -o "$out/san_$(basename "$f").o" & pids+=($!); done
 for p in "${pids[@]}"; do wait "$p"; done; echo "core compiles clean"
+"$cxx" -fsanitize=address,undefined "$out"/san_*.o -o "$out/tests"
 "$out/tests"
 pids=(); for r in "1 3" "4 6" "7 9" "10 12"; do "$out/tests" soak $r & pids+=($!); done; for p in "${pids[@]}"; do wait "$p"; done
 "$cxx" $warn -O2 Tools/make_audio.cpp Source/InkRun/Sim/InkSynth.cpp -o "$out/audio"; mkdir -p "$out/wav"; "$out/audio" "$out/wav" > /dev/null

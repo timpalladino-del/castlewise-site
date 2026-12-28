@@ -226,6 +226,8 @@ struct Screen
 
 static void Pages()
 {
+	TEST(Camera)
+	{ CameraView V; const float Phone = V.HalfWidthTan(9.f / 16.f); CHECK(Near(V.HalfWidthTan(9.f / 21.f), Phone)); CHECK(Near(Phone, std::tan(30.f * 3.14159265f / 180.f) * 9.f / 16.f)); CHECK(Near(V.HalfWidthTan(16.f / 9.f), std::tan(30.f * 3.14159265f / 180.f) * 16.f / 9.f)); }
 	TEST(PagesTitle)
 	{ Game G; Screen S; Boot(G); S.Run(G, 1.f); CHECK(S.Find("TAP TO RUN")); CHECK(S.Find(Story::Build)); CHECK(S.Sound()); CHECK(S.Press(G, "SOUND: ON")); CHECK(!G.Save.bSoundOn); CHECK(S.Press(G, "SOUND: OFF")); CHECK(G.Save.bSoundOn); CHECK(S.Press(G, "TAP TO RUN")); CHECK(G.State() == GameState::Running); }
 	TEST(PagesWardrobe)
