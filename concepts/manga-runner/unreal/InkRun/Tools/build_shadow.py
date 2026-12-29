@@ -23,6 +23,28 @@ e = edges(F); _, lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0
 used, T2 = np.unique(T, return_inverse=True); G = G[used]; T = T2.reshape(-1, 3); _, first, weld = np.unique(np.round(G * 20000).astype(int), axis=0, return_index=True, return_inverse=True); weld = weld.reshape(-1); P = G[first]; m = len(P); F = weld[T]; F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]
 e = edges(F); A = coo_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(m, m)).tocsr(); A.data[:] = 1; AVG = diags(1 / np.maximum(1, np.asarray(A.sum(1)).ravel())) @ A
 
+def undrip(P, F, A):
+    """Melts the sculpted drips back into the armour: finds thin strands whose tip hangs below where they grow, and stretches the skin flat across the root."""
+    from mathutils.bvhtree import BVHTree; from scipy.sparse.linalg import spsolve; from scipy.sparse import identity
+    n = np.zeros_like(P); f = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    for k in range(3): np.add.at(n, F[:, k], f)
+    n /= np.maximum(1e-12, np.linalg.norm(n, axis=1, keepdims=True)); tree = BVHTree.FromPolygons(P.tolist(), F.tolist()); up = np.argmax(P[:, 1]); n *= 1 if n[up, 1] > 0 else -1       # outwards
+    thick = np.full(len(P), 9.); place = (P[:, 1] > .14) & (P[:, 1] < .74) & (P[:, 2] < .12) & ~((P[:, 2] < -.27) & (np.abs(P[:, 0]) < .14) & (P[:, 1] > .60)) & ~((np.abs(P[:, 0]) > .25) & (P[:, 1] < .42)) & ~(P[:, 1] < .15)
+    for i in np.where(place & (np.abs(n[:, 1]) < .75))[0]:
+        hit = tree.ray_cast(Vector(P[i] - n[i] * 1e-4), Vector(-n[i])); thick[i] = hit[3] if hit[0] is not None else 9.
+    thin = thick < .017; out = np.zeros(len(P), bool); found = 0; ids = np.where(thin)[0]; c, lab = connected_components(A[ids][:, ids], False)
+    for q in range(c):
+        me_ = ids[lab == q]
+        if len(me_) < 8: continue
+        ring = np.setdiff1d(A[me_].indices, me_)
+        if not len(ring): continue
+        root = P[ring[P[ring, 1] > np.percentile(P[ring, 1], 50)]].mean(0); d = P[me_] - root; k = np.argmin(d[:, 1]); drop = -d[k, 1]
+        if drop > .012 and drop > .62 * np.linalg.norm(d[k]): out[me_] = True; found += 1
+    for _ in range(3): out |= np.asarray(A[:, out].sum(1)).ravel() > 0        # and the tip and the root
+    ids = np.where(out)[0]; L = diags(np.asarray(A.sum(1)).ravel()) - A; Q = P.copy(); keep = ~out; Q[ids] = np.stack([spsolve(L[ids][:, ids].tocsc(), -(L[ids][:, np.where(keep)[0]] @ P[keep, k])) for k in range(3)], 1)
+    print('melted', found, 'drips,', len(ids), 'points; most moved', np.linalg.norm(Q - P, axis=1).max().round(3)); return Q
+P = undrip(P, F, A); G = P[weld]
+
 # weights: distance to each bone, sharpened, kept on its own limb, then smoothed over the skin
 def seg(a, b): d = b - a; t = np.clip(((P - a) @ d) / (d @ d), 0, 1); return np.linalg.norm(P - a - t[:, None] * d, axis=1)
 x, y, z = P.T; D = np.full((m, len(J)), 9.)
