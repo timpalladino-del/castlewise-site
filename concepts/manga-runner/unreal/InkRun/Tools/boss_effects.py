@@ -74,8 +74,8 @@ def frame(i):
     def say(t0, l, txt, px, col, x, y, tilt):
         u = (t - t0) / l
         if not 0 <= u < 1: return
-        s = 1 + .9 * (1 - ease(0, .12, u)) + .10 * u; w = word(W, txt, px * W / 540 * s, col, tilt); fade = 1 - ease(.78, 1, u); w.putalpha(w.getchannel('A').point(lambda v: int(v * fade))); im.alpha_composite(w, (max(0, min(W - w.width, int(x * W - w.width / 2))) if w.width < W else 0, max(0, int(y * H - w.height / 2)))) if w.width < W else None
-    say(3.35, 1.0, 'THE SHADOW', 104, (255, 255, 255, 255), .5, .80, 3)
+        s = 1 + .9 * (1 - ease(0, .12, u)) + .10 * u; w = word(W, txt, px * W / 540 * s, col, tilt); fit = min(1, .95 * W / w.width); w = w.resize((int(w.width * fit), int(w.height * fit)), Image.LANCZOS) if fit < 1 else w; fade = 1 - ease(.78, 1, u); w.putalpha(w.getchannel('A').point(lambda v: int(v * fade))); im.alpha_composite(w, (max(0, min(W - w.width, int(x * W - w.width / 2))), max(0, int(y * H - w.height / 2))))
+    say(3.35, 1.0, 'THE SHADOW', 104, (255, 255, 255, 255), .5, .115, 3)
     for (t0, l, txt, px, col, x, y, tl) in ((5.12, .5, 'WHAM!', 92, (255, 226, 40, 255), .74, .40, -9), (6.62, .5, 'KRAKK!', 98, (255, 70, 170, 255), .30, .36, 8), (10.14, .45, 'CRASH!', 84, (40, 235, 255, 255), .32, .42, 8), (plan.HIT + .02, .30, 'KA-POW!', 120, (255, 226, 40, 255), .52, .22, 6), (15.35, 1.35, 'SHADOW DOWN!', 90, (255, 255, 255, 255), .5, .22, 3)): say(t0, l, txt, px, col, x, y, tl)
     im.convert('RGB').save(os.path.join(out, f'{i:04d}.png'))
 want = [int(x) for x in sys.argv[5:]] or [int(os.path.basename(f)[:-4]) for f in sorted(glob.glob(os.path.join(src, '*.png')))]

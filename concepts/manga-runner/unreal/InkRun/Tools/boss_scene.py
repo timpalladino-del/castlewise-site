@@ -109,7 +109,7 @@ class Fight(S.Street):
         for o, p, vel, size in self.drops:
             y = p[1] + vel[1] * t - 8 * t * t; o.hide_render = bool(t < 0 or t > 2.6)
             if t < 0: continue
-            g = y < size * .2; o.location = P(p[0] + vel[0] * t * .8, max(y, .05), zb + p[2] + vel[2] * t * .8 - 5 * t); vv = Vector(P(vel[0] * .8, vel[1] - 16 * t, vel[2] * .8)); o.rotation_euler = (0, 0, 0) if g else vv.to_track_quat('Z', 'Y').to_euler(); s = size * (1 - plan.ease(1.7, 2.6, t)); o.scale = (s * 1.8, s * 1.8, .05) if g else (s, s, s * (1 + min(1.6, vv.length * .07)))
+            g = y < size * .2; o.location = P(p[0] + vel[0] * t * .8, max(y, .05), zb + p[2] + vel[2] * t * .8 - 5 * t); vv = Vector(P(vel[0] * .8, vel[1] - 16 * t, vel[2] * .8)); o.rotation_euler = (0, 0, 0) if g else vv.to_track_quat('Z', 'Y').to_euler(); s = size * (1 - plan.ease(1.7, 2.6, t)) * plan.ease(1.0, 6.5, zb + p[2] + vel[2] * t * .8 - 5 * t); o.scale = (s * 1.8, s * 1.8, .05) if g else (s, s, s * (1 + min(1.6, vv.length * .07)))
         for n, (o, p, vel, spin, ph) in enumerate(self.rain):
             y = p[1] + vel[1] * t - 8 * t * t; b = 0
             while y < .4 and b < 4 and t > 0: b += 1; y = abs(y - .4) * .35 + .4
