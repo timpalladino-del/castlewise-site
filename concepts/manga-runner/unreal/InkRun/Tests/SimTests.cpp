@@ -295,9 +295,38 @@ static void TestBody()
 	}
 }
 
+/// The boss combo: each blow must be at full reach when it lands (T = .5), and nothing may jump on the way there.
+static void TestCombo()
+{
+	for (float Rate : { 60.f, 120.f })
+	{
+		const Rig R = HeroRig(); BodyAnimator B(R); AnimInput In; const float Dt = 1.f / Rate; for (int i = 0; i < 30; ++i) B.Tick(In, Dt);
+		BodyPose Old = B.Pose(); float Fast = 0.f; bool bFinite = true;
+		for (Move M : { Move::Uppercut, Move::SpinKick, Move::Smash, Move::Crouch })
+		{
+			In.Now = M; In.Height = M == Move::Crouch ? 0.f : 3.f; bool bLanded = false; const int N = static_cast<int>(.6f * Rate);
+			for (int i = 0; i <= N; ++i)
+			{
+				In.T = static_cast<float>(i) / static_cast<float>(N); const BodyPose& P = B.Tick(In, Dt); const Vec3 H = P.At[Hips];
+				for (size_t j = 0; j < JointCount; ++j) { const Vec3 V = P.At[j]; bFinite = bFinite && std::isfinite(V.x) && std::isfinite(V.y) && std::isfinite(V.z) && (V - H).Length() < 1.6f; if (i > 1) Fast = std::max(Fast, (V - Old.At[j]).Length() / Dt); }
+				if (!bLanded && In.T >= .5f)
+				{
+					bLanded = true;
+					if (M == Move::Uppercut) CHECK(P.At[HandR].y > P.At[Head].y + .15f);
+					if (M == Move::SpinKick) { CHECK(P.At[FootR].z > H.z + .55f); CHECK(std::fabs(P.At[FootR].y - H.y) < .35f); }
+					if (M == Move::Smash) { CHECK(P.At[FootR].z > H.z + .35f); CHECK(P.At[FootR].y < H.y - .4f); CHECK(P.At[Head].z < H.z); }
+					if (M == Move::Crouch) { CHECK(P.At[HandR].y < .35f); CHECK(H.y < .6f); }
+				}
+				Old = P;
+			}
+		}
+		CHECK(bFinite); CHECK(Fast < 40.f);
+	}
+}
+
 int main(int argc, char** argv)
 {
 	if (argc == 4 && !std::strcmp(argv[1], "soak")) return Soak(static_cast<uint64_t>(std::atoi(argv[2])), static_cast<uint64_t>(std::atoi(argv[3])));
-	Pages(); TestBody();
+	Pages(); TestBody(); TestCombo();
 	return Unit();
 }

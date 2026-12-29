@@ -112,6 +112,8 @@ def building(name, M):
 
 
 class Street:
+    wide = None                                                   # (from, wall, bigger): past this distance the street opens into a boulevard
+    def narrow(self, z): return self.wide is None or z < self.wide[0]
     def __init__(self, R, fps, quick=False):
         self.R = R; self.fps = fps; sc = self.sc = bpy.context.scene; rng = self.rng = random.Random(7); self.t = R[:, 0]; self.dist = R[:, 1]; self.lane = R[:, 4]; self.high = R[:, 5]
         if not os.path.exists(A + 'Facades2_Cut.png'): masks()
@@ -149,7 +151,8 @@ class Street:
             q(x - .13, x + .13, a, T, M['Slot'], .009); q(x - .045, x + .02, a, T, M['Steel'], .013); q(x + .02, x + .055, a, T, M['Black'], .012)
         for sg in (-1, 1):
             x0, x1 = sorted((sg * w, sg * (w + .22))); s.box((x0, 0, a), (x1, .16, T), M['Kerb']); x0, x1 = sorted((sg * (w + .22), sg * 7.6)); s.face([(x0, .15, a), (x1, .15, a), (x1, .15, T), (x0, .15, T)], M['Pave'])
-            for i in range(int((T - a) / 1.2)): z = a + i * 1.2; q(x0, x1, z, z + .025, M['Slot'], .153)
+            if self.wide: x2, x3 = sorted((sg * 7.6, sg * (self.wide[1] + .1))); s.face([(x2, .15, self.wide[0]), (x3, .15, self.wide[0]), (x3, .15, T), (x2, .15, T)], M['Pave'])
+            for i in range(int((T - a) / 1.2)): z = a + i * 1.2; q(x0 if self.narrow(z) else min(x0, x2), x1 if self.narrow(z) else max(x1, x3), z, z + .025, M['Slot'], .153)
             for x in (5.9, 6.5, 7.1): q(sg * x - .012, sg * x + .012, a, T, M['Slot'], .153)
             for i in range(int((T - a) / .42)): z = a + i * .42; q(sg * 5.32 - .19, sg * 5.32 + .19, z, z + .38, M['Tactile'], .158)
         for i, z in enumerate(range(8, int(T), 27)):               # manholes
@@ -163,12 +166,13 @@ class Street:
             while z < self.total + 60:
                 n = order[i % 8]; me, w = B[n]; i += 1
                 if i % 8 == 0: last = order[-1]; self.rng.shuffle(order); order = order if order[0] != last else order[::-1]
-                o = self.put(me, sg * 7.55, .15, z + w / 2); o.rotation_euler = (0, 0, math.pi / 2 if sg > 0 else -math.pi / 2); o.rotation_euler = (0, 0, {1: -math.pi / 2, -1: math.pi / 2}[sg]); z += w + self.rng.choice((.12, .12, .5))
+                k = 1. if self.narrow(z) else self.wide[2]; w *= k; o = self.put(me, sg * (7.55 if k == 1 else self.wide[1]), .15, z + w / 2, scale=k); o.rotation_euler = (0, 0, math.pi / 2 if sg > 0 else -math.pi / 2); o.rotation_euler = (0, 0, {1: -math.pi / 2, -1: math.pi / 2}[sg]); z += w + self.rng.choice((.12, .12, .5))
 
     def furniture(self):
         M = self.M; s = Shape(); span = 21.; count = int(self.total / span) + 3; wires = []
         for i in range(count):
             z = -10 + i * span
+            if not self.narrow(z + 21): break
             for sg in (-1, 1):
                 x = sg * 5.02; h = 8.6; zz = z + (0 if sg < 0 else 9.); s.tube([(x, .1, zz), (x, h, zz)], .13, M['Pole'], 10); s.box((x - .85, h - .75, zz - .05), (x + .85, h - .62, zz + .05), M['Rail']); s.box((x - .7, h - 1.45, zz - .05), (x + .7, h - 1.34, zz + .05), M['Rail'])
                 if i % 2: s.tube([(x + .32 * sg, h - 2.6, zz), (x + .32 * sg, h - 1.75, zz)], .24, M['Slot'], 12)
@@ -181,7 +185,7 @@ class Street:
             pts = [tuple(a[k] + (b[k] - a[k]) * t - (4 * sag * t * (1 - t) if k == 1 else 0) for k in range(3)) for t in np.linspace(0, 1, 9)]; s.tube(pts, .016, M['Black'], 4)
         for sg in (-1, 1):                                         # guard rails and planters
             z = -12.
-            while z < self.total:
+            while z < self.total and self.narrow(z + 6):
                 x = sg * 4.98; L = 5.6
                 if self.rng.random() < .62:
                     for k in range(4): s.tube([(x, .15, z + k * L / 3), (x, 1.0, z + k * L / 3)], .035, M['White'])

@@ -161,10 +161,29 @@ namespace InkRun
 		case Move::Slide:                                                                        // feet first, left hand skimming the road
 			C[HipY] = -.70f * L; C[HipZ] = -.10f * L; Trunk(-46.f, 16.f, 5.f, 22.f, -10.f, 18.f, -6.f);
 			Feet(.10f, .22f, -4.f, .03f, .93f, -26.f); C[FootLX] = -.13f; Arms(-52.f, 38.f, 26.f, 46.f, 26.f, 62.f); break;
-		case Move::Strike:                                                                       // a flying kick: coil, then right heel first with everything behind it
+		case Move::Uppercut:                                                                     // drops the right fist, then the whole body unwinds upwards behind it
 		{
-			const float K = Ease(.05f, .45f, T); C[HipY] = 0.f; C[HipZ] = 0.f; Trunk(Lerp(20.f, -44.f, K), Lerp(0.f, -22.f, K), 0.f, Lerp(26.f, 10.f, K), 10.f * K, Lerp(-10.f, 30.f, K), 12.f * K);
-			Feet(.46f, Lerp(.10f, -.12f, K), 40.f, Lerp(.55f, .74f, K), Lerp(.22f, .92f, K), Lerp(20.f, -42.f, K)); C[FootLX] = -.10f; Arms(Lerp(20.f, -34.f, K), 46.f, 70.f, Lerp(20.f, -62.f, K), 40.f, 34.f); break;
+			const float K = Ease(.24f, .50f, T), Load = Ease(0.f, .22f, T) * (1.f - K); C[HipY] = -.16f * Load * L; C[HipZ] = 0.f;
+			Trunk(Lerp(14.f, -12.f, K) + 14.f * Load, 30.f * Load - 24.f * K, 0.f, Lerp(12.f, -16.f, K) + 14.f * Load, 34.f * Load - 26.f * K, Lerp(-18.f, -14.f, K), 20.f * K - 30.f * Load);
+			Feet(Lerp(.16f, -.06f, K), Lerp(-.20f, -.34f, K), Lerp(30.f, 62.f, K), Lerp(.20f, .58f, K), Lerp(.16f, .34f, K), Lerp(10.f, 24.f, K));
+			Arms(Lerp(58.f, -34.f, K), 18.f, Lerp(112.f, 88.f, K), Lerp(-46.f * Load, 154.f, K), Lerp(16.f, 4.f, K), Lerp(96.f, 14.f, Ease(.34f, .52f, T))); break;
+		}
+		case Move::SpinKick:                                                                     // turns his back, then the right heel whips round flat across the target
+		{
+			const float K = Bump(.20f, .46f, .60f, .86f, T); C[Spin] = 270.f * Deg * std::pow(Clamp01(T / .5f), 1.5f) + (T > .5f ? 90.f * Deg * (1.f - (1.f - Clamp01((T - .5f) / .42f)) * (1.f - Clamp01((T - .5f) / .42f))) : 0.f);
+			C[HipY] = 0.f; C[HipZ] = 0.f; Trunk(6.f * (1.f - K), 0.f, 40.f * K, 14.f * (1.f - K), Lerp(26.f, -8.f, K), 0.f, Lerp(40.f, 46.f, K)); C[SpineRoll] = 10.f * Deg * K;
+			Feet(Lerp(.34f, .22f, K), Lerp(.10f, -.10f, K), 30.f, Lerp(.42f, .86f, K), Lerp(.26f, .02f, K), 0.f); C[FootRX] = Lerp(.055f, 1.75f, K); C[FootLX] = -.06f;
+			Arms(Lerp(60.f, 30.f, K), Lerp(24.f, 74.f, K), Lerp(100.f, 50.f, K), Lerp(60.f, -20.f, K), Lerp(20.f, 52.f, K), Lerp(100.f, 42.f, K)); break;
+		}
+		case Move::Smash:                                                                        // hangs with the knee at his chest, then drives the heel down with everything behind it
+		{
+			const float K = Ease(.26f, .46f, T); C[HipY] = 0.f; C[HipZ] = 0.f; Trunk(Lerp(-10.f, -56.f, K), Lerp(0.f, -26.f, K), 0.f, Lerp(-16.f, 12.f, K), Lerp(-20.f, -14.f, K), Lerp(30.f, 34.f, K), 22.f * K);
+			Feet(Lerp(.22f, .60f, K), Lerp(-.46f, .20f, K), Lerp(70.f, 40.f, K), Lerp(.92f, .13f, K), Lerp(.40f, .66f, K), Lerp(-10.f, 12.f, K)); C[FootLX] = Lerp(-.06f, -.30f, K); C[FootRX] = .02f; Arms(Lerp(158.f, 24.f, K), Lerp(26.f, 62.f, K), 30.f, Lerp(166.f, -70.f, K), Lerp(26.f, 34.f, K), 22.f); break;
+		}
+		case Move::Crouch:                                                                       // lands on one knee with a fist on the road, then rises into the run
+		{
+			const float K = Ease(0.f, .10f, T) * (1.f - Ease(.62f, 1.f, T)); C[HipY] = -.50f * K * L; C[HipZ] = -.06f * L * K; Trunk(10.f + 30.f * K, -14.f * K, 0.f, 8.f + 20.f * K, -16.f * K, -20.f - 14.f * K, 14.f * K);
+			Feet(0.f, .34f, 0.f, .10f, -.52f, 62.f); C[ToeRBend] = -40.f * Deg; C[FootLX] = -.14f; C[FootRX] = .14f; Arms(Lerp(20.f, -62.f, K), 20.f + 28.f * K, 30.f, 34.f + 26.f * K, 12.f, 60.f - 48.f * K); break;
 		}
 		case Move::Crash:
 		{
@@ -181,13 +200,13 @@ namespace InkRun
 		// carry the old motion into the new one and let it die away, keeping its speed
 		if (In.Now != Last && !bFirst)
 		{
-			for (size_t i = 0; i < ControlCount; ++i) { float d = Shown[i] - C[i]; if (i == Pitch) d -= 2.f * Pi * std::round(d / (2.f * Pi)); Carry[i] = d; CarrySpeed[i] = Clamp(Speed[i], -9.f, 9.f); }
+			for (size_t i = 0; i < ControlCount; ++i) { float d = Shown[i] - C[i]; if (i == Pitch || i == Spin) d -= 2.f * Pi * std::round(d / (2.f * Pi)); Carry[i] = d; CarrySpeed[i] = Clamp(Speed[i], -9.f, 9.f); }
 			CarryT = 0.f;
 		}
 		Last = In.Now; CarryT += Dt;
 		const float W = In.Now == Move::Crash ? 26.f : In.Now == Move::Run ? 17.f : 21.f; Controls Now{};
 		for (size_t i = 0; i < ControlCount; ++i) Now[i] = C[i] + (CarryT < 1.f ? (Carry[i] + (CarrySpeed[i] + W * Carry[i]) * CarryT) * std::exp(-W * CarryT) : 0.f);
-		if (!bFirst && Dt > 1e-5f && CarryT > Dt * .5f) for (size_t i = 0; i < ControlCount; ++i) { Speed[i] = (Now[i] - Shown[i]) / Dt; if (i == Pitch && std::fabs(Now[i] - Shown[i]) > Pi) Speed[i] = 0.f; }
+		if (!bFirst && Dt > 1e-5f && CarryT > Dt * .5f) for (size_t i = 0; i < ControlCount; ++i) { Speed[i] = (Now[i] - Shown[i]) / Dt; if ((i == Pitch || i == Spin) && std::fabs(Now[i] - Shown[i]) > Pi) Speed[i] = 0.f; }
 		Shown = Now;
 		Solve(Now, In, Dt); bFirst = false; return Out;
 	}
@@ -199,7 +218,7 @@ namespace InkRun
 		const bool bNowAir = In.Height > .02f; if (bAir && !bNowAir) LandSpeed = -1.5f; bAir = bNowAir;
 		LandSpeed += (-420.f * LandDip - 30.f * LandSpeed) * std::min(Dt, .033f); LandDip += LandSpeed * std::min(Dt, .033f);
 		// a lane change: head first, then shoulders, then hips, with the whole body tipping into the push
-		const Vec3 Root(In.LaneX, In.Height, 0.f); const float Tip = -25.f * Deg * Lean.x, Turn = 24.f * Deg * Twist.x; const Quat Way = RY(Turn);
+		const Vec3 Root(In.LaneX, In.Height, 0.f); const float Tip = -25.f * Deg * Lean.x, Turn = 24.f * Deg * Twist.x; const Quat Way = RY(Turn + C[Spin]);
 		Q[Hips] = Way * RZ(Tip) * RY(C[Yaw]) * RX(C[Pitch]) * RZ(C[Roll]);
 		A[Hips] = Root + Way.Rotate(Vec3(0.f, 0.f, C[HipZ])) + Vec3(0.f, R.At[Hips].y + C[HipY] + LandDip * LegLength + Hop.x - Sink.x, 0.f);
 		auto Follow = [&](int j, const Quat& World) { const size_t c = static_cast<size_t>(j), p = static_cast<size_t>(JointParent[c]); A[c] = A[p] + Q[p].Rotate(R.At[c] - R.At[p]); Q[c] = World; };

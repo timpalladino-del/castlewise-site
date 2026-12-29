@@ -6,6 +6,37 @@ from slice_scene import P, lin, material, Shape, HAZE
 mixc = lambda a, b, k: tuple(x * (1 - k) + y * k for x, y in zip(a, b))
 
 class Fight(S.Street):
+    wide = plan.ARENA
+    def lay(self):
+        super().lay(); M = self.M; s = Shape(); z0, wall, _ = self.wide; T = self.total; M['Inlay'] = material('Inlay', 'c9786a', rough=.8); M['InlayDark'] = material('InlayDark', '6d6873', rough=.85)
+        q = lambda x0, x1, a, b, m, y: s.face([(x0, y, a), (x1, y, a), (x1, y, b), (x0, y, b)], m)
+        for sg in (-1, 1):                                             # the square: bands of coloured paving, a border along each side
+            for a, b, m in ((7.7, 8.1, 'Inlay'), (12.0, 12.25, 'InlayDark')): q(*sorted((sg * a, sg * b)), z0, T, M[m], .156)
+            z = z0
+            while z < T: q(*sorted((sg * 8.1, sg * 12.0)), z, z + 1.3, M['Inlay'], .157); q(*sorted((sg * 8.6, sg * 11.5)), z + 4.6, z + 5.1, M['InlayDark'], .157); z += 9.2
+        self.put(s.mesh('Square'))
+
+    def furniture(self):
+        """Cherry trees, lanterns and flower beds along the arena, all well out of the monster's reach."""
+        super().furniture(); M = self.M; rng = random.Random(11); z0, wall, _ = self.wide
+        for n, c in (('Bloom', 'ff9ec4'), ('Bloom2', 'ffc6dc'), ('Bloom3', 'e8649e')): M[n] = material(n, c, rough=.75, glow=c, power=.10)
+        M['Bark'] = material('Bark', '4a3430', rough=.9); M['Paper'] = material('Paper', 'ff5a3c', rough=.6, glow='ff4a22', power=2.4); kinds = []
+        for k in range(3):
+            s = Shape(); top = Vector((.25 * (k - 1), 2.7, .1)); s.tube([(0, 0, 0), (.10 * (k - 1), 1.3, .05), top], .15, M['Bark'], 7); s.box((-.75, 0, -.75), (.75, .32, .75), M['Pave']); blobs = [(0, 4.1, 0, 1.15), (.75, 3.6, .35, .85), (-.7, 3.7, -.25, .9), (.1, 3.6, -.85, .8), (-.15, 3.5, .85, .8), (.35, 4.8, .1, .7)]
+            for x, y, z, r in blobs[:4]: s.tube([top, (x * .8, y - .3, z * .8)], .06, M['Bark'], 5)
+            for x, y, z, r in blobs:
+                for _ in range(330):                                  # a cloud of petals over each branch
+                    d = Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized(); p = Vector((x, y, z)) + d * r * rng.uniform(.72, 1.06); u = d.cross(Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), .3))).normalized() * rng.uniform(.10, .17); w = d.cross(u).normalized() * u.length; j = d * rng.uniform(-.06, .06); s.face([p - u + j, p - w, p + u - j, p + w], M[('Bloom', 'Bloom2', 'Bloom3')[0 if d.y > .1 and rng.random() < .55 else 1 if d.y > -.2 else 2]])
+            kinds.append(s.mesh('Cherry'))
+        lamp = Shape(); lamp.tube([(0, 0, 0), (0, 3.6, 0)], .06, M['Dark'], 8); lamp.box((-.2, 0, -.2), (.2, .25, .2), M['Dark']); lamp.tube([(-.42, 3.45, 0), (.42, 3.45, 0)], .035, M['Dark'])
+        for x in (-.4, .4): lamp.tube([(x, 2.72, 0), (x, 3.30, 0)], .2, M['Paper'], 12); lamp.tube([(x, 2.66, 0), (x, 2.72, 0)], .14, M['Dark'], 10); lamp.tube([(x, 3.30, 0), (x, 3.36, 0)], .14, M['Dark'], 10)
+        lamp = lamp.mesh('Lantern'); bed = Shape(); bed.box((-.38, 0, -1.5), (.38, .42, 1.5), M['Pot'])
+        for _ in range(150): p = Vector((rng.uniform(-.36, .36), .42 + rng.random() * .4, rng.uniform(-1.45, 1.45))); u = Vector((rng.uniform(-1, 1), rng.uniform(.2, 1), rng.uniform(-1, 1))).normalized() * .16; e = u.cross(Vector((.3, .2, 1))).normalized() * .07; bed.face([p, p + u * .5 + e, p + u, p + u * .5 - e], M[rng.choice(('Leaf', 'Leaf2', 'Leaf2', 'Bloom3'))])
+        bed = bed.mesh('Bed'); z = z0 + 3.
+        while z < self.total:
+            for sg in (-1, 1): self.put(rng.choice(kinds), sg * 11.9, .15, z, yaw=rng.uniform(0, 6.28), scale=rng.uniform(.92, 1.12)); self.put(lamp, sg * 10.9, .15, z + 4.6); self.put(bed, sg * 10.9, .15, z + 9.2 - 1.9 if sg > 0 else z + 2.2)
+            z += 9.2
+
     def obstacles(self):
         self.lanes = False; before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=S.A + 'Tram.glb'); new = set(bpy.data.objects) - before; src = next(o for o in new if o.type == 'MESH'); me = src.data; me.transform(src.matrix_world)
         for o in new: bpy.data.objects.remove(o)
@@ -25,8 +56,8 @@ class Fight(S.Street):
                         for e in (-1, 1): h.face([(x, .05, z + .55 * up), (x + e * .62, .05, z - .15 * up), (x + e * .62, .05, z - .62 * up), (x, .05, z + .08 * up)], m2)
                     self.warn.append((k1, k2, a0, b0, up, self.put(g.mesh('Lane'), parent=False), self.put(h.mesh('Marks'), parent=False)))
         # broken road where the fists come down
-        glow = material('Lava', 'ff2f8f', glow='ff2f8f', power=2.6); pit = material('Pit', '1d1b20', rough=.95); stone = material('Stone', '55555a', rough=.9); self.bits = []
-        spots = [(t, xs, z if z else plan.dist(plan.STEP) + .7 - plan.dist(t), 1.) for t, xs, z in plan.SLAMS] + [(plan.TRAM['land'], (plan.TRAM['x'],), plan.TRAM['z'], 1.)] + [(l[1], (l[3] - 3.3, l[3] + 3.3), plan.ROOTS[n] - plan.dist(l[1]) - 1.5, 1.9 if n == 1 else 1.35) for n, l in enumerate(plan.LEAPS)]
+        glow = material('Lava', 'ff2f8f', glow='ff2f8f', power=2.6); pit = material('Pit', '1d1b20', rough=.95); stone = material('Stone', '4a464e', rough=.95); tar = material('Tar', '2b2930', rough=.95); self.bits = []
+        spots = [(t, xs, z if z else plan.dist(plan.STEP) + .7 - plan.dist(t), 1.) for t, xs, z in plan.SLAMS] + [(plan.TRAM['land'], (plan.TRAM['x'],), plan.TRAM['z'], 1.), (plan.FLOOR, (0.,), plan.dist(plan.STEP) + plan.FACE_DOWN - plan.dist(plan.FLOOR), 2.6)] + [(l[1], (l[3] - 2.7, l[3] + 2.7), plan.ROOTS[n] - plan.dist(l[1]) - 1.5, 1.9 if n == 1 else 1.35) for n, l in enumerate(plan.LEAPS)]
         for t, lanes, z, big in spots:
             for x in lanes:
                 g = Shape(); n = 26; rr = [1.25 * big * rng.uniform(.75, 1.2) for _ in range(n)]
@@ -38,7 +69,15 @@ class Fight(S.Street):
                         a += rng.uniform(-.5, .5); r2 = rng.uniform(.35, .75) * big; q2 = (q[0] + math.cos(a) * r2, q[1] + math.sin(a) * r2); nx, nz = -math.sin(a), math.cos(a); w2 = w * .72; g.face([(q[0] - nx * w, .045, q[1] - nz * w), (q[0] + nx * w, .045, q[1] + nz * w), (q2[0] + nx * w2, .045, q2[1] + nz * w2), (q2[0] - nx * w2, .045, q2[1] - nz * w2)], glow); q, w = q2, w2
                 self.bits.append(('pit', t, self.put(g.mesh('Pit'), x, 0, self.at(t) + z)))
                 for k in range(int(14 * big)):
-                    g = Shape(); h = rng.uniform(.10, .30) * big; g.box((-h, -h * .7, -h), (h, h * .7, h * .8), stone); a = rng.uniform(0, 6.28); sp = rng.uniform(1.5, 5) * big; self.bits.append(('rock', t, self.put(g.mesh('Rock'), parent=False), (x, .3, z), (math.cos(a) * sp, rng.uniform(5, 11), math.sin(a) * sp), rng.uniform(-9, 9)))
+                    g = Shape(); h = rng.uniform(.06, .20) * min(big, 1.35); c = [Vector((x1 * h, y1 * h * .7, z1 * h)) * rng.uniform(.6, 1.25) for x1 in (-1, 1) for y1 in (-1, 1) for z1 in (-1, 1)]; stone2 = (stone, tar, tar)[k % 3]      # a broken lump of road
+                    for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)): g.face([c[q] for q in f[:3]], stone2); g.face([c[f[0]], c[f[2]], c[f[3]]], stone2)
+                    a = rng.uniform(0, 6.28) if big < 2.5 else rng.uniform(-.5, 3.64); sp = rng.uniform(1.5, 5) * big; self.bits.append(('rock', t, self.put(g.mesh('Rock'), parent=False), (x, .3, z), (math.cos(a) * sp, rng.uniform(5, 11), math.sin(a) * sp), rng.uniform(-9, 9)))
+        hot = material('Chip', 'a02a6c', glow='ff2f9f', power=1.3); dark = material('ChipDark', '2a2438', rough=.7)
+        for n, (t, (x, y, z)) in enumerate(zip(plan.HITS, plan.BLOWS)):  # armour breaks off its face where each blow lands, and flies the way the blow went
+            push = ((0, 6, 2), (9, 1, 2), (0, 2, -3))[n]
+            for k in range((26, 34, 40)[n]):
+                g = Shape(); h = rng.uniform(.04, .13); g.face([(-h, -h * .5, 0), (h * .8, -h, .3 * h), (h, h * .7, 0), (-h * .3, h, -.2 * h)], hot if k % 3 == 0 else dark); g.face([(-h, -h * .5, 0), (-h * .3, h, -.2 * h), (0, 0, h)], hot if k % 3 == 0 else dark); g.face([(h * .8, -h, .3 * h), (-h, -h * .5, 0), (0, 0, h)], dark)
+                self.bits.append(('rock', t, self.put(g.mesh('Chip'), parent=False), (x + rng.uniform(-.4, .4), y + rng.uniform(-.4, .4), z + .1), (push[0] + rng.gauss(0, 4), push[1] + rng.gauss(2, 4), push[2] + rng.uniform(-1, 5)), rng.uniform(-14, 14)))
         self.monster()
 
     def monster(self):
@@ -63,7 +102,7 @@ class Fight(S.Street):
         rng = np.random.default_rng(4); tri = D['tri']; c0 = D['pos'][tri].mean(1); seeds = c0[rng.choice(len(c0), 230, replace=False)]; self.piece = np.concatenate([((c[:, None] - seeds[None]) ** 2).sum(2).argmin(1) for c in np.array_split(c0, 20)]); self.cut = tri.reshape(-1); self.cut_piece = np.repeat(self.piece, 3)
         me2 = bpy.data.meshes.new('Shards'); n3 = len(self.cut); me2.from_pydata(np.zeros((n3, 3)).tolist(), [], np.arange(n3).reshape(-1, 3).tolist()); me2.uv_layers.new().data.foreach_set('uv', D['uv'].reshape(-1)); me2.attributes.new('rest', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', D['pos'][self.cut].reshape(-1))
         m2 = m.copy(); nt2 = m2.node_tree; geo = nt2.nodes.new('ShaderNodeNewGeometry'); em = nt2.nodes.new('ShaderNodeEmission'); em.inputs[0].default_value = lin('3a1c34'); em.inputs[1].default_value = .7; mx2 = nt2.nodes.new('ShaderNodeMixShader'); out = next(q for q in nt2.nodes if q.type == 'OUTPUT_MATERIAL'); old = out.inputs[0].links[0].from_socket; nt2.links.new(geo.outputs['Backfacing'], mx2.inputs[0]); nt2.links.new(old, mx2.inputs[1]); nt2.links.new(em.outputs[0], mx2.inputs[2]); nt2.links.new(mx2.outputs[0], out.inputs[0]); self.wound2 = next(q for q in nt2.nodes if q.name == self.wound.node.name).outputs[0]; me2.materials.append(m2); self.shards = me2; self.shard_ob = self.put(me2, parent=False); self.shard_ob.hide_render = True
-        v, _ = rig.skin(plan.monster(plan.BURST)); self.v0 = np.c_[-v[:, 1], v[:, 2], v[:, 0]][self.cut]; n = len(seeds); cnt = np.maximum(1, np.bincount(self.cut_piece, minlength=n)); self.mid = np.stack([np.bincount(self.cut_piece, self.v0[:, a], n) / cnt for a in range(3)], 1); way = self.mid - (0, 8.5, self.mid[:, 2].mean()); way /= np.linalg.norm(way, axis=1, keepdims=True) + .3; self.fly = way * rng.uniform(4, 15, (n, 1)) + np.c_[rng.normal(0, 2, n), rng.uniform(1, 9, n), rng.normal(1.5, 2.5, n)]; ax = rng.normal(0, 1, (n, 3)); self.axis = ax / np.linalg.norm(ax, axis=1, keepdims=True); self.spin = rng.uniform(1.5, 7, n)
+        v, _ = rig.skin(plan.monster(plan.BURST)); self.v0 = np.c_[-v[:, 1], v[:, 2], v[:, 0]][self.cut]; n = len(seeds); cnt = np.maximum(1, np.bincount(self.cut_piece, minlength=n)); self.mid = np.stack([np.bincount(self.cut_piece, self.v0[:, a], n) / cnt for a in range(3)], 1); way = self.mid - (0, .5, self.mid[:, 2].mean()); way /= np.linalg.norm(way, axis=1, keepdims=True) + .3; self.fly = way * rng.uniform(4, 15, (n, 1)) + np.c_[rng.normal(0, 2, n), rng.uniform(1, 9, n), rng.normal(1.5, 2.5, n)]; ax = rng.normal(0, 1, (n, 3)); self.axis = ax / np.linalg.norm(ax, axis=1, keepdims=True); self.spin = rng.uniform(1.5, 7, n)
 
     def coins(self):
         super().coins(); me = self.coin[0][0].data
@@ -72,7 +111,7 @@ class Fight(S.Street):
         for a, b, x in ((.4, 1.9, 0), (5.7, 7.0, 0), (8.75, 10.1, -2), (12.0, 13.5, 2), (18.15, 18.8, 0), (23.75, 25.3, 0)):
             for d in np.arange(self.at(a), self.at(b), 2.1): t = float(np.interp(d, self.dist, self.t)); self.coin.append((self.put(me, x, 1., d), t, x, 1.))
         for k in range(10): self.coin.append((self.put(me, 0, 1., float(self.dist[-1]) + 2 + k * 2.2), 99, 0, 1.))
-        self.bolt[0].location = P(0, 1.25, self.at(plan.BOLT)); self.bolt = (self.bolt[0], plan.BOLT); rng = random.Random(5); self.rain = [(self.put(me, parent=False), (rng.uniform(-3, 3), rng.uniform(4, 14), rng.uniform(-3, 2)), (rng.gauss(0, 3.4), rng.uniform(3, 13), rng.gauss(-3.5, 3.5)), rng.uniform(4, 9), rng.uniform(0, 6)) for _ in range(95)]
+        self.bolt[0].location = P(0, 1.25, self.at(plan.BOLT)); self.bolt = (self.bolt[0], plan.BOLT); rng = random.Random(5); self.rain = [(self.put(me, parent=False), (rng.uniform(-3, 3), rng.uniform(1, 6), rng.uniform(-6, 2)), (rng.gauss(0, 3.4), rng.uniform(6, 16), rng.gauss(-2.5, 3.5)), rng.uniform(4, 9), rng.uniform(0, 6)) for _ in range(95)]
 
     def sky(self):
         super().sky(); m = self.sky_ob.data.materials[0]; g = Shape(); step = .5417 / 8; fold = lambda n: abs((n / 16 + .5 + 1) % 2 - 1)        # a round sky, for the side-on shot; the clouds repeat mirrored
@@ -98,7 +137,7 @@ class Fight(S.Street):
         zb = float(plan.monster(plan.BURST)['z']); t = T - plan.BURST; self.shard_ob.hide_render = bool(t < 0 or t > 2.3); self.wound2.default_value = 1.
         if 0 <= t <= 2.3:                                              # every shard flies, tumbles and shrinks away
             a = (self.spin * t)[:, None]; ax = self.axis; d = self.v0 - self.mid[self.cut_piece]; k3 = ax[self.cut_piece]; a3 = a[self.cut_piece]; d = d * np.cos(a3) + np.cross(k3, d) * np.sin(a3) + k3 * (k3 * d).sum(1, keepdims=True) * (1 - np.cos(a3))
-            at = self.mid + self.fly * t; at[:, 1] -= 9. * t * t; low = at[:, 1] < .5; at[:, 1] = np.where(low, .5, at[:, 1]); at[:, 2] -= plan.dist(T) - plan.dist(plan.BURST); near = np.clip((at[:, 2] - .5) / 5, 0, 1); size = (1 - plan.ease(1.2, 2.3, t)) * near; w = d * size[self.cut_piece][:, None] + at[self.cut_piece]; self.shards.vertices.foreach_set('co', np.c_[w[:, 2], -w[:, 0], w[:, 1]].astype(np.float32).reshape(-1)); self.shards.update()
+            at = self.mid + self.fly * t; at[:, 1] -= 9. * t * t; at[:, 0] = np.clip(at[:, 0], -12.4, 12.4); low = at[:, 1] < .5; at[:, 1] = np.where(low, .5, at[:, 1]); at[:, 2] -= plan.dist(T) - plan.dist(plan.BURST); near = np.clip((at[:, 2] - .5) / 5, 0, 1); size = (1 - plan.ease(1.2, 2.3, t)) * near; w = d * size[self.cut_piece][:, None] + at[self.cut_piece]; self.shards.vertices.foreach_set('co', np.c_[w[:, 2], -w[:, 0], w[:, 1]].astype(np.float32).reshape(-1)); self.shards.update()
         for n, (o, p, vel, spin, ph) in enumerate(self.rain):
             y = p[1] + vel[1] * t - 8 * t * t; b = 0
             while y < .4 and b < 4 and t > 0: b += 1; y = abs(y - .4) * .35 + .4

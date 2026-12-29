@@ -37,7 +37,7 @@ namespace InkRun
 	/// A vertex bound to joint j moves to Turn[j].Rotate(v - Rig.At[j]) + At[j].
 	struct BodyPose { std::array<Quat, JointCount> Turn; std::array<Vec3, JointCount> At; };
 
-	enum class Move : uint8_t { Idle, Run, Jump, Flip, Slide, Crash, Strike };
+	enum class Move : uint8_t { Idle, Run, Jump, Flip, Slide, Crash, Uppercut, SpinKick, Smash, Crouch };   // the last four are the boss combo; its blows land at T = .5
 
 	struct AnimInput
 	{
@@ -64,7 +64,7 @@ namespace InkRun
 		{
 			HipY, HipZ, Pitch, Yaw, Roll, SpinePitch, SpineYaw, SpineRoll, HeadPitch, HeadYaw,
 			FootLX, FootLY, FootLZ, FootLTurn, ToeLBend, FootRX, FootRY, FootRZ, FootRTurn, ToeRBend,
-			ArmLSwing, ArmLOut, ElbowL, ArmLIn, ArmRSwing, ArmROut, ElbowR, ArmRIn, ControlCount
+			ArmLSwing, ArmLOut, ElbowL, ArmLIn, ArmRSwing, ArmROut, ElbowR, ArmRIn, Spin, ControlCount
 		};
 		using Controls = std::array<float, ControlCount>;
 
