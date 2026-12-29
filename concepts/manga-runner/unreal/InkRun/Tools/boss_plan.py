@@ -9,7 +9,7 @@ TITLE, STEP, LEAP, HIT, BURST, LAND, BOLT = 3.95, 20.55, 21.30, 21.95, 22.80, 23
 SLAMS = [(8.40, (0.,), 9.0), (11.50, (-2., 0.), 9.0), (20.05, (2.1,), None)]      # time, lanes, distance ahead (the last one: see RAMP)
 SWEEP = 14.73; TRAM = dict(grab=16.72, throw=17.38, land=17.95, z=9.0, x=2.5)
 # leaps: take-off, landing, then "it stands z metres ahead of him at time t", x, how high
-LEAPS = [(1.35, 2.30, (2.30, 112.), 0., 16.), (2.62, 3.80, (3.80, 44.), 0., 24.), (5.60, 6.62, (8.40, 22.5), .3, 9.), (8.86, 9.92, (11.50, 22.5), .2, 9.), (11.96, 13.02, (SWEEP, 18.), -.6, 9.), (15.16, 16.30, (16.30, 47.), .2, 10.), (17.72, 18.70, (STEP, 14.6), -1.2, 9.)]
+LEAPS = [(1.35, 2.30, (2.30, 112.), 0., 16.), (2.62, 3.80, (3.80, 44.), 0., 24.), (5.60, 6.62, (8.40, 22.5), .3, 5.5), (8.86, 9.92, (11.50, 22.5), .2, 5.), (11.96, 13.02, (SWEEP, 18.), -.6, 5.), (15.16, 16.30, (16.30, 47.), .2, 5.5), (17.72, 18.70, (STEP, 14.6), -1.2, 5.)]
 START = 205.
 _T = np.array((0., 100.)); _D = np.array((0., 1400.))
 def load(R):
@@ -100,7 +100,7 @@ def monster(t):
 def there(t): return t > LEAPS[0][0]
 def dark(t): return ease(.7, 3.0, t) * (1 - ease(BURST + .05, BURST + 1.1, t))
 def hurt(t): return ease(HIT, HIT + .12, t) * .55 + ease(HIT + .12, BURST, t) * .45
-SHAKES = [(LEAPS[0][1], .10), (LEAPS[1][1], .42), (4.32, .16)] + [(l[1], .20) for l in LEAPS[2:]] + [(s[0], .30) for s in SLAMS] + [(TRAM['land'], .28), (HIT, .24), (BURST, .22)]
+SHAKES = [(LEAPS[0][1], .10), (LEAPS[1][1], .32), (4.32, .16)] + [(l[1], .20) for l in LEAPS[2:]] + [(s[0], .30) for s in SLAMS] + [(TRAM['land'], .28), (HIT, .24), (BURST, .22)]
 def shake(t): return sum(a * math.exp(-5.5 * (t - s)) for s, a in SHAKES if t >= s)
 def tram(t):
     """Place, then yaw, pitch, roll in degrees, of the tram it throws. It stands on its rails until it is picked up."""
@@ -119,15 +119,16 @@ CAM = dict(p=Track((11.5 + o, (0, 2.35, -5.6)), (12.35 + o, (.2, 2.5, -5.8)), (L
 def cameras(R, fps):
     x = h = roll = 0.; tilt = -9.; out = []
     for i, r in enumerate(R):
-        t, lane, high = float(r[0]), float(r[4]), float(r[5]); m, _, _ = root(t); z = m[2] - dist(t); up = math.degrees(math.atan2(15.6 + m[1] * .55 - 2.5, max(6., z + 5.4))); k0 = ease(1.1, 2.6, t); aim = -9 * (1 - k0) + k0 * min(11., max(-7., up - 11.5))
+        t, lane, high = float(r[0]), float(r[4]), float(r[5]); m, _, _ = root(t); z = m[2] - dist(t); up = math.degrees(math.atan2(15.6 + m[1] * .55 - 2.5, max(6., z + 5.4))); k0 = ease(1.1, 2.6, t); aim = -9 * (1 - k0) + k0 * min(11.5, max(-7., up - 11.5))
         for _ in range(4): k = 1 / fps / 4; x += (lane * .72 - x) * (1 - math.exp(-7 * k)); h += (high - h) * (1 - math.exp(-14 * k)); roll += ((lane * .78 - x) * 1.4 - roll) * (1 - math.exp(-8 * k)); tilt += (aim - tilt) * (1 - math.exp(-4.5 * k))
         p0 = np.array((0, 2.95 - .6 * k0, -4.7 - .9 * k0)); a0 = p0 + (0, 13.6 * math.tan(math.radians(tilt)), 13.6); w = ease(19.9, 20.5, t); p, a = p0 * (1 - w) + CAM['p'](t) * w, a0 * (1 - w) + CAM['a'](t) * w
-        s = shake(t); p = p + (x + s * math.sin(i * 2.9), h + s * math.sin(i * 3.7 + 1), 0); a = a + (x + s * .5 * math.sin(i * 2.3 + 2), h, 0); out.append((p, a, float(CAM['f'](t)), roll + s * 5 * math.sin(i * 2.1)))
+        fly = sum(ease(a - .1, a + .25, t) * (1 - ease(b - .25, b + .25, t)) for a, b, *_ in LEAPS[2:]); p = p - (0, .25 * fly, 1.3 * fly)            # drops back a little when it jumps away, to keep it all in view
+        s = shake(t); p = p + (x + s * math.sin(i * 2.9), h + s * math.sin(i * 3.7 + 1), 0); a = a + (x + s * .5 * math.sin(i * 2.3 + 2), h, 0); out.append((p, a, float(CAM['f'](t)) + 7 * fly, roll + s * 5 * math.sin(i * 2.1)))
     return out
 
 # ---- what the player is told: from, until, words, small words, gesture, colour
 SAY = [(.95, 2.25, 'WARNING!', 'SOMETHING BIG IS COMING', None, 'red'), (5.45, 7.10, 'DODGE 4 ATTACKS', 'TO CHARGE YOUR KICK', None, 'gold'),
        (7.22, 8.22, 'SWIPE LEFT', 'RED LANE = DANGER', 'left', 'red'), (10.30, 11.32, 'SWIPE RIGHT TWICE', 'GET TO THE GREEN LANE', 'right2', 'red'), (13.55, 14.72, 'SWIPE DOWN', 'SLIDE UNDER ITS ARM', 'down', 'red'), (16.78, 17.75, 'SWIPE LEFT', 'TRAM INCOMING', 'left', 'red'),
-       (18.10, 18.96, 'GRAB THE BOLT', 'YOUR KICK IS CHARGED', None, 'gold'), (19.10, 20.30, 'SWIPE RIGHT', 'RUN UP ITS ARM', 'right', 'gold'), (21.48, 21.93, 'TAP TO KICK!', None, 'tap', 'gold')]
+       (18.10, 18.96, 'GRAB THE BOLT', 'YOUR KICK IS CHARGED', None, 'gold'), (19.10, 20.12, 'SWIPE RIGHT', 'RUN UP ITS ARM', 'right', 'gold'), (21.48, 21.93, 'TAP TO KICK!', None, 'tap', 'gold')]
 DODGES = [8.45, 11.55, 15.0, 18.02]; BAR = 5.35
 LANES = [(7.15, 8.40, (0.,), (-2.,)), (10.22, 11.50, (-2., 0.), (2.,)), (13.55, 14.78, (-2., 0., 2.), ()), (16.80, 17.95, (2.,), (0.,)), (19.10, 20.05, (), (2.,))]     # from, until, danger lanes, safe lanes

@@ -49,7 +49,7 @@ def hud(im, i, t, W, H):
             on_ = t >= q and t < plan.HIT + .1; pop = 1 + .9 * (1 - ease(0, .3, t - q)) * (t >= q) + (.12 * math.sin(t * 16 + n) if full else 0) + (.25 * max(0, math.sin((t - 5.6) * 9 - n * .8)) if 5.6 < t < 7. else 0); bolt(d, X(238 + n * 48), X(y1 + 27), X(20 * pop), (*GOLD, 255) if on_ else (150, 122, 190, 255), (*NAVY, 255))
     for n, q in enumerate(plan.DODGES):
         u = (t - q) / .72
-        if 0 <= u < 1: f = 1 - ease(.7, 1, u); s = 1 + .5 * (1 - ease(0, .16, u)); d.text((X(270), X(172 - 14 * u)), f'DODGED!  {n + 1}/4', font=font(54 * k * s), fill=(*GREEN, int(255 * f)), stroke_width=int(5 * k), stroke_fill=(*NAVY, int(255 * f)), anchor='mm')
+        if 0 <= u < 1: f = 1 - ease(.7, 1, u); s = 1 + .5 * (1 - ease(0, .16, u)); d.text((X(270), X(566 - 22 * u)), f'DODGED!  {n + 1}/4', font=font(54 * k * s), fill=(*GREEN, int(255 * f)), stroke_width=int(5 * k), stroke_fill=(*NAVY, int(255 * f)), anchor='mm')
     for a0, b0, big_, small, sign, kind in plan.SAY:
         u = t - a0
         if not 0 <= t - a0 < b0 - a0: continue
