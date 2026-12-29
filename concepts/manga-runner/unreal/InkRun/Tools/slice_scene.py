@@ -257,7 +257,8 @@ class Street:
         sc = self.sc; w = bpy.data.worlds.new('W'); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes['Background']; bg.inputs[0].default_value = lin('b4d4f4'); bg.inputs[1].default_value = 1.35
         s = bpy.data.objects.new('Sun', bpy.data.lights.new('Sun', 'SUN')); s.data.energy = 4.6; s.data.color = (1, .95, .86); s.data.angle = .02; d = Vector(P(.34, -1.05, .52)); s.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler(); sc.collection.objects.link(s)
         m = bpy.data.materials.new('Sky'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); t = nt.nodes.new('ShaderNodeTexImage'); t.image = image('Sky.jpg'); e = nt.nodes.new('ShaderNodeEmission'); o = nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(t.outputs[0], e.inputs[0]); nt.links.new(e.outputs[0], o.inputs[0])
-        g = Shape(); W, h, z = 260., 146., 240.; t.extension = 'EXTEND'; g.face([(-W, 0, z), (W, 0, z), (W, h * 2.6, z), (-W, h * 2.6, z)], m, [(-.5, 0), (1.5, 0), (1.5, 2.6), (-.5, 2.6)]); o = self.put(g.mesh('Sky'), 0, -6, 0, parent=False); o.visible_shadow = o.visible_diffuse = o.visible_glossy = False; self.sky_ob = o
+        g = Shape(); W, h, z = 260., 146., 240.; t.extension = 'EXTEND'; g.face([(-W, 0, z), (W, 0, z), (W, h * 2.6, z), (-W, h * 2.6, z)], m, [(-.5, 0), (1.5, 0), (1.5, 2.6), (-.5, 2.6)])
+        o = self.put(g.mesh('Sky'), 0, -6, 0, parent=False); o.visible_shadow = o.visible_diffuse = o.visible_glossy = False; self.sky_ob = o
 
     def camera_rig(self):
         c = bpy.data.objects.new('Cam', bpy.data.cameras.new('Cam')); self.sc.collection.objects.link(c); self.sc.camera = c; c.data.sensor_fit = 'VERTICAL'; c.data.clip_end = 900; c.data.clip_start = .1; self.cam = c; n = len(self.R); dt = 1 / self.fps

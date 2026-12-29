@@ -161,6 +161,11 @@ namespace InkRun
 		case Move::Slide:                                                                        // feet first, left hand skimming the road
 			C[HipY] = -.70f * L; C[HipZ] = -.10f * L; Trunk(-46.f, 16.f, 5.f, 22.f, -10.f, 18.f, -6.f);
 			Feet(.10f, .22f, -4.f, .03f, .93f, -26.f); C[FootLX] = -.13f; Arms(-52.f, 38.f, 26.f, 46.f, 26.f, 62.f); break;
+		case Move::Strike:                                                                       // a flying kick: coil, then right heel first with everything behind it
+		{
+			const float K = Ease(.05f, .45f, T); C[HipY] = 0.f; C[HipZ] = 0.f; Trunk(Lerp(20.f, -44.f, K), Lerp(0.f, -22.f, K), 0.f, Lerp(26.f, 10.f, K), 10.f * K, Lerp(-10.f, 30.f, K), 12.f * K);
+			Feet(.46f, Lerp(.10f, -.12f, K), 40.f, Lerp(.55f, .74f, K), Lerp(.22f, .92f, K), Lerp(20.f, -42.f, K)); C[FootLX] = -.10f; Arms(Lerp(20.f, -34.f, K), 46.f, 70.f, Lerp(20.f, -62.f, K), 40.f, 34.f); break;
+		}
 		case Move::Crash:
 		{
 			const float F = Ease(0.f, .42f, T), Bounce = .10f * std::sin(Pi * Clamp01((T - .40f) / .28f)); C[HipY] = (-.80f * F + Bounce) * L; C[HipZ] = -.75f * F * L; Trunk(-82.f * F, 12.f * F, 0.f, 24.f * F, 0.f, 20.f * F, 14.f * F);

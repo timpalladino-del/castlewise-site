@@ -37,7 +37,7 @@ namespace InkRun
 	/// A vertex bound to joint j moves to Turn[j].Rotate(v - Rig.At[j]) + At[j].
 	struct BodyPose { std::array<Quat, JointCount> Turn; std::array<Vec3, JointCount> At; };
 
-	enum class Move : uint8_t { Idle, Run, Jump, Flip, Slide, Crash };
+	enum class Move : uint8_t { Idle, Run, Jump, Flip, Slide, Crash, Strike };
 
 	struct AnimInput
 	{
