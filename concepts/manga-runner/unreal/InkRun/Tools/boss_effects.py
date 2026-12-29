@@ -100,7 +100,7 @@ def frame(i):
             if b <= 0 or not 0 <= a < 1 or rnd(j) > on(b, 3) * .72 or on(b, 5) > .3 or air: continue
             r1, r2, r3 = (rnd(j, q) for q in (1, 2, 3)); s = r1 * 2 - 1; s = math.copysign(.35 + .65 * abs(s), s); x0 = on(b, 4) + s * .38; L = .4 + .8 * r2; pt = lambda q: (x0 + s * 1.5 * q, .05 + .05 * r3, -.35 - 4.3 * q); fd = min(1, a * 6) * (1 - a) ** .5; taper(nd, [pt(max(0, a + q * L * .24)) for q in np.linspace(0, 1, 6)], lambda q: .055 * math.sin(math.pi * min(1, q * .85 + .1)), COL[j % 3], fd, fd)
         # ribbons follow where he has been: up the arm, through the flip, into the kick
-        calm = 1 - ease(plan.HIT - .22, plan.HIT - .02, t) * (1 - ease(plan.LAND + .25, plan.LAND + .5, t))                 # none while he drops back to the street
+        calm = (1 - ease(plan.HIT - .22, plan.HIT - .02, t) * (1 - ease(plan.FLOOR + .06, plan.FLOOR + .16, t))) * (1 - ease(plan.LAND - .12, plan.LAND + .03, t))                 # none while he drops back to the street
         for j, (ox, oy, c, wd) in enumerate(((-.42, .55, C, .06), (.44, .62, M, .06), (-.26, .16, Y, .045), (.28, 1.0, C, .04), (0, .35, M, .04))):
             pts = [(on(t - q * .34, 4) + ox * (1 + .6 * q), on(t - q * .34, 5) + oy + .05 * math.sin((t - q * .3) * 23 + j), -.45 - (3.6 if not air else 4.4) * q) for q in np.linspace(1, 0, 30)]; taper(nd, pts, lambda q, wd=wd: wd * math.sin(math.pi * min(1, .06 + q * .80)), c, 0., .95 * min(1, D * 1.4) * calm)
     def rays(e, x, y, z, n, r, seed):

@@ -29,7 +29,7 @@ int main(int argc, char** argv)
 	std::FILE* F = std::fopen(argv[1], "wb"); if (!F) return 1;
 	const float Fps = static_cast<float>(std::atof(argv[2])); const int Sub = static_cast<int>(120.f / Fps + .5f); const Rig R = HeroRig(); BodyAnimator B(R); AnimInput In;
 	struct Swipe { float At; int Lane; }; const std::vector<Swipe> Lanes = { { 7.85f, -1 }, { 10.95f, 0 }, { 11.15f, 1 }, { 17.45f, 0 }, { 19.72f, 1 } };
-	constexpr float SlideAt = 14.46f, BoltAt = 18.98f, StepAt = 20.55f, LeapAt = 21.35f, Hit1 = 21.80f, Hit2 = 22.28f, Apex = 23.02f, Hit3 = 23.45f, LandAt = 24.34f, RunAt = 24.76f, End = 27.2f;
+	constexpr float SlideAt = 14.46f, BoltAt = 18.98f, StepAt = 20.55f, LeapAt = 21.35f, Hit1 = 21.80f, Hit2 = 22.28f, Apex = 23.02f, Hit3 = 23.45f, LandAt = 24.42f, RunAt = 24.84f, End = 27.3f;
 	// his path through the finish: time, across, height, and how far past the place where he stepped onto the arm
 	const std::vector<Mark> Path = {
 #include "BossPath.inl"

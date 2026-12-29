@@ -108,8 +108,8 @@ class Fight(S.Street):
         super().coins(); me = self.coin[0][0].data
         for o, *_ in self.coin: bpy.data.objects.remove(o)
         self.coin = []
-        for a, b, x in ((.4, 1.9, 0), (5.7, 7.0, 0), (8.75, 10.1, -2), (12.0, 13.5, 2), (18.15, 18.8, 0), (23.75, 25.3, 0)):
-            for d in np.arange(self.at(a), self.at(b), 2.1): t = float(np.interp(d, self.dist, self.t)); self.coin.append((self.put(me, x, 1., d), t, x, 1.))
+        for a, b, x in ((.4, 1.9, 0), (5.7, 7.0, 0), (8.75, 10.1, -2), (12.0, 13.5, 2), (18.15, 18.8, 0), (plan.LAND + .95, plan.LAND + 2.8, 0)):
+            for d in np.arange(self.at(a), self.at(b), 2.1): t = float(np.interp(d, np.maximum.accumulate(self.dist), self.t)); self.coin.append((self.put(me, x, 1., d), t, x, 1.))
         for k in range(10): self.coin.append((self.put(me, 0, 1., float(self.dist[-1]) + 2 + k * 2.2), 99, 0, 1.))
         self.bolt[0].location = P(0, 1.25, self.at(plan.BOLT)); self.bolt = (self.bolt[0], plan.BOLT); rng = random.Random(5); self.rain = [(self.put(me, parent=False), (rng.uniform(-3, 3), rng.uniform(1, 6), rng.uniform(-6, 2)), (rng.gauss(0, 3.4), rng.uniform(6, 16), rng.gauss(-2.5, 3.5)), rng.uniform(4, 9), rng.uniform(0, 6)) for _ in range(95)]
 

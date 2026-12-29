@@ -8,7 +8,7 @@ ROW = 10 + 24 * 7
 SIZE = .78                                                             # of the 19 m it was modelled at: taller than the houses, narrower than its arena
 ARENA = (60., 14.55, 1.3)                                              # the street opens up here: from this distance on, walls this far out, houses this much bigger
 TITLE, STEP, LEAP, BOLT = 3.95, 20.55, 21.35, 18.98
-HITS = (21.80, 22.28, 23.45); APEX, FLOOR, LAND, BURST = 23.02, 23.62, 24.34, 24.66      # uppercut, spinning kick, smash; its head meets the road
+HITS = (21.80, 22.28, 23.45); APEX, FLOOR, LAND, BURST = 23.02, 23.62, 24.42, 24.74      # uppercut, spinning kick, smash; its head meets the road
 HIT = HITS[2]
 SLAMS = [(8.40, (0.,), 9.0), (11.50, (-2., 0.), 9.0), (20.05, (2.1,), None)]      # time, lanes, distance ahead (the last one: see RAMP)
 SWEEP = 14.73; TRAM = dict(grab=16.72, throw=17.38, land=17.95, z=9.0, x=2.5)
@@ -79,7 +79,7 @@ key(LEAP + .05, L=(3.3, 1.4, -13.5), Lf=FLAT['f'], Lp=FLAT['p'], R=(-6., 5.5, -4
 key(V_ - .02, L=(8., 8., -3), R=(-8., 8., -4.)); key(V_ + .2, 'out', L=(8.5, 6., 5.), R=(-7.5, 9., -6.)); key(APEX, L=(8.5, 7.5, -4.5), R=(-4.5, 17.5, -8.)); key(W_ - .05, L=(8.5, 8.5, -5.), R=(-6.5, 16., -8.)); palms(APEX, (.2, .75, -.6), (-.4, -.3, -.85)); palms(W_, (.2, .75, -.6), (-.4, -.3, -.85))
 key(FLOOR + .02, 'in', L=(8.2, 1.5, -9.), R=(-8.2, 1.5, -9.)); palms(FLOOR, FLAT['f'], FLAT['p']); key(BURST, L=(8.4, 1.5, -9.), R=(-8.4, 1.5, -9.))
 T = {n: Track(*k) for n, k in K.items()}
-SWING = Track((SWEEP - .45, (-6.6, 2.7, 3.0)), (SWEEP + .03, (2.2, 2.25, .8), 'lin'), (SWEEP + .35, (6.6, 3.0, 2.8), 'lin'))
+SWING = Track((SWEEP - .45, (-6.6, 2.9, 3.0)), (SWEEP + .03, (2.2, 2.65, .8), 'lin'), (SWEEP + .35, (6.6, 3.0, 2.8), 'lin'))
 
 def root(t):
     """World place of the point between its feet, and the leap it is in: (x, y, z), leap number or None, how far through."""
@@ -125,8 +125,8 @@ def tram(t):
     u = t - ld; return np.array((TRAM['x'] + .25 * u, .15 + .5 * abs(math.sin(min(u * 7, math.pi))), TRAM['z'] - 23 * u)), (15 + 22 * u, 0, 0)
 
 # the finish has its own camera: behind him up the arm, round to the side for the first two blows, up behind him for the smash, down with him to the road
-CAM = dict(p=Track((19.75, (0, 2.35, -5.6)), (20.6, (.2, 2.3, -5.6)), (LEAP - .1, (-1.2, 1.9, -5.6)), (HITS[0] - .06, (-4.6, .7, -2.9)), (HITS[0] + .16, (-4.9, .5, -2.9)), (HITS[1], (-4.5, 1.1, -3.3)), (HITS[1] + .2, (-4.4, .6, -4.6)), (APEX - .1, (-2.3, 1.9, -3.7)), (APEX + .12, (-2.6, 1.9, -3.7)), (HIT - .03, (-3.9, 1.7, -3.9)), (FLOOR, (-4.6, 1.5, -5.4)), (LAND, (-2.0, 1.9, -5.4)), (BURST + .4, (0, 2.5, -5.6)), (LAND + 2.4, (0, 2.95, -4.7))),
-           a=Track((19.75, (0, 4.0, 8)), (20.6, (.3, 3.4, 7)), (LEAP - .1, (.2, 3.0, 5)), (HITS[0] - .06, (.2, 1.45, .95)), (HITS[0] + .16, (.2, 1.5, 1.1)), (HITS[1], (.3, 1.15, 1.1)), (HITS[1] + .2, (.3, 1.2, 1.9)), (APEX - .1, (.1, .15, 2.4)), (APEX + .12, (.1, .1, 2.4)), (HIT - .03, (.1, .3, 1.8)), (FLOOR, (0, .6, 1.9)), (LAND, (0, 1.7, 5.)), (BURST + .4, (0, 2.6, 7)), (LAND + 2.4, (0, 1.55, 4.2))),
+CAM = dict(p=Track((19.75, (0, 2.35, -5.6)), (20.6, (.2, 2.3, -5.6)), (LEAP - .1, (-1.2, 1.9, -5.6)), (HITS[0] - .06, (-4.6, .7, -2.9)), (HITS[0] + .16, (-4.9, .5, -2.9)), (HITS[1], (-4.5, 1.1, -3.3)), (HITS[1] + .2, (-4.4, .6, -4.6)), (APEX - .1, (-2.3, 1.9, -3.7)), (APEX + .12, (-2.6, 1.9, -3.7)), (HIT - .03, (-3.9, 1.7, -3.9)), (FLOOR, (-4.6, 1.5, -5.4)), (FLOOR + .28, (-3.4, -1.5, -4.6)), (LAND - .04, (-2.0, 1.9, -5.4)), (BURST + .4, (0, 2.5, -5.6)), (LAND + 2.4, (0, 2.95, -4.7))),
+           a=Track((19.75, (0, 4.0, 8)), (20.6, (.3, 3.4, 7)), (LEAP - .1, (.2, 3.0, 5)), (HITS[0] - .06, (.2, 1.45, .95)), (HITS[0] + .16, (.2, 1.5, 1.1)), (HITS[1], (.3, 1.15, 1.1)), (HITS[1] + .2, (.3, 1.2, 1.9)), (APEX - .1, (.1, .15, 2.4)), (APEX + .12, (.1, .1, 2.4)), (HIT - .03, (.1, .3, 1.8)), (FLOOR, (0, .6, 1.9)), (FLOOR + .28, (.1, .9, 1.6)), (LAND - .04, (0, 1.7, 5.)), (BURST + .4, (0, 2.6, 7)), (LAND + 2.4, (0, 1.55, 4.2))),
            f=Track((0, 60), (1.2, 60), (3.8, 67), (BOLT, 68), (BOLT + .5, 74), (LEAP, 72), (HITS[0] - .1, 60), (HITS[1] + .1, 62), (APEX, 72), (HIT - .05, 66), (FLOOR, 74), (LAND, 70), (LAND + 2.4, 60)))
 def cameras(R, fps):
     x = h = roll = 0.; tilt = -9.; out = []
