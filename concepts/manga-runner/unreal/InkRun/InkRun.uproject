@@ -2,11 +2,12 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.9",
 	"Category": "Games",
-	"Description": "Ink Run: a manga endless runner. C++ game, Blender art.",
+	"Description": "Ink Run: an endless runner. C++ game, Blender art.",
 	"Modules": [ { "Name": "InkRun", "Type": "Runtime", "LoadingPhase": "Default" } ],
 	"Plugins": [
 		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },
 		{ "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": [ "Editor" ] },
+		{ "Name": "ProceduralMeshComponent", "Enabled": true },
 		{ "Name": "AndroidFileServer", "Enabled": false }
 	],
 	"TargetPlatforms": [ "IOS", "Android", "Mac", "Windows" ]

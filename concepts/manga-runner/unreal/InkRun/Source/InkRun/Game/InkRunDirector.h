@@ -1,29 +1,25 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Sim/InkStreet.h"
 #include "Sim/InkTour.h"
 #include "InkRunDirector.generated.h"
 
 class SInkPages;
 class UCameraComponent;
+class UDirectionalLightComponent;
+class UExponentialHeightFogComponent;
+class UInkFigure;
 class UMaterialInstanceDynamic;
+class UProceduralMeshComponent;
+class USkyLightComponent;
 class USoundBase;
 class UStaticMesh;
 class UStaticMeshComponent;
 
-/// One jointed figure: a root with a mesh per body part, each with its origin on the joint.
+/// The meshes standing in for one obstacle, coin or piece of street.
 USTRUCT()
-struct FInkFigure
-{
-	GENERATED_BODY()
-	UPROPERTY() TObjectPtr<USceneComponent> Root;
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;              // Body, Head, ArmL, ArmR, LegL, LegR
-	FVector Joints[6];
-};
-
-/// The meshes standing in for one track item.
-USTRUCT()
-struct FInkItemVisual
+struct FInkVisual
 {
 	GENERATED_BODY()
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Meshes;
@@ -37,7 +33,7 @@ struct FInkMeshPool
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Free;
 };
 
-/// Owns the game core and shows it: moves meshes, tints the chapter colour, plays sounds, saves, and hosts the pages.
+/// Owns the game core and shows it: street, figures, light, effects, sounds, saving and the pages.
 /// All rules live in Sim/, which knows nothing about Unreal.
 UCLASS()
 class AInkRunDirector : public AActor
@@ -59,38 +55,45 @@ public:
 
 private:
 	UStaticMesh* Mesh(const TCHAR* Name);
-	UStaticMeshComponent* NewMesh(const TCHAR* Name, USceneComponent* Parent);
-	void Paint(UStaticMeshComponent* C, UMaterialInstanceDynamic* Everything = nullptr);
-	void BuildFigure(FInkFigure& F, const TCHAR* Name, const struct FInkFigureJoints& J);
-	void ShowFigure(FInkFigure& F, const InkRun::Pose& P);
+	UStaticMeshComponent* NewMesh(const TCHAR* Name);
+	UMaterialInstanceDynamic* Material(const TCHAR* Name);
+	UInkFigure* NewFigure(const TCHAR* Name);
 	UStaticMeshComponent* Take(const TCHAR* Name);
-	void GiveBack(FInkItemVisual& V);
+	void GiveBack(FInkVisual& V);
+	void ShowAll();
+	void ShowView();
+	void ShowStreet();
 	void ShowItems();
-	void ShowWorld();
+	void ShowEffects();
+	void FillSection(int32 Section, const std::vector<InkRun::FxVertex>& From, UMaterialInstanceDynamic* With);
 	void HandleEvents(const std::vector<InkRun::Event>& Events);
 	void Load();
 	void Save();
 	void OnActivation(bool bActive);
 	void TickTour();
+	void TickFilm();
 
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
+	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
+	UPROPERTY() TObjectPtr<USkyLightComponent> SkyLight;
+	UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> Haze;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Sky;
+	UPROPERTY() TObjectPtr<UProceduralMeshComponent> FxMesh;
+	UPROPERTY() TObjectPtr<UInkFigure> Hero;
+	UPROPERTY() TObjectPtr<UInkFigure> Crew;
 	UPROPERTY() TMap<FName, TObjectPtr<UStaticMesh>> Meshes;
+	UPROPERTY() TMap<FName, TObjectPtr<UMaterialInstanceDynamic>> Materials;
 	UPROPERTY() TMap<FName, TObjectPtr<USoundBase>> Sounds;
 	UPROPERTY() TMap<FName, FInkMeshPool> Pools;
-	UPROPERTY() TMap<uint32, FInkItemVisual> Items;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> AccentInk;              // every chapter-coloured surface
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> AccentFlat;             // the sun and moon, without screentone
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SkyFlat;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Backdrop;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Sun;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> MoonBite;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> HeroShadow;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> CrewShadow;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Kaiju;
-	UPROPERTY() FInkFigure Hero;
-	UPROPERTY() FInkFigure Crew;
-	UPROPERTY() TArray<FInkFigure> Gang;
-	UPROPERTY() TMap<FString, FInkMeshPool> OutfitParts;                     // the worn extras, by outfit id
+	UPROPERTY() TMap<uint32, FInkVisual> Items;
+	UPROPERTY() TMap<uint32, FInkVisual> Blocks;                             // pieces of street
+
+	InkRun::Street Street;
+	InkRun::Effects Fx;
+	InkRun::FxLayer Layer;
+	TArray<int32> Capacity;
+	bool bStreetReady = false;
+	float StreetAt = 0.f;
 
 	TSharedPtr<SInkPages> Widget;
 	FDelegateHandle ActivationHandle;
@@ -100,4 +103,6 @@ private:
 	TUniquePtr<InkRun::Tour> Tour;                                           // -InkTour: play itself, take the pictures, quit
 	int32 TourHold = 0;
 	FString TourFolder;
+	TUniquePtr<InkRun::AutoPilot> Pilot;                                     // -InkFilm=<seconds>: play itself and save every frame at 30 a second
+	int32 FilmFrames = 0, FilmFrame = 0;
 };

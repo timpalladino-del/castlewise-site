@@ -2,6 +2,7 @@
 // run the same one with the same seed and time step, so an engine screenshot can be laid next to its reference.
 #pragma once
 #include "InkAutoPilot.h"
+#include "InkFx.h"
 #include "InkHud.h"
 
 namespace InkRun
@@ -18,6 +19,7 @@ namespace InkRun
 		const char* Tick(Game& G, Hud& H);
 		bool IsDone() const { return Index >= Stops.size(); }
 		int Missed() const { return MissedCount; }
+		Effects Fx;
 
 	private:
 		struct Stop { const char* Name; std::function<bool(const Game&)> When; std::function<void(Game&, Hud&)> Then; };

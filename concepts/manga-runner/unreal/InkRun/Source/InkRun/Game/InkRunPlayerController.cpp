@@ -25,7 +25,7 @@ void AInkRunPlayerController::SetupInputComponent()
 
 AInkRunDirector* AInkRunPlayerController::Director() const
 {
-	const TActorIterator<AInkRunDirector> It(GetWorld());
+	TActorIterator<AInkRunDirector> It(GetWorld());
 	return It ? *It : nullptr;
 }
 

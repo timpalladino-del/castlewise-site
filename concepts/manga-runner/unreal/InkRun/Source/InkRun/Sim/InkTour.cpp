@@ -42,7 +42,7 @@ namespace InkRun
 		if (IsDone()) return nullptr;
 		if (Steps > 0 && Mark > 0.f) { Mark = 0.f; const Stop& Done = Stops[Index - 1]; if (Done.Then) Done.Then(G, H); }      // the picture of the last stop is taken by now
 		if (G.State() == GameState::Running) Pilot.Tick(G, Step);
-		G.Tick(Step); H.Tick(G, G.TakeEvents(), Step); Steps++;
+		G.Tick(Step); const std::vector<Event> E = G.TakeEvents(); H.Tick(G, E, Step); Fx.Tick(G, E, Step); Steps++;
 		const Stop& S = Stops[Index];
 		const bool bHere = S.When(G);
 		if (!bHere && Steps < 60 * 60 * 10) return nullptr;      // ten minutes of play without the moment: note it and move on
