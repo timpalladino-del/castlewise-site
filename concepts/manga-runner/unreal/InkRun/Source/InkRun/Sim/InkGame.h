@@ -108,7 +108,6 @@ namespace InkRun
 		int AreaIndex() const { return AreaNow; }
 		const Area& CurrentArea() const { return Story::Areas[static_cast<size_t>(AreaNow)]; }
 		Colour Accent() const { return AccentNow; }
-		Colour Sky() const { return SkyNow; }
 		ItemKind LastCrashKind() const { return CrashKind; }
 		const RunResult& Result() const { return LastResult; }
 		bool IsHaulDoubled() const { return bHaulDoubled; }
@@ -125,10 +124,10 @@ namespace InkRun
 		const BodyAnimator& HeroMotion() const { return HeroAnim; }     // footfalls and push-offs, for dust
 		const BodyAnimator& CrewMotion() const { return CrewAnim; }
 		float DashBlend() const { return Sprint; }                      // 0..1, eased in and out of the power sprint
-		float ChapterFade() const { return FadeT; }                     // 0..1 from the last chapter's colours to this one's
+		/// The light of this moment, eased from the last chapter's to this one's.
+		Mood Light() const { return Lerp(Story::Moods[static_cast<size_t>(LastAreaIndex())], Story::Moods[static_cast<size_t>(AreaIndex())], Smooth01(FadeT)); }
 		int LastAreaIndex() const { return AreaBefore; }
 		const CameraView& Camera() const { return View; }
-		float SpeedLineIntensity() const;
 
 		const std::vector<Pattern>* Patterns = &DefaultPatterns();
 
@@ -188,8 +187,9 @@ namespace InkRun
 		float UntilNextPattern = 0.f;
 
 		int AreaNow = 0, AreaBefore = 0;
+		Glide Fallen;                                                  // 0..1: how far the camera has backed off after a crash
 		float FadeT = 1.f;
-		Colour AccentNow, AccentFrom, SkyNow, SkyFrom;
+		Colour AccentNow, AccentFrom;
 
 		BodyAnimator HeroAnim, CrewAnim;
 		Figure HeroFigure, CrewFigure;

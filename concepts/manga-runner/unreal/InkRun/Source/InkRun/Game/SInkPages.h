@@ -33,7 +33,7 @@ private:
 	FReply Move(const FGeometry& G, const FPointerEvent& E);
 	FReply Up(const FGeometry& G, const FPointerEvent& E);
 	FVector2f ToCanvas(const FGeometry& G, const FPointerEvent& E) const;
-	FSlateFontInfo FontInfo(InkRun::Font F, float Pixels, int32 Outline = 0, float OutlineAlpha = 1.f) const;
+	FSlateFontInfo FontInfo(InkRun::Font F, float Pixels, int32 Outline = 0, const FLinearColor& Edge = FLinearColor::Black) const;
 
 	InkRun::Game* Game = nullptr;
 	InkRun::Hud* Pages = nullptr;

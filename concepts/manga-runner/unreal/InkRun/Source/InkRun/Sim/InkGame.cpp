@@ -141,7 +141,7 @@ namespace InkRun
 		if (FadeT < 1.f)
 		{
 			FadeT = std::min(1.f, FadeT + Dt / T.AccentFadeSeconds);
-			AccentNow = Lerp(AccentFrom, CurrentArea().Accent, FadeT); SkyNow = Lerp(SkyFrom, CurrentArea().Sky, FadeT);
+			AccentNow = Lerp(AccentFrom, CurrentArea().Accent, FadeT);
 		}
 
 		// magnet
@@ -176,11 +176,11 @@ namespace InkRun
 		case Swipe::Left: if (LaneIndex > 0) LaneIndex--; break;
 		case Swipe::Right: if (LaneIndex < 2) LaneIndex++; break;
 		case Swipe::Up:
-			if (JumpT < 0.f) { JumpT = 0.f; SlideT = -1.f; bFlip = Sprint > .5f; Stats.Jumps++; Sound("jump"); Word("HUP!", HeroPos() + Vec3(0.8f, 2.6f, 0.f), 0.6f); }
+			if (JumpT < 0.f) { JumpT = 0.f; SlideT = -1.f; bFlip = Sprint > .5f; Stats.Jumps++; Sound("jump"); }
 			break;
 		case Swipe::Down:
 			if (JumpT >= 0.f) JumpT = std::max(JumpT, 0.8f);     // fast fall
-			else if (SlideT < 0.f) { SlideT = 0.f; Stats.Slides++; Sound("slide"); Word("SHHK!", HeroPos() + Vec3(-0.9f, 0.8f, 0.f), 0.55f); }
+			else if (SlideT < 0.f) { SlideT = 0.f; Stats.Slides++; Sound("slide"); }
 			break;
 		default: break;
 		}
@@ -237,8 +237,8 @@ namespace InkRun
 	void Game::StartArea(int Index, bool bInstant)
 	{
 		AreaBefore = bInstant ? Index : AreaNow; AreaNow = Index;
-		if (bInstant) { FadeT = 1.f; AccentNow = AccentFrom = CurrentArea().Accent; SkyNow = SkyFrom = CurrentArea().Sky; }
-		else { FadeT = 0.f; AccentFrom = AccentNow; SkyFrom = SkyNow; }
+		if (bInstant) { FadeT = 1.f; AccentNow = AccentFrom = CurrentArea().Accent; }
+		else { FadeT = 0.f; AccentFrom = AccentNow; }
 		if (Current != GameState::Running) return;
 		Emit(EventType::Chapter, CurrentArea().DisplayName, {}, static_cast<float>(Index));
 	}
@@ -286,7 +286,7 @@ namespace InkRun
 			{
 				if (IsDashing()) Stats.Smashes++;
 				Knock(I);
-				Sound("smash"); Word("WHAM!", I.Pos + Vec3(0.f, 1.5f, 0.f), 1.f);
+				Sound("smash"); if (I.Kind != ItemKind::Gap && RunClock > CloseCallReadyAt) { CloseCallReadyAt = RunClock + .45f; Word("SMASH!", Vec3(LaneX + (I.Pos.x > LaneX ? 1.f : -1.f), 2.4f, 1.f), 0.7f); }
 				Shake = std::max(Shake, 0.14f);
 				continue;
 			}
@@ -326,7 +326,7 @@ namespace InkRun
 		{
 		case ItemKind::Coin: Stats.Coins++; Sound("coin", 0.8f); break;
 		case ItemKind::Magnet: MagnetTime = T.MagnetDuration; Sound("power"); Word("MAGNET!", HeroPos() + Vec3(0.f, 2.5f, 0.f), 1.f); break;
-		case ItemKind::Dash: DashTime = T.DashDuration; Sound("power"); Word("DASH!", HeroPos() + Vec3(0.f, 2.5f, 0.f), 1.4f); break;
+		case ItemKind::Dash: DashTime = T.DashDuration; Sound("power"); Word("POWER SPRINT!", HeroPos() + Vec3(0.f, 2.5f, 0.f), 1.4f); break;
 		default: break;
 		}
 	}
@@ -338,8 +338,6 @@ namespace InkRun
 	void Game::Crash(Item& O)
 	{
 		CrashKind = O.Kind;
-		Word("WHAM!", HeroPos() + Vec3(0.f, 2.f, 0.f), 1.8f);
-		Word("DON!", HeroPos() + Vec3(1.2f, 1.f, 0.f), 0.9f);
 		CrashT = 0.f; SetState(GameState::Crashed);
 		Shake = 0.35f; Scale = 0.3f;                            // a slow-motion beat
 		Sound("crash");
@@ -441,19 +439,12 @@ namespace InkRun
 		return true;
 	}
 
-	float Game::SpeedLineIntensity() const
-	{
-		if (Current != GameState::Running) return 0.f;
-		const float Ramp = Clamp01((T.SpeedAt(Stats.Distance, false, false) - T.BaseSpeed) / T.MaxSpeedBonus);
-		return Clamp01(0.04f + Ramp * 0.14f + (IsDashing() ? 0.75f : 0.f) + (IsAirborne() ? 0.1f : 0.f));
-	}
-
 	// ---- figures ----
 
 	void Game::ResetFigures()
 	{
 		HeroAnim = BodyAnimator(HeroRig()); CrewAnim = BodyAnimator(CrewRig());
-		CrewMove.Reset(0.f); CrewSide.Reset(1.f); Sprint = CrashT = Knockback = CamX = CamY = CamRoll = Shake = 0.f; CamFov = 60.f; bFlip = false;
+		CrewMove.Reset(0.f); CrewSide.Reset(1.f); Fallen.Reset(0.f); Sprint = CrashT = Knockback = CamX = CamY = CamRoll = Shake = 0.f; CamFov = 60.f; bFlip = false;
 	}
 
 	/// Turns a whole figure about the vertical through its own spot, then moves it.
@@ -523,9 +514,11 @@ namespace InkRun
 		CamX += (LaneX * .78f - CamX) * Near(7.f); CamY += (std::max(0.f, HeroY) * .42f - CamY) * Near(9.f); CamFov += (60.f + 17.f * Sprint - CamFov) * Near(5.f); CamRoll += ((LaneX * .78f - CamX) * 1.6f - CamRoll) * Near(8.f);
 		Vec3 Jolt; if (Shake > 0.f) { Jolt = Vec3(std::sin(AnimClock * 91.f), std::sin(AnimClock * 73.f + 1.f), std::sin(AnimClock * 57.f + 2.f)) * (Shake * .55f); Shake = std::max(0.f, Shake - std::max(Dt, Real * .5f) * .8f); }
 		const float Tread = Current == GameState::Running ? .012f * Sprint * std::sin(AnimClock * 174.f) + (IsAirborne() || IsSliding() ? 0.f : .010f * std::sin(4.f * Pi * HeroAnim.Phase())) : 0.f;
+		// after a crash the camera rises and backs off, so that he stays in the picture where he fell
+		const bool bDown = Current == GameState::Crashed || Current == GameState::Revive || Current == GameState::Results; Fallen.To(bDown ? 1.f : 0.f, 4.5f, bDown ? Real : Dt);
 		const Vec3 Chase(CamX, 2.95f + CamY - .45f * Sprint + Tread, -4.7f + .95f * Sprint), Ahead(CamX * .92f, 1.55f + CamY * .8f + .1f * Sprint, 4.2f);
 		// the title page: standing in front of him at chest height, drifting a little
 		const float K = Smooth01(OnStage), Drift = std::sin(AnimClock * .5f) * .10f;
-		View.Pos = Lerp(Chase, { .28f + Drift, 1.28f, -3.75f }, K) + Jolt; View.LookAt = Lerp(Ahead, { 0.f, .98f, 0.f }, K); View.Roll = CamRoll; View.VerticalFov = Lerp(CamFov, 52.f, K);
+		View.Pos = Lerp(Lerp(Chase, { CamX, 4.1f, -6.9f }, Fallen.x), { .28f + Drift, 1.28f, -3.75f }, K) + Jolt; View.LookAt = Lerp(Lerp(Ahead, { CamX * .95f, .55f, .9f }, Fallen.x), { 0.f, .84f, 0.f }, K); View.Roll = CamRoll; View.VerticalFov = Lerp(CamFov, 52.f, K);
 	}
 }

@@ -23,9 +23,9 @@ void SInkPages::Construct(const FArguments& InArgs)
 	ForceVolatile(true);
 }
 
-FSlateFontInfo SInkPages::FontInfo(InkRun::Font F, float Pixels, int32 Outline, float OutlineAlpha) const
+FSlateFontInfo SInkPages::FontInfo(InkRun::Font F, float Pixels, int32 Outline, const FLinearColor& Edge) const
 {
-	FFontOutlineSettings O; O.OutlineSize = Outline; O.OutlineColor = FLinearColor::FromSRGBColor(FColor(18, 18, 18)).CopyWithNewOpacity(OutlineAlpha);
+	FFontOutlineSettings O; O.OutlineSize = Outline; O.OutlineColor = Edge;
 	return FSlateFontInfo(Fonts[static_cast<int32>(F)], Pixels * 72.f / 96.f, NAME_None, O);      // Slate sizes fonts in points at 96 per inch
 }
 
@@ -54,7 +54,7 @@ int32 SInkPages::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, cons
 		}
 		// Sizes that animate would fill the glyph atlas, so glyphs are drawn in steps of size and scaled the rest of the way.
 		const float Want = D.Style.Size * K, Step = Want > 120.f ? 24.f : 8.f, Glyph = FMath::Max(8.f, FMath::CeilToFloat(Want / Step) * Step), Scale = Want / Glyph;
-		const FSlateFontInfo Font = FontInfo(D.Style.Face, Glyph, D.Style.Outline > 0.f ? FMath::Max(1, FMath::RoundToInt(D.Style.Outline * K / Scale)) : 0, D.Style.Fill.a);
+		const FSlateFontInfo Font = FontInfo(D.Style.Face, Glyph, D.Style.Outline > 0.f ? FMath::Max(1, FMath::RoundToInt(D.Style.Outline * K / Scale)) : 0, InkToLinear(D.Style.Edge.WithAlpha(D.Style.Fill.a)));
 		const FString Text = InkToString(D.Text);
 		const FVector2f Box(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Text, Font));
 		const FVector2f At(D.x * K - Box.X * Scale * 0.5f, D.y * K - Box.Y * Scale * 0.5f);

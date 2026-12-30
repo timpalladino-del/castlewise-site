@@ -45,19 +45,6 @@ static const TCHAR* MeshFor(InkRun::ItemKind K)
 	}
 }
 
-/// How a chapter is lit.
-struct FInkMood { FVector SunTo; FLinearColor Sun; float SunPower; FLinearColor Ambient; float AmbientPower; FLinearColor Haze; FLinearColor SkyTint; float Lift; };
-static FLinearColor Hex(const TCHAR* H) { return FLinearColor::FromSRGBColor(FColor::FromHex(H)); }
-static const FInkMood& Mood(int32 Area)
-{
-	static const FInkMood Moods[3] = {
-		{ FVector(.52, .34, -1.05), FLinearColor(1.f, .95f, .86f), 4.6f, Hex(TEXT("b4d4f4")), 1.35f, Hex(TEXT("bfdcf2")), FLinearColor(1.f, 1.f, 1.f), 1.f },        // noon downtown
-		{ FVector(.80, -.55, -.62), FLinearColor(1.f, .62f, .34f), 5.2f, Hex(TEXT("c9a9d6")), 1.15f, Hex(TEXT("f2b48c")), FLinearColor(1.15f, .74f, .56f), .9f },     // harbour at sundown
-		{ FVector(.45, .60, -1.00), FLinearColor(.42f, .55f, 1.f), 1.5f, Hex(TEXT("5a63c8")), .75f, Hex(TEXT("2a2b5e")), FLinearColor(.10f, .11f, .30f), 1.25f },      // the alleys at night
-	};
-	return Moods[FMath::Clamp(Area, 0, 2)];
-}
-
 AInkRunDirector::AInkRunDirector()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -284,12 +271,17 @@ void AInkRunDirector::ShowView()
 	if (GEngine && GEngine->GameViewport) { FVector2D S; GEngine->GameViewport->GetViewportSize(S); if (S.X > 1.0 && S.Y > 1.0) View = S; }
 	Camera->SetFieldOfView(FMath::RadiansToDegrees(2.f * FMath::Atan(V.HalfWidthTan(static_cast<float>(View.X / View.Y)))));
 
-	const FInkMood &A = Mood(Game.LastAreaIndex()), &B = Mood(Game.AreaIndex()); const float K = InkRun::Smooth01(Game.ChapterFade());
-	Sun->SetRelativeRotation(FMath::Lerp(A.SunTo, B.SunTo, K).Rotation()); Sun->SetLightColor(FMath::Lerp(A.Sun, B.Sun, K), false); Sun->SetIntensity(FMath::Lerp(A.SunPower, B.SunPower, K));
-	SkyLight->SetLightColor(FMath::Lerp(A.Ambient, B.Ambient, K)); SkyLight->SetIntensity(FMath::Lerp(A.AmbientPower, B.AmbientPower, K));
-	Haze->SetFogInscatteringColor(FMath::Lerp(A.Haze, B.Haze, K));
+	const InkRun::Mood M = Game.Light();
+	Sun->SetRelativeRotation(InkToUnrealDirection(M.SunTo).Rotation()); Sun->SetLightColor(InkToLinear(M.Sun), false); Sun->SetIntensity(M.SunPower);
+	SkyLight->SetLightColor(InkToLinear(M.Ambient)); SkyLight->SetIntensity(M.AmbientPower);
+	Haze->SetFogInscatteringColor(InkToLinear(M.Haze));
+	if (UMaterialInstanceDynamic* D = Material(TEXT("M_InkSky"))) D->SetVectorParameterValue(TEXT("Tint"), InkToLinear(M.Sky));
+	if (UMaterialInstanceDynamic* D = Material(TEXT("M_InkPaint"))) { D->SetScalarParameterValue(TEXT("Glow"), M.Lamps); D->SetScalarParameterValue(TEXT("Shine"), M.Shine()); }
+	for (const TCHAR* N : { TEXT("MI_Facades"), TEXT("MI_Facades2"), TEXT("MI_FacadesCut"), TEXT("MI_Facades2Cut") })
+		if (UMaterialInstanceDynamic* D = Material(N)) { D->SetScalarParameterValue(TEXT("Lift"), M.Lift); D->SetScalarParameterValue(TEXT("Windows"), M.Windows); }
+	if (const InkRun::Outfit* O = InkRun::Story::FindOutfit(Game.Save.Outfit))
+		if (UMaterialInstanceDynamic* D = Material(TEXT("MI_Hero"))) { D->SetVectorParameterValue(TEXT("Jacket"), InkToLinear(O->Jacket)); D->SetScalarParameterValue(TEXT("Dye"), O->Price > 0 ? 1.f : 0.f); }
 	if (Frame == 0) { Haze->SetFogDensity(.08f); Haze->SetFogHeightFalloff(.001f); Haze->SetStartDistance(2200.f); Haze->SetFogMaxOpacity(.8f); Haze->SetDirectionalInscatteringColor(FLinearColor::Black); }
-	if (UMaterialInstanceDynamic* M = Material(TEXT("M_InkSky"))) M->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(A.SkyTint, B.SkyTint, K));
 }
 
 UStaticMeshComponent* AInkRunDirector::Take(const TCHAR* Name)

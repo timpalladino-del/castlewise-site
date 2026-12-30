@@ -104,7 +104,8 @@ namespace InkRun
 	{
 		Out.Glow.clear(); Out.Dust.clear();
 		const CameraView& Cam = G.Camera(); Vec3 X, Y, Z; Cam.Axes(X, Y, Z); const Vec3 Eye = Cam.Pos;
-		for (const Puff& P : Puffs) { const float K = P.Age / P.Life; Sprite(Out.Dust, X, Y, P.P, P.Size + P.Grow * std::sqrt(K) * .5f, Sand.WithAlpha(P.Cover * std::pow(1.f - K, 1.4f))); }
+		const Mood Now = G.Light(); const float Lit = Now.Shine(); const Colour Sand2(Sand.r * Lerp(Now.Sun.r, 1.f, Lit) * Lit, Sand.g * Lerp(Now.Sun.g, 1.f, Lit) * Lit, Sand.b * Lerp(Now.Sun.b, 1.f, Lit) * Lit);
+		for (const Puff& P : Puffs) { const float K = P.Age / P.Life; /* thins out before it reaches the camera */ Sprite(Out.Dust, X, Y, P.P, P.Size + P.Grow * std::sqrt(K) * .5f, Sand2.WithAlpha(P.Cover * std::pow(1.f - K, 1.4f) * Clamp01(((P.P - Eye).Length() - 2.f) / 2.2f))); }
 		for (const Spark& S : Sparks)
 		{
 			const float K = S.Age / S.Life; const Vec3 Tail = S.P - Unit(S.V) * std::min(.55f, S.V.Length() * .06f);

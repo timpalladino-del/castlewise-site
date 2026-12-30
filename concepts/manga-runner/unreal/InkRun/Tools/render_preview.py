@@ -1,95 +1,101 @@
-"""Renders the moments Tests/Preview.cpp wrote, from the same FBX files Unreal imports, with the same ink shading.
-These are Blender pictures of the game's real state, for checking art and layout without the engine.
+"""Renders the moments Tests/Preview.cpp wrote, from the same files Unreal imports, in the approved light.
+These are Blender pictures of the game's real state (street, camera, figures, effects and pages), for checking without the engine.
 
-    python3 Tools/render_preview.py <frames folder> <output folder> [names...]
+    python3 Tools/render_preview.py <frames folder> <output folder> [names...]        W=<width> SPP=<samples> to change the size
 """
-import bpy, json, math, os, sys, glob
-from mathutils import Matrix, Vector, Quaternion
+import bpy, json, math, os, sys, glob, numpy as np
+from mathutils import Matrix, Vector
 from PIL import Image, ImageDraw, ImageFont
-
-HERE = os.path.dirname(os.path.abspath(__file__)); PROJECT = os.path.dirname(HERE)
-W, H = 540, 960
-FRAMES, OUT = sys.argv[1], sys.argv[2]; ONLY = sys.argv[3:]
-P = lambda v: Vector((v[2], -v[0], v[1]))                       # game axes -> Blender
-lin = lambda c: tuple(x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c[:3])
-SWAP = Matrix(((0, 0, 1), (-1, 0, 0), (0, 1, 0)))               # rows: Blender x, y, z from game x, y, z
-LIGHT = SWAP @ Vector((.369, .766, -.527))
-
-
-def rot(pitch, yaw, roll):
-    """z, then x, then y, in the game's left-handed axes: a positive turn takes y to z, z to x, x to y."""
-    cx, sx, cy, sy, cz, sz = (f(math.radians(a)) for a in (pitch, yaw, roll) for f in (math.cos, math.sin))
-    X = Matrix(((1, 0, 0), (0, cx, -sx), (0, sx, cx))); Y = Matrix(((cy, 0, sy), (0, 1, 0), (-sy, 0, cy))); Z = Matrix(((cz, -sz, 0), (sz, cz, 0), (0, 0, 1)))
-    return Y @ X @ Z
-
-
-def place(pos, r=None, s=(1, 1, 1)):
-    """A game-axes transform as a Blender matrix."""
-    m = SWAP @ ((r or Matrix.Identity(3)) @ Matrix.Diagonal(s)) @ SWAP.transposed()
-    return Matrix.Translation(P(pos)) @ m.to_4x4()
-
-
+HERE = os.path.dirname(os.path.abspath(__file__)); PROJECT = os.path.dirname(HERE); WORLD = os.path.join(PROJECT, 'ArtSource', 'World'); sys.path.insert(0, HERE)
 bpy.ops.wm.read_factory_settings(use_empty=True)
-try: bpy.ops.preferences.addon_enable(module='io_scene_fbx')
-except Exception: pass
-sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 12; sc.cycles.use_denoising = False; sc.cycles.max_bounces = 0; sc.cycles.pixel_filter_type = 'BOX'
-sc.render.resolution_x, sc.render.resolution_y = W, H; sc.view_settings.view_transform = 'Standard'; sc.render.image_settings.file_format = 'PNG'; sc.render.use_persistent_data = True
+import slice_scene as S
+W = int(os.environ.get('W', 540)); H = W * 16 // 9
+FRAMES, OUT = sys.argv[1], sys.argv[2]; ONLY = sys.argv[3:]
+lin = lambda c: tuple(x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c[:3])
+P = lambda v: Vector((v[2], -v[0], v[1]))                       # game axes -> Blender
+sc = bpy.context.scene; sc.render.engine = 'CYCLES'; c = sc.cycles; c.samples = int(os.environ.get('SPP', 14)); c.use_denoising = True; c.denoiser = 'OPENIMAGEDENOISE'; c.max_bounces = 2; c.diffuse_bounces = 1; c.glossy_bounces = 2; c.transparent_max_bounces = 96; c.caustics_reflective = c.caustics_refractive = False; c.sample_clamp_indirect = 3
+sc.render.resolution_x, sc.render.resolution_y = W, H; sc.render.use_persistent_data = True; sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .35; sc.render.image_settings.file_format = 'PNG'
 
 
-def ink(name, colour, dots=True):
-    m = bpy.data.materials.get(name) or bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); N = nt.nodes.new; L = nt.links.new
-    m.use_backface_culling = True
-    em = N('ShaderNodeEmission'); base = N('ShaderNodeRGB'); base.name = 'base'; base.outputs[0].default_value = (*lin(colour), 1)
-    if dots:
-        geo = N('ShaderNodeNewGeometry'); dot = N('ShaderNodeVectorMath'); dot.operation = 'DOT_PRODUCT'; dot.inputs[1].default_value = LIGHT; L(geo.outputs['Normal'], dot.inputs[0])
-        sh = N('ShaderNodeMath'); sh.operation = 'LESS_THAN'; sh.inputs[1].default_value = -.1; L(dot.outputs['Value'], sh.inputs[0])            # half-lambert below 0.45
-        tc = N('ShaderNodeTexCoord'); sep = N('ShaderNodeSeparateXYZ'); L(tc.outputs['Window'], sep.inputs[0]); cell = 7 * H / 1920; sq = []
-        for ax, px in (('X', W), ('Y', H)):
-            mul = N('ShaderNodeMath'); mul.operation = 'MULTIPLY'; mul.inputs[1].default_value = px / cell / 1.15; L(sep.outputs[ax], mul.inputs[0])
-            fr = N('ShaderNodeMath'); fr.operation = 'FRACT'; L(mul.outputs[0], fr.inputs[0]); su = N('ShaderNodeMath'); su.operation = 'SUBTRACT'; su.inputs[1].default_value = .5; L(fr.outputs[0], su.inputs[0])
-            pw = N('ShaderNodeMath'); pw.operation = 'MULTIPLY'; L(su.outputs[0], pw.inputs[0]); L(su.outputs[0], pw.inputs[1]); sq.append(pw)
-        add = N('ShaderNodeMath'); add.operation = 'ADD'; L(sq[0].outputs[0], add.inputs[0]); L(sq[1].outputs[0], add.inputs[1])
-        d = N('ShaderNodeMath'); d.operation = 'LESS_THAN'; d.inputs[1].default_value = .33 ** 2; L(add.outputs[0], d.inputs[0])
-        both = N('ShaderNodeMath'); both.operation = 'MULTIPLY'; L(sh.outputs[0], both.inputs[0]); L(d.outputs[0], both.inputs[1])
-        mix = N('ShaderNodeMix'); mix.data_type = 'RGBA'; L(both.outputs[0], mix.inputs['Factor']); L(base.outputs[0], mix.inputs[6]); mix.inputs[7].default_value = (*lin((.07, .07, .07)), 1); L(mix.outputs[2], em.inputs['Color'])
-    else: L(base.outputs[0], em.inputs['Color'])
-    # one-sided, like the engine: back faces are see-through
-    tr = N('ShaderNodeBsdfTransparent'); geo2 = N('ShaderNodeNewGeometry'); ms = N('ShaderNodeMixShader'); L(geo2.outputs['Backfacing'], ms.inputs[0]); L(em.outputs[0], ms.inputs[1]); L(tr.outputs[0], ms.inputs[2])
-    out = N('ShaderNodeOutputMaterial'); L(ms.outputs[0], out.inputs['Surface']); return m
+def paint():
+    """The engine's M_InkPaint: colour on the corners, roughness and metal in U, glow in V."""
+    m = S.material('Paint', 'ffffff'); nt = m.node_tree; N = nt.nodes.new; L = nt.links.new; b = nt.nodes['Principled BSDF']
+    a = N('ShaderNodeVertexColor'); a.layer_name = 'Col'; g = N('ShaderNodeGamma'); g.inputs[1].default_value = float(os.environ.get('GAMMA', 1)); L(a.outputs[0], g.inputs[0]); L(g.outputs[0], b.inputs['Base Color']); L(g.outputs[0], b.inputs['Emission Color'])
+    u = N('ShaderNodeUVMap'); s = N('ShaderNodeSeparateXYZ'); L(u.outputs[0], s.inputs[0]); k = N('ShaderNodeMath'); k.operation = 'MULTIPLY'; k.name = 'lamps'; L(s.outputs[1], k.inputs[0]); k1 = N('ShaderNodeMath'); k1.operation = 'MULTIPLY'; k1.name = 'shine'; L(s.outputs[1], k1.inputs[0]); big = N('ShaderNodeMath'); big.operation = 'GREATER_THAN'; big.inputs[1].default_value = 1; L(s.outputs[1], big.inputs[0]); mx = N('ShaderNodeMix'); L(big.outputs[0], mx.inputs[0]); L(k1.outputs[0], mx.inputs[2]); L(k.outputs[0], mx.inputs[3]); L(mx.outputs[0], b.inputs['Emission Strength'])
+    q = N('ShaderNodeMath'); q.operation = 'GREATER_THAN'; q.inputs[1].default_value = 1.5; L(s.outputs[0], q.inputs[0]); L(q.outputs[0], b.inputs['Metallic'])
+    d = N('ShaderNodeMath'); d.operation = 'MULTIPLY_ADD'; d.inputs[1].default_value = -2; L(q.outputs[0], d.inputs[0]); L(s.outputs[0], d.inputs[2]); L(d.outputs[0], b.inputs['Roughness']); return m
 
 
-sc.cycles.transparent_max_bounces = 64
+PICTURE = {}
+
+
+def dye(colour):
+    """The engine's outfit colours: whatever is clearly red on him takes the new colour."""
+    i = PICTURE['Hero', 'Color']; a = np.zeros(len(i.pixels), np.float32); i.pixels.foreach_get(a) if 'plain' not in PICTURE else None; a = PICTURE.setdefault('plain', a); t = np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4).reshape(-1, 4)
+    if colour is not None:
+        st = lambda e0, e1, x: (lambda u: u * u * (3 - 2 * u))(np.clip((x - e0) / (e1 - e0), 0, 1)); r = t[:, 0]; o = t[:, 1:3].max(1); w = (st(.30, .10, o / np.maximum(r, .001)) * st(.01, .05, r))[:, None]; j = np.array(lin(colour)); t[:, :3] = t[:, :3] * (1 - w) + (j * r[:, None] * 1.7 + o[:, None] * .6) * w
+    t = np.clip(t.reshape(-1), 0, 1); b = np.where(t <= .0031308, t * 12.92, 1.055 * t ** (1 / 2.4) - .055).astype(np.float32); b[3::4] = 1; i.pixels.foreach_set(b); i.update(); i.update_tag()
+
+
+def windows(m, sheet):
+    """Lights the panes painted in T_*_Lit; the Windows value turns them up."""
+    nt = m.node_tree; N = nt.nodes.new; L = nt.links.new; b = nt.nodes['Principled BSDF']; t = b.inputs['Base Color'].links[0].from_socket; i = bpy.data.images.load(os.path.join(WORLD, f'T_{sheet}_Lit.jpg')); i.colorspace_settings.name = 'Non-Color'; p = N('ShaderNodeTexImage'); p.image = i
+    def mul(a, k): x = N('ShaderNodeVectorMath'); x.operation = 'MULTIPLY'; L(a, x.inputs[0]); L(k, x.inputs[1]) if hasattr(k, 'links') else setattr(x.inputs[1], 'default_value', k); return x.outputs[0], x
+    def add(a, k): x = N('ShaderNodeVectorMath'); x.operation = 'ADD'; L(a, x.inputs[0]); L(k, x.inputs[1]) if hasattr(k, 'links') else setattr(x.inputs[1], 'default_value', k); return x.outputs[0], x
+    lit = mul(mul(add(mul(t, (1.6,) * 3)[0], (.3,) * 3)[0], p.outputs[0])[0], (0, 0, 0)); own = mul(t, (.34,) * 3); lit[1].name = 'windows'; own[1].name = 'lift'; L(add(lit[0], own[0])[0], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = 1
+
+
+def skin(who):
+    m = bpy.data.materials.new(who); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']; L = nt.links.new
+    def tex(k, data): i = PICTURE[who, k] = bpy.data.images.load(os.path.join(WORLD, f'T_{who}_{k}.jpg')); i.colorspace_settings.name = 'Non-Color' if data else 'sRGB'; t = nt.nodes.new('ShaderNodeTexImage'); t.image = i; return t.outputs[0]
+    L(tex('Color', False), b.inputs['Base Color']); s = nt.nodes.new('ShaderNodeSeparateColor'); L(tex('ORM', True), s.inputs[0]); L(s.outputs[1], b.inputs['Roughness']); n = nt.nodes.new('ShaderNodeNormalMap'); L(tex('Normal', True), n.inputs['Color']); L(n.outputs[0], b.inputs['Normal']); return m
+
+
+def effect(name, add):
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); N = nt.nodes.new; L = nt.links.new; a = N('ShaderNodeVertexColor'); a.layer_name = 'Col'; e = N('ShaderNodeEmission'); L(a.outputs[0], e.inputs[0]); t = N('ShaderNodeBsdfTransparent'); o = N('ShaderNodeOutputMaterial')
+    u = N('ShaderNodeUVMap'); s = N('ShaderNodeSeparateXYZ'); L(u.outputs[0], s.inputs[0])
+    if add:
+        w = N('ShaderNodeMath'); w.operation = 'PINGPONG'; w.inputs[1].default_value = .5; L(s.outputs[0], w.inputs[0]); k = N('ShaderNodeMath'); k.operation = 'MULTIPLY'; L(w.outputs[0], k.inputs[0]); L(a.outputs[1], k.inputs[1]); k2 = N('ShaderNodeMath'); k2.operation = 'MULTIPLY'; k2.inputs[1].default_value = 9.; L(k.outputs[0], k2.inputs[0]); L(k2.outputs[0], e.inputs[1]); x = N('ShaderNodeAddShader'); L(e.outputs[0], x.inputs[0]); L(t.outputs[0], x.inputs[1])
+    else:
+        v = N('ShaderNodeVectorMath'); v.operation = 'DISTANCE'; v.inputs[1].default_value = (.5, .5, 0); L(u.outputs[0], v.inputs[0]); r = N('ShaderNodeMapRange'); r.interpolation_type = 'SMOOTHSTEP'; r.inputs[1].default_value = .5; r.inputs[2].default_value = .05; L(v.outputs['Value'], r.inputs[0]); k = N('ShaderNodeMath'); k.operation = 'MULTIPLY'; L(r.outputs[0], k.inputs[0]); L(a.outputs[1], k.inputs[1]); x = N('ShaderNodeMixShader'); L(k.outputs[0], x.inputs[0]); L(t.outputs[0], x.inputs[1]); L(e.outputs[0], x.inputs[2])
+    L(x.outputs[0], o.inputs[0]); return m
+
+
+M = {'Paint': paint(), 'Road': S.material('Road', tex='Road.jpg', rough=.78), 'Glow': effect('Glow', True), 'Dust': effect('Dust', False)}
+for f in ('Facades', 'Facades2'): M[f] = S.material(f, tex=f + '.jpg', rough=.62, lift=.34); M[f + 'Cut'] = S.material(f + 'Cut', tex=f + '.jpg', rough=.7, alpha=f + '_Cut.png', lift=.34)
+for f in ('Facades', 'Facades2', 'FacadesCut', 'Facades2Cut'): windows(M[f], f.replace('Cut', ''))
+for w in ('Hero', 'Crew', 'Tram'): M[w] = skin(w)
 MESH = {}
-for f in sorted(glob.glob(os.path.join(PROJECT, 'ArtSource', 'Meshes', '*.fbx'))):
-    before = set(bpy.data.objects); bpy.ops.import_scene.fbx(filepath=f)
-    o = next(x for x in set(bpy.data.objects) - before if x.type == 'MESH'); o.data.transform(o.matrix_world); MESH[os.path.basename(f)[3:-4]] = o.data
-    for x in set(bpy.data.objects) - before: bpy.data.objects.remove(x)
-MATS = {'InkPaper': ink('M_Paper', (1, 1, 1)), 'InkAccent': ink('M_Accent', (.878, .125, .165)), 'Ink': ink('M_Ink', (.07, .07, .07), False), 'InkTone': ink('M_Tone', (.75, .75, .75)), 'InkSkin': ink('M_Skin', (1, .95, .9)),
-        'InkShade': ink('M_Shade', (.75, .75, .75), False), 'InkOutline': ink('M_Outline', (.07, .07, .07), False), 'Sky': ink('M_Sky', (1, 1, 1), False), 'AccentFlat': ink('M_AccentFlat', (.878, .125, .165), False)}
-for n, me in MESH.items():
-    for i, m in enumerate(me.materials): me.materials[i] = MATS[m.name.split('.')[0]]
-J = {}
-for line in open(os.path.join(PROJECT, 'Source', 'InkRun', 'Game', 'InkArt.inl')):
-    if 'Joints' in line and '=' in line:
-        nums = [float(x) for x in line.split('=')[1].replace('f', '').translate(str.maketrans('{};', '   ')).split(',')]
-        J[line.split('Joints ')[1].split('Joints')[0]] = dict(zip(('Body', 'Head', 'ArmL', 'ArmR', 'LegL', 'LegR'), [nums[i:i + 3] for i in range(0, 18, 3)]))
-cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.sensor_fit = 'VERTICAL'; cam.data.clip_end = 600
+for f in sorted(glob.glob(os.path.join(WORLD, 'SM_*.fbx'))):
+    n = os.path.basename(f)[3:-4]; before = set(bpy.data.objects)
+    if n == 'Sky': continue
+    bpy.ops.import_scene.fbx(filepath=f); new = set(bpy.data.objects) - before; o = next(x for x in new if x.type == 'MESH'); me = o.data; me.transform(o.matrix_world); MESH[n] = me
+    for i, m in enumerate(me.materials): me.materials[i] = M[m.name.split('.')[0]]
+    for x in new: bpy.data.objects.remove(x)
+BODY = {}
+for who in ('Hero', 'Crew'):
+    h = dict(np.load(os.path.join(PROJECT, 'ArtSource', 'Polished', who + '.npz'))); me = bpy.data.meshes.new(who); me.from_pydata(np.zeros_like(h['pos']).tolist(), [], h['tri'].tolist()); me.uv_layers.new().data.foreach_set('uv', h['uv'].reshape(-1)); me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool)); me.materials.append(M[who]); BODY[who] = (h, me)
+T = type('Lights', (), {'sc': sc, 'put': S.Street.put, 'world': None}); lights = T(); S.Street.sky(lights)
+cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.sensor_fit = 'VERTICAL'; cam.data.clip_end = 900
 live = []
 
 
-def put(name, m, mats=None):
-    me = MESH[name]
-    if mats: me = me.copy(); [me.materials.__setitem__(i, mats) for i in range(len(me.materials))]
-    o = bpy.data.objects.new(name, me); o.matrix_world = m; sc.collection.objects.link(o); live.append(o)
+def put(name, at, spin=0., tilt=0., scale=1.):
+    o = bpy.data.objects.new(name, MESH[name]); o.location = P(at); o.rotation_euler = (0, math.radians(tilt), -math.radians(spin)); o.scale = (scale,) * 3; sc.collection.objects.link(o); live.append(o)
 
 
-def figure(name, p, outfit=None):
-    if not p['visible']: return
-    root = place(p['pos'], rot(*p['rot']), p['scale']); aL, aR, lL, lR = p['swing']; rL, rR = p['armroll']
-    r = {'Body': rot(0, 0, 0), 'Head': rot(0, 0, 0), 'ArmL': rot(aL, 0, rL), 'ArmR': rot(aR, 0, rR), 'LegL': rot(lL, 0, 0), 'LegR': rot(lR, 0, 0)}
-    for part, j in J[name].items():
-        at = [j[0], j[1] + (p['bob'] if part in ('Body', 'Head') else 0), j[2]]; m = root @ place(at, r[part]); put(f'{name}_{part}', m)
-        if outfit and outfit != 'default' and part in ('Body', 'Head'): put(f'Outfit_{outfit.capitalize()}_{part}', m)
+def figure(who, f):
+    if not f['visible']: return
+    h, me = BODY[who]; q = np.array(f['joints']); v = h['pos']; out = np.zeros_like(v)
+    for k in range(4):
+        b = h['bone'][:, k]; w = h['weight'][:, k:k + 1]; r = v - h['joints'][b]; u = q[b, :3]; t = 2 * np.cross(u, r); out += w * (r + q[b, 3:4] * t + np.cross(u, t) + q[b, 4:7])
+    me.vertices.foreach_set('co', np.c_[out[:, 2], -out[:, 0], out[:, 1]].astype(np.float32).reshape(-1)); me.update(); o = bpy.data.objects.new(who, me); sc.collection.objects.link(o); live.append(o)
+
+
+def triangles(name, data):
+    if not data: return
+    a = np.array(data, np.float32).reshape(-1, 9); n = len(a); me = bpy.data.meshes.new(name); me.from_pydata(np.c_[a[:, 2], -a[:, 0], a[:, 1]].tolist(), [], np.arange(n).reshape(-1, 3).tolist()); me.uv_layers.new().data.foreach_set('uv', a[:, 7:9].reshape(-1))
+    col = a[:, 3:7].copy(); col[:, :3] **= 2.2; me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER').data.foreach_set('color', col.reshape(-1)); me.materials.append(M[name]); o = bpy.data.objects.new(name, me); o.visible_shadow = o.visible_diffuse = o.visible_glossy = False; sc.collection.objects.link(o); live.append(o)
 
 
 FONTS = [os.path.join(PROJECT, 'Content', 'InkRun', 'Fonts', f) for f in ('Bangers-Regular.ttf', 'PatrickHand-Regular.ttf')]
@@ -98,7 +104,7 @@ SS = 2
 
 def page(img, draw):
     """Composites the draw list, supersampled. Triangles are grouped by colour so flat fills have no seams."""
-    k = W * SS / 1080; img = img.resize((W * SS, H * SS), Image.NEAREST).convert('RGB'); c8 = lambda c: tuple(int(round(max(0, min(1, x)) * 255)) for x in c)
+    k = W * SS / 1080; img = img.resize((W * SS, H * SS), Image.LANCZOS).convert('RGB'); c8 = lambda c: tuple(int(round(max(0, min(1, x)) * 255)) for x in c)
     for d in draw:
         if 'v' in d:
             v = d['v']; tris = [[v[i + 6 * n:i + 6 * n + 6] for n in range(3)] for i in range(0, len(v), 18)]; i = 0
@@ -121,36 +127,43 @@ def page(img, draw):
                 i = max(j, i + 1)
         else:
             f = ImageFont.truetype(FONTS[d['f']], max(4, d['s'] * k)); o = int(round(d['o'] * k)); wd = f.getlength(d['t']); asc, desc = f.getmetrics(); pad = o + 6; tile = Image.new('RGBA', (int(wd) + pad * 2 + 8, asc + desc + pad * 2), (0, 0, 0, 0))
-            ImageDraw.Draw(tile).text((pad, pad), d['t'], font=f, fill=c8(d['c']), stroke_width=o, stroke_fill=(18, 18, 18, int(d['c'][3] * 255)))
+            ImageDraw.Draw(tile).text((pad, pad), d['t'], font=f, fill=c8(d['c']), stroke_width=o, stroke_fill=(16, 20, 52, int(d['c'][3] * 255)))
             if d['d']: tile = tile.rotate(-d['d'], expand=True, resample=Image.BICUBIC)
             img.paste(tile, (int(d['x'] * k - tile.width / 2), int(d['y'] * k - tile.height / 2)), tile)
     return img.resize((W, H), Image.LANCZOS)
 
 
-os.makedirs(OUT, exist_ok=True)
+def light(m):
+    """Sun, sky light, haze and lamps of the moment."""
+    s = bpy.data.objects['Sun']; s.data.energy = m['power']; s.data.color = lin(m['sun']); s.rotation_euler = P(m['to']).to_track_quat('-Z', 'Y').to_euler(); bg = sc.world.node_tree.nodes['Background']; bg.inputs[0].default_value = (*lin(m['ambient']), 1); bg.inputs[1].default_value = m['fill']
+    for x in M.values():
+        for n in x.node_tree.nodes:
+            if n.type == 'EMISSION' and x.name.split('.')[0] not in ('Glow', 'Dust'): n.inputs[0].default_value = (*lin(m['haze']), 1)
+            if n.name == 'lamps': n.inputs[1].default_value = m['lamps']
+            if n.name == 'shine': n.inputs[1].default_value = min(1, max(.42, m['power'] / 4.6))
+            if n.name == 'lift': n.inputs[1].default_value = (m['lift'],) * 3
+            if n.name == 'windows': n.inputs[1].default_value = tuple(c * 3.2 * m['windows'] for c in (1., .42, .10))
+    nt = bpy.data.materials['Sky'].node_tree; e = next(n for n in nt.nodes if n.type == 'EMISSION'); x = nt.nodes.get('tint')
+    if not x: x = nt.nodes.new('ShaderNodeVectorMath'); x.name = 'tint'; x.operation = 'MULTIPLY'; nt.links.new(next(n for n in nt.nodes if n.type == 'TEX_IMAGE').outputs[0], x.inputs[0]); nt.links.new(x.outputs[0], e.inputs[0])
+    x.inputs[1].default_value = lin(m['sky'])
+
+
+os.makedirs(OUT, exist_ok=True); worn = None
 for fr in sorted(glob.glob(os.path.join(FRAMES, '*.json'))):
     name = os.path.basename(fr)[:-5]
     if ONLY and name not in ONLY: continue
     d = json.load(open(fr))
     for o in live: bpy.data.objects.remove(o)
     live.clear()
-    for m, c in (('InkAccent', d['accent']), ('AccentFlat', d['accent']), ('Sky', d['sky'])): MATS[m].node_tree.nodes['base'].outputs[0].default_value = (*lin(c), 1)
-    c = d['camera']; r = rot(c['pitch'], 0, c['roll']); f = SWAP @ (r @ Vector((0, 0, 1))); u = SWAP @ (r @ Vector((0, 1, 0))); right = f.cross(u)
-    cam.matrix_world = Matrix.Translation(P(c['pos'])) @ Matrix((right, u, -f)).transposed().to_4x4(); cam.data.angle_y = math.radians(c['fov'])
-    put('Backdrop', place((0, 0, 420), None, (1600, 1000, 1)), MATS['Sky']); put('Skyline', place((0, 0, 0))); 
-    if d['moon']: put('Disc', place((14, 52, 230), None, (30, 30, 1)), MATS['AccentFlat']); put('Disc', place((6, 56, 229), None, (28, 28, 1)), MATS['Sky'])
-    else: put('Disc', place((18, 20, 230), None, (44, 44, 1)), MATS['AccentFlat'])
+    light(d['mood'])
+    if d['dye'] != worn: worn = d['dye']; dye(worn)
+    c = d['camera']; p = P(c['pos']); q = (P(c['look']) - p).to_track_quat('-Z', 'Y').to_matrix().to_4x4() @ Matrix.Rotation(math.radians(-c['roll']), 4, 'Z'); cam.matrix_world = Matrix.Translation(p) @ q; cam.data.angle = math.radians(c['fov'])
+    for s in d['street']:
+        if s['tile']: [put(n, (0, 0, s['z'])) for n in ('Road', 'RoadPaint', 'Pavement', 'Furniture' + 'ABC'[s['which']])]
+        else: put('B_' + s['name'], (s['side'] * 7.55, .15, s['z']), 90 * s['side'])
     for i in d['items']:
-        k = i['kind']; x, y, z = i['pos']
-        if k == 'TrackPiece':
-            put('Track', place((0, 0, z))); b = ('BuildingCity', 'Containers', 'BuildingAlley')[i['area']]
-            for s in (0, 1): put(b, place(((s * 2 - 1) * 4.1, 0, z + i['side'][s]), None, (s * 2 - 1, 1, 1)))
-        else: put({'Wall': 'Train'}.get(k, k), place((x, y, z), rot(0, i['spin'], 0), (i['scale'],) * 3))
-    h = d['hero']; figure('Hero', h, d['outfit']); s = d['heroShadow']
-    if h['visible']: put('Shadow', place((h['pos'][0], .02, 0), None, (s * 1.15, 1, s * .92)))
-    figure('Crew', d['crew'])
-    if d['crew']['visible']: put('Shadow', place((d['crew']['pos'][0], .015, d['crew']['pos'][2]), None, (.95, 1, .75)))
-    for g in d['gang']: figure('Thug', g)
-    if d['kaiju']['visible']: put('KaijuShadow', place(d['kaiju']['pos'], None, (d['kaiju']['scale'],) * 3))
+        k = i['kind']; x, y, z = i['pos']; coin = k in ('Coin', 'Magnet', 'Dash')
+        put({'Wall': 'Tram', 'Sign': 'Gate', 'Gap': 'Trench', 'Dash': 'Bolt'}.get(k, k), (x, y + (.95 if k == 'Coin' else .65 if coin else 0), z), i['spin'] if coin else 0, -i['tumble'], i['scale'])
+    figure('Hero', d['hero']); figure('Crew', d['crew']); triangles('Glow', d['glow']); triangles('Dust', d['dust'])
     sc.render.filepath = os.path.join(OUT, name + '.3d.png'); bpy.ops.render.render(write_still=True)
-    page(Image.open(sc.render.filepath), d['draw']).save(os.path.join(OUT, name + '.png')); os.remove(sc.render.filepath); print('rendered', name, flush=True)
+    page(Image.open(sc.render.filepath), d['draw']).save(os.path.join(OUT, name + '.png')); print('rendered', name, flush=True)

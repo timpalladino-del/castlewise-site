@@ -43,10 +43,10 @@ def import_textures():
     for f in files:
         n = os.path.splitext(f)[0]; t = unreal.load_asset(f'{ROOT}/Textures/{n}')
         if not isinstance(t, unreal.Texture2D): problems.append(f'{f}: not imported'); continue
-        colour = not n.endswith(('_Normal', '_ORM', '_Cut'))
+        colour = not n.endswith(('_Normal', '_ORM', '_Cut', '_Lit'))
         t.set_editor_property('srgb', colour)
         if n.endswith('_Normal'): t.set_editor_property('compression_settings', TC.TC_NORMALMAP); t.set_editor_property('flip_green_channel', True)      # painted for OpenGL
-        elif n.endswith(('_ORM', '_Cut')): t.set_editor_property('compression_settings', TC.TC_MASKS)
+        elif n.endswith(('_ORM', '_Cut', '_Lit')): t.set_editor_property('compression_settings', TC.TC_MASKS)
         t.set_editor_property('lod_group', unreal.TextureGroup.TEXTUREGROUP_WORLD if colour else unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP if n.endswith('_Normal') else unreal.TextureGroup.TEXTUREGROUP_WORLD_SPECULAR)
         t.modify(); lib.save_loaded_asset(t); out[n] = t
     return out
@@ -89,6 +89,9 @@ Keep *= (P.x > B.x && P.x < B.y && abs(P.y - B.z) < B.w) ? 0 : 1;
 Keep *= (P.x > C.x && P.x < C.y && abs(P.y - C.z) < C.w) ? 0 : 1;
 Keep *= (P.x > D.x && P.x < D.y && abs(P.y - D.z) < D.w) ? 0 : 1;
 return Keep;'''
+DYE = '''
+float Other = max(T.g, T.b); float W = Dye * smoothstep(0.30, 0.10, Other / max(T.r, 0.001)) * smoothstep(0.01, 0.05, T.r);
+return lerp(T, Jacket * T.r * 1.7 + Other * 0.6, W) * Tint;'''
 BL, SM = unreal.BlendMode, unreal.MaterialShadingModel
 
 
@@ -101,14 +104,14 @@ def make_materials(tex):
         """Solid colours painted on the corners. U holds roughness (+2 for metal), V the glow; the importer turns V upside down."""
         g = Graph(name, tex, two_sided=True, **({'blend_mode': BL.BLEND_MASKED} if cut else {})); v = g.node(unreal.MaterialExpressionVertexColor); uv = g.uv(); tint = g.colour('Tint')
         c = g.code('return pow(max(V, 0.0001), 2.2) * Tint;', F3, V=(v, ''), Tint=tint)
-        e = g.code('return C * (max(0, 1 - UV.y) * Glow + Lift);', F3, C=c, UV=uv, Glow=g.scalar('Glow', 1.), Lift=g.scalar('Lift', .06))
+        e = g.code('float G = max(0, 1 - UV.y); return C * (G * (G > 1 ? Glow : Shine) + Lift);', F3, C=c, UV=uv, Glow=g.scalar('Glow', 1.), Shine=g.scalar('Shine', 1.), Lift=g.scalar('Lift', .06))
         links = dict(BASE_COLOR=c, EMISSIVE_COLOR=e, METALLIC=g.code('return UV.x > 1.5 ? 0.85 : 0;', F1, UV=uv), ROUGHNESS=g.code('return UV.x > 1.5 ? UV.x - 2 : UV.x;', F1, UV=uv))
         if cut: links['OPACITY_MASK'] = holes(g)
         return g.out(**links)
     out['Paint'] = paint('M_InkPaint', False); out['RoadPaint'] = paint('M_InkRoadPaint', True)
     def sheet(name, cut):
         g = Graph(name, tex, two_sided=True, **({'blend_mode': BL.BLEND_MASKED} if cut else {})); t = g.picture('Sheet', 'T_Facades'); c = g.code('return T * Tint;', F3, T=t, Tint=g.colour('Tint'))
-        links = dict(BASE_COLOR=c, EMISSIVE_COLOR=g.code('return C * Lift;', F3, C=c, Lift=g.scalar('Lift', .34)), ROUGHNESS=g.scalar('Rough', .62))
+        links = dict(BASE_COLOR=c, EMISSIVE_COLOR=g.code('float3 Warm = float3(1.0, 0.42, 0.10); return C * Lift + Warm * (0.30 + C * 1.6) * Lit * Windows * 3.2;', F3, C=c, Lift=g.scalar('Lift', .34), Lit=(g.picture('Lights', 'T_Facades_Lit', 'MASKS'), 'R'), Windows=g.scalar('Windows', 0.)), ROUGHNESS=g.scalar('Rough', .62))
         if cut: links['OPACITY_MASK'] = (g.picture('Mask', 'T_Facades_Cut', 'MASKS'), 'R')
         return g.out(**links)
     whole, cutout = sheet('M_InkSheet', False), sheet('M_InkSheetCut', True)
@@ -116,11 +119,12 @@ def make_materials(tex):
         i = fresh(name, 'Materials', unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew()); mel.set_material_instance_parent(i, parent)
         for k, v in pics.items(): mel.set_material_instance_texture_parameter_value(i, k, tex[v])
         mel.update_material_instance(i); lib.save_loaded_asset(i); return i
-    for f in ('Facades', 'Facades2'): out[f] = instance('MI_' + f, whole, Sheet='T_' + f); out[f + 'Cut'] = instance(f'MI_{f}Cut', cutout, Sheet='T_' + f, Mask=f'T_{f}_Cut')
+    for f in ('Facades', 'Facades2'): out[f] = instance('MI_' + f, whole, Sheet='T_' + f, Lights=f'T_{f}_Lit'); out[f + 'Cut'] = instance(f'MI_{f}Cut', cutout, Sheet='T_' + f, Mask=f'T_{f}_Cut', Lights=f'T_{f}_Lit')
     g = Graph('M_InkRoad', tex, blend_mode=BL.BLEND_MASKED); t = g.picture('Sheet', 'T_Road'); c = g.code('return T * Tint;', F3, T=t, Tint=g.colour('Tint'))
     out['Road'] = g.out(BASE_COLOR=c, EMISSIVE_COLOR=g.code('return C * 0.05;', F3, C=c), ROUGHNESS=g.scalar('Rough', .78), OPACITY_MASK=holes(g))
     g = Graph('M_InkSkin', tex); mel.set_material_usage(g.m, unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
-    c = g.code('return T * Tint;', F3, T=g.picture('Colour', 'T_Hero_Color'), Tint=g.colour('Tint')); orm = g.picture('ORM', 'T_Hero_ORM', 'MASKS')
+    # outfits: anything clearly red on him takes the outfit's colour, keeping its folds and highlights
+    c = g.code(DYE, F3, T=g.picture('Colour', 'T_Hero_Color'), Tint=g.colour('Tint'), Jacket=g.colour('Jacket'), Dye=g.scalar('Dye', 0.)); orm = g.picture('ORM', 'T_Hero_ORM', 'MASKS')
     out['Skin'] = g.out(BASE_COLOR=c, EMISSIVE_COLOR=g.code('return C * Lift;', F3, C=c, Lift=g.scalar('Lift', .10)), ROUGHNESS=(orm, 'G'), NORMAL=(g.picture('Bumps', 'T_Hero_Normal', 'NORMAL'), ''))
     for who in ('Hero', 'Crew', 'Tram'): out[who] = instance('MI_' + who, out['Skin'], Colour=f'T_{who}_Color', ORM=f'T_{who}_ORM', Bumps=f'T_{who}_Normal')
     # the painted sky is drawn as see-through so that the haze leaves it alone
