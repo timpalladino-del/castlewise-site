@@ -1,6 +1,7 @@
 // The whole game as one deterministic object: feed it real seconds and swipes, read back what to draw and what happened.
 #pragma once
 #include <algorithm>
+#include "InkAnim.h"
 #include "InkMeta.h"
 #include "InkPatterns.h"
 #include "InkStory.h"
@@ -23,32 +24,27 @@ namespace InkRun
 		float Pop = -1.f;               // seconds since collected, -1 before
 		float SpinDegrees = 0.f;
 		float Scale = 1.f;
-		// track pieces only
-		int AreaIndex = 0;
-		float SideOffset[2] = { 0.f, 0.f };     // how far along the piece the left and right buildings start
+		// a smashed obstacle is knocked out of the way and tumbles for a moment
+		bool bSmashed = false;
+		Vec3 Fly; float Tumble = 0.f, SmashAge = 0.f;
+		/// Trams drive towards the hero: how much further ahead one is drawn. It is nothing by the time it arrives, so dodging stays exact.
+		float DriveOffset() const { if (Kind != ItemKind::Wall || bSmashed) return 0.f; const float Far = 1.f - Clamp01(Pos.z / 40.f); return 10.5f * (1.f - Far * Far); }
 	};
 
-	/// Joint angles for a jointed figure. Pitch, yaw and roll are degrees about x, y and z, applied z, then x, then y.
-	struct Pose
-	{
-		bool bVisible = true;
-		Vec3 Pos;
-		float Pitch = 0.f, Yaw = 0.f, Roll = 0.f;
-		Vec3 Scale{ 1.f, 1.f, 1.f };
-		float LegL = 0.f, LegR = 0.f, ArmL = 0.f, ArmR = 0.f;    // swing about x
-		float ArmRollL = 0.f, ArmRollR = 0.f;                    // swing about z (the rival gang's fists)
-		float Bob = 0.f;
-	};
+	/// A character ready to draw: every joint in world space.
+	struct Figure { bool bVisible = true; BodyPose Body; Vec3 Pos; };
 
 	struct CameraView
 	{
-		Vec3 Pos; float PitchDown = 0.f, Roll = 0.f;
-		float VerticalFov = 60.f;                          // on a 9:16 screen
+		Vec3 Pos, LookAt{ 0.f, 0.f, 1.f }; float Roll = 0.f;   // roll in degrees
+		float VerticalFov = 60.f;                              // on a 9:16 screen
 		/// Tangent of half the view's width. Taller phones keep the 9:16 width, so the outer lanes are never cut off.
 		float HalfWidthTan(float Aspect) const { return std::tan(VerticalFov * 3.14159265f / 360.f) * std::max(Aspect, 9.f / 16.f); }
+		/// Which way right, up and ahead are on the screen.
+		void Axes(Vec3& Right, Vec3& Up, Vec3& Ahead) const;
 	};
 
-	enum class EventType : uint8_t { State, Word, Sound, Chapter, NearRecord, Analytics, SaveNeeded };
+	enum class EventType : uint8_t { State, Word, Sound, Chapter, NearRecord, Burst, Analytics, SaveNeeded };
 	struct Event { EventType Type; std::string Text; Vec3 Pos; float Value = 1.f; };
 
 	struct RunResult { bool bRecord = false; std::vector<std::string> MissionsCleared; int MissionCoins = 0; };
@@ -67,6 +63,7 @@ namespace InkRun
 	class Game
 	{
 	public:
+		Game();
 		Tuning T;
 		SaveData Save;
 		/// Wall clock, set by the host. Defaults keep tests deterministic.
@@ -123,14 +120,14 @@ namespace InkRun
 
 		// what to draw
 		const std::vector<Item>& Items() const { return Live; }
-		const Pose& Hero() const { return HeroPose; }
-		const Pose& Crew() const { return CrewPose; }
-		const std::array<Pose, 3>& Gang() const { return GangPose; }
+		const Figure& Hero() const { return HeroFigure; }
+		const Figure& Crew() const { return CrewFigure; }
+		const BodyAnimator& HeroMotion() const { return HeroAnim; }     // footfalls and push-offs, for dust
+		const BodyAnimator& CrewMotion() const { return CrewAnim; }
+		float DashBlend() const { return Sprint; }                      // 0..1, eased in and out of the power sprint
+		float ChapterFade() const { return FadeT; }                     // 0..1 from the last chapter's colours to this one's
+		int LastAreaIndex() const { return AreaBefore; }
 		const CameraView& Camera() const { return View; }
-		bool KaijuVisible() const { return bKaiju; }
-		Vec3 KaijuPos() const { return { KaijuX, 0.015f, 22.f }; }
-		float KaijuScale() const { return KaijuSize; }
-		float HeroShadowScale() const { return 0.9f * Lerp(1.f, 0.55f, HeroY / T.JumpHeight); }
 		float SpeedLineIntensity() const;
 
 		const std::vector<Pattern>* Patterns = &DefaultPatterns();
@@ -148,8 +145,8 @@ namespace InkRun
 		void ShowRewarded(const std::string& Placement, std::function<void(bool)> Done);
 		// world
 		void ResetTrack();
+		void SpawnPattern(const Pattern& P, float Z);
 		void FillTrack();
-		void SpawnPattern(const Pattern& P);
 		const Pattern* Pick(float Distance);
 		Item& Spawn(ItemKind Kind, int Lane, float Z, float Height);
 		void TouchItems();
@@ -161,9 +158,9 @@ namespace InkRun
 		// figures and camera
 		void AnimateHero(float Dt, float RealDt);
 		void AnimateCrew(float Dt, float RealDt);
-		void AnimateGang(float Dt);
-		void AnimateKaiju(float Dt);
-		void AnimateCamera(float Dt);
+		void AnimateCamera(float Dt, float RealDt);
+		void ResetFigures();
+		void Knock(Item& I);
 		// events
 		void Emit(EventType Type, const std::string& Text, Vec3 Pos = {}, float Value = 1.f) { Events.push_back({ Type, Text, Pos, Value }); }
 		void Sound(const char* Id, float Volume = 1.f) { if (Save.bSoundOn) Emit(EventType::Sound, Id, {}, Volume); }
@@ -184,21 +181,21 @@ namespace InkRun
 		float ReviveLeft = 0.f, CloseCallReadyAt = 0.f;
 
 		int LaneIndex = 1;
-		Glide LaneMove; float LaneX = 0.f, JumpT = -1.f, SlideT = -1.f, HeroY = 0.f, Squash = 0.f;
+		Glide LaneMove; float LaneX = 0.f, JumpT = -1.f, SlideT = -1.f, HeroY = 0.f;
 
 		std::vector<Item> Live;
 		uint32_t NextId = 1;
-		float UntilNextPattern = 25.f, NextTrackAhead = 0.f;
+		float UntilNextPattern = 0.f;
 
-		int AreaNow = 0;
+		int AreaNow = 0, AreaBefore = 0;
 		float FadeT = 1.f;
 		Colour AccentNow, AccentFrom, SkyNow, SkyFrom;
 
-		Pose HeroPose, CrewPose; std::array<Pose, 3> GangPose;
-		float HeroPhase = 0.f, HeroLean = 0.f, HeroLastX = 0.f, HeroFall = 0.f, AnimClock = 0.f;
-		float CrewDist = 2.4f, CrewSince = 0.f, CrewPhase = 0.f, CrewX = 0.f;
-		bool bGangPending = false, bGangLive = false; float GangWait = 0.f, GangPhase = 0.f; Vec3 GangPos;
-		bool bKaiju = false; int KaijuDir = 1; float KaijuTimer = 12.f, KaijuX = 0.f, KaijuSize = 9.f;
-		CameraView View; float CamX = 0.f, CamRoll = 0.f, CamPhase = 0.f, CamBob = 0.f, CamFov = 60.f, Shake = 0.f;
+		BodyAnimator HeroAnim, CrewAnim;
+		Figure HeroFigure, CrewFigure;
+		float Sprint = 0.f, AnimClock = 0.f, CrashT = 0.f, Knockback = 0.f, OnStage = 1.f;   // OnStage: 1 facing the camera on the title page, 0 running away from it
+		bool bFlip = false;
+		float CrewDist = 3.f, CrewSince = 0.f; Glide CrewMove, CrewSide;
+		CameraView View; float CamX = 0.f, CamY = 0.f, CamRoll = 0.f, CamFov = 60.f, Shake = 0.f;
 	};
 }

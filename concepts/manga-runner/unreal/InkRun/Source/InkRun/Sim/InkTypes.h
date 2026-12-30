@@ -33,6 +33,8 @@ namespace InkRun
 	inline float Clamp01(float v) { return Clamp(v, 0.f, 1.f); }
 	inline float Lerp(float a, float b, float t) { return a + (b - a) * Clamp01(t); }
 	inline float MoveTowards(float a, float b, float step) { return std::fabs(b - a) <= step ? b : a + (b > a ? step : -step); }
+	inline Vec3 Lerp(const Vec3& a, const Vec3& b, float t) { return a + (b - a) * Clamp01(t); }
+	inline float Smooth01(float t) { t = Clamp01(t); return t * t * (3.f - 2.f * t); }
 	inline Colour Lerp(const Colour& a, const Colour& b, float t) { return { Lerp(a.r, b.r, t), Lerp(a.g, b.g, t), Lerp(a.b, b.b, t), Lerp(a.a, b.a, t) }; }
 
 	/// Moves to a target with no sudden start, stop or overshoot. A new target part-way keeps the speed it already has.
@@ -49,7 +51,7 @@ namespace InkRun
 
 	enum class GameState : uint8_t { Idle, Running, Crashed, Revive, Results, Paused };
 	enum class Swipe : uint8_t { None, Left, Right, Up, Down };
-	enum class ItemKind : uint8_t { Barrier, Sign, Wall, Gap, Coin, Magnet, Dash, TrackPiece };
+	enum class ItemKind : uint8_t { Barrier, Sign, Wall, Gap, Coin, Magnet, Dash };
 
 	inline bool IsObstacle(ItemKind k) { return k <= ItemKind::Gap; }
 	inline bool IsPickup(ItemKind k) { return k == ItemKind::Coin || k == ItemKind::Magnet || k == ItemKind::Dash; }
@@ -72,13 +74,12 @@ namespace InkRun
 		float SlideDuration = 0.72f;
 		float BarrierClearHeight = 0.5f;
 		// spawning, metres
-		float SpawnDistance = 70.f;
-		float FirstPatternIn = 25.f;
+		float SpawnDistance = 130.f;            // far enough that nothing is ever seen appearing
+		float FirstPatternAt = 95.f;            // about seven seconds in
 		float PatternGapStart = 12.f;           // clear track between the end of one pattern and the next
 		float PatternGapMin = 6.f;
 		float AssistGapMultiplier = 1.3f;
 		float DespawnBehind = 14.f;
-		float TrackPieceLength = 10.f;
 		// power-ups, seconds
 		float MagnetDuration = 8.f;
 		float MagnetRange = 20.f;

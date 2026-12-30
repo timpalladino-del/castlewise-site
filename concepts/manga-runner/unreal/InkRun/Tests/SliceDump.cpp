@@ -8,13 +8,16 @@ namespace InkRun {
 #include "../Source/InkRun/Sim/InkRigs.inl"
 }
 using namespace InkRun;
+#ifndef RIG
+#define RIG HeroRig                                              // -DRIG=CrewRig plays the chaser instead
+#endif
 
 int main(int argc, char** argv)
 {
 	if (argc < 3) return 1;
 	std::FILE* F = std::fopen(argv[1], "wb"); if (!F) return 1;
 	const float Fps = static_cast<float>(std::atof(argv[2])); const int Sub = static_cast<int>(120.f / Fps + .5f); const float Dt = 1.f / (Fps * static_cast<float>(Sub));
-	const Rig R = HeroRig(); BodyAnimator B(R); AnimInput In; In.Speed = 13.f;
+	const Rig R = RIG(); BodyAnimator B(R); AnimInput In; In.Speed = 13.f;
 	struct Act { float At; char Do; };                       // l r = lanes, j = hurdle, f = flip, s = slide, d = dash on, x = dash off
 	const bool bLanes = argc > 3;                            // a second plan that is all lane changes
 	const std::vector<Act> Plan = bLanes ? std::vector<Act>{ { .9f, 'l' }, { 1.9f, 'r' }, { 2.8f, 'r' }, { 3.8f, 'l' }, { 3.98f, 'l' }, { 4.7f, 'd' }, { 5.2f, 'r' }, { 6.1f, 'r' }, { 6.9f, 'l' } }

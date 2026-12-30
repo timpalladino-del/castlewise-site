@@ -3,6 +3,20 @@
 
 namespace InkRun
 {
+#include "InkRigs.inl"
+
+	Game::Game() : HeroAnim(HeroRig()), CrewAnim(CrewRig()) {}
+
+	static Vec3 Cross(const Vec3& a, const Vec3& b) { return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }
+
+	void CameraView::Axes(Vec3& Right, Vec3& Up, Vec3& Ahead) const
+	{
+		Ahead = LookAt - Pos; Ahead = Ahead * (1.f / std::max(1e-4f, Ahead.Length()));
+		Vec3 X = Cross({ 0.f, 1.f, 0.f }, Ahead); X = X * (1.f / std::max(1e-4f, X.Length())); const Vec3 Y = Cross(Ahead, X);
+		const float A = Roll * 3.14159265f / 180.f, C = std::cos(A), S = std::sin(A);
+		Right = X * C - Y * S; Up = X * S + Y * C;
+	}
+
 	// ---- trigger shapes, metres, relative to the item's origin ----
 
 	struct Trigger { Vec3 Centre, Half; float Radius; };        // Radius > 0 means a sphere
@@ -33,11 +47,8 @@ namespace InkRun
 		Save.Sessions++;
 		Missions::EnsureDay(Save, Today());
 		Emit(EventType::SaveNeeded, "");
-		KaijuTimer = Rng.Range(8.f, 16.f);
 		StartArea(0, true);
-		ResetTrack();
-		HeroPose = Pose(); CrewPose = Pose(); CrewPose.bVisible = false;
-		for (Pose& P : GangPose) { P = Pose(); P.bVisible = false; }
+		ResetTrack(); ResetFigures(); OnStage = 1.f;
 		Current = GameState::Idle; StateClock = 0.f;
 		Tick(0.f);
 	}
@@ -46,8 +57,7 @@ namespace InkRun
 	{
 		const GameState From = Current;
 		Current = S; StateClock = 0.f;
-		if (S == GameState::Running && From != GameState::Paused) { CrewDist = 2.4f; CrewSince = 0.f; }
-		if (S != GameState::Running && S != GameState::Paused) { bGangPending = bGangLive = false; bKaiju = false; }
+		if (S == GameState::Running && From != GameState::Paused) { CrewDist = 2.6f; CrewSince = 0.f; }
 		static const char* Names[] = { "Idle", "Running", "Crashed", "Revive", "Results", "Paused" };
 		Emit(EventType::State, Names[static_cast<int>(S)]);
 	}
@@ -56,12 +66,11 @@ namespace InkRun
 	{
 		if (Current != GameState::Idle && Current != GameState::Results) return;
 		if (bAdPending) return;
+		if (Current == GameState::Results) { ResetFigures(); OnStage = 0.f; }
 		Stats = RunStats(); Stats.bAssist = Save.ShouldAssist(T);
 		RevivesUsed = 0; DashTime = MagnetTime = SafeTime = 0.f;
 		bNearRecordShown = bHaulDoubled = false; CloseCallReadyAt = 0.f; RunClock = 0.f;
-		LaneIndex = 1; LaneMove.Reset(0.f); LaneX = 0.f; JumpT = SlideT = -1.f; HeroY = 0.f; Squash = 0.f; HeroFall = 0.f; HeroLastX = 0.f;
-		CrewX = 0.f; Scale = 1.f;
-		AreaNow = 0;                                            // before the track, so its buildings match chapter 1
+		LaneIndex = 1; LaneMove.Reset(0.f); LaneX = 0.f; JumpT = SlideT = -1.f; HeroY = 0.f; Scale = 1.f;
 		ResetTrack();
 		SetState(GameState::Running);
 		StartArea(0, true);
@@ -94,10 +103,11 @@ namespace InkRun
 		for (Item& I : Live)
 		{
 			if (IsPickup(I.Kind)) I.SpinDegrees = std::fmod(I.SpinDegrees + 240.f * Dt, 360.f);
+			if (I.bSmashed && I.bVisible) { I.SmashAge += Dt; I.Fly.y -= 22.f * Dt; I.Pos = I.Pos + I.Fly * Dt; I.Tumble += 420.f * Dt; if (I.SmashAge > 1.4f) I.bVisible = false; }
 			if (I.Pop >= 0.f && I.bVisible) { I.Pop += Dt; I.Scale = 1.f + 2.5f * I.Pop; I.Pos.y += 6.f * Dt; if (I.Pop > 0.12f) I.bVisible = false; }
 		}
 		AnimClock += Dt;
-		AnimateHero(Dt, Real); AnimateCrew(Dt, Real); AnimateGang(Dt); AnimateKaiju(Dt); AnimateCamera(Dt);
+		AnimateHero(Dt, Real); AnimateCrew(Dt, Real); AnimateCamera(Dt, Real);
 	}
 
 	void Game::Step(float Dt)
@@ -105,7 +115,7 @@ namespace InkRun
 		Stats.Seconds += Dt; RunClock += Dt;
 		DashTime = std::max(0.f, DashTime - Dt); MagnetTime = std::max(0.f, MagnetTime - Dt); SafeTime = std::max(0.f, SafeTime - Dt);
 
-		SpeedNow = T.SpeedAt(Stats.Distance, Stats.bAssist, IsDashing());
+		SpeedNow = T.SpeedAt(Stats.Distance, Stats.bAssist, IsDashing()) * std::min(1.f, .35f + Stats.Seconds);      // the first steps build up
 		const float Moved = SpeedNow * Dt;
 		const int Before = static_cast<int>(Stats.Distance) / T.MilestoneMeters;
 		Stats.Distance += Moved;
@@ -115,20 +125,12 @@ namespace InkRun
 		// lanes, jump, slide
 		LaneMove.To((LaneIndex - 1) * T.LaneWidth, T.LaneChangeSpeed, Dt); LaneX = LaneMove.x;
 		if (SlideT >= 0.f) { SlideT += Dt / T.SlideDuration; if (SlideT >= 1.f) SlideT = -1.f; }
-		if (JumpT >= 0.f) { JumpT += Dt / T.JumpDuration; if (JumpT >= 1.f) { JumpT = -1.f; Squash = 0.14f; Sound("land", 0.5f); } }
+		if (JumpT >= 0.f) { JumpT += Dt / T.JumpDuration; if (JumpT >= 1.f) { JumpT = -1.f; Sound("land", 0.5f); } }
 		HeroY = JumpT >= 0.f ? T.JumpHeight * 4.f * JumpT * (1.f - JumpT) : 0.f;
 
 		// the world comes to the hero
 		for (Item& I : Live) I.Pos.z -= Moved;
-		GangPos.z -= Moved;
-		UntilNextPattern -= Moved; NextTrackAhead -= Moved;
-		if (UntilNextPattern <= 0.f)
-		{
-			const Pattern* P = Pick(Stats.Distance);
-			if (P) SpawnPattern(*P);
-			// measured from the end of this pattern, so long patterns never overlap the next one
-			UntilNextPattern = (P ? P->Length : 0.f) + T.PatternGapAt(Stats.Distance, Stats.bAssist) + Rng.Range(0.f, 4.f);
-		}
+		UntilNextPattern -= Moved;
 		FillTrack();
 		Live.erase(std::remove_if(Live.begin(), Live.end(), [this](const Item& I) { return I.Pos.z < -T.DespawnBehind; }), Live.end());
 
@@ -174,7 +176,7 @@ namespace InkRun
 		case Swipe::Left: if (LaneIndex > 0) LaneIndex--; break;
 		case Swipe::Right: if (LaneIndex < 2) LaneIndex++; break;
 		case Swipe::Up:
-			if (JumpT < 0.f) { JumpT = 0.f; SlideT = -1.f; Stats.Jumps++; Sound("jump"); Word("HUP!", HeroPos() + Vec3(0.8f, 2.6f, 0.f), 0.6f); }
+			if (JumpT < 0.f) { JumpT = 0.f; SlideT = -1.f; bFlip = Sprint > .5f; Stats.Jumps++; Sound("jump"); Word("HUP!", HeroPos() + Vec3(0.8f, 2.6f, 0.f), 0.6f); }
 			break;
 		case Swipe::Down:
 			if (JumpT >= 0.f) JumpT = std::max(JumpT, 0.8f);     // fast fall
@@ -197,18 +199,18 @@ namespace InkRun
 	void Game::ResetTrack()
 	{
 		Live.clear();
-		UntilNextPattern = T.FirstPatternIn; NextTrackAhead = -T.TrackPieceLength * 2.f;
+		UntilNextPattern = T.FirstPatternAt - T.SpawnDistance;
 		FillTrack();
 	}
 
 	void Game::FillTrack()
 	{
-		while (NextTrackAhead < T.SpawnDistance + T.TrackPieceLength * 2.f)
+		while (UntilNextPattern <= 0.f)
 		{
-			Item& P = Spawn(ItemKind::TrackPiece, 1, NextTrackAhead, 0.f);
-			P.AreaIndex = AreaNow;
-			P.SideOffset[0] = Rng.Range(0.f, 4.f); P.SideOffset[1] = Rng.Range(0.f, 4.f);
-			NextTrackAhead += T.TrackPieceLength;
+			const float Z = T.SpawnDistance + UntilNextPattern, Met = Stats.Distance + Z - 70.f; const Pattern* P = Pick(std::max(0.f, Met));
+			if (P) SpawnPattern(*P, Z);
+			// measured from the end of this pattern, so long patterns never overlap the next one
+			UntilNextPattern += (P ? P->Length : 0.f) + T.PatternGapAt(Met, Stats.bAssist) + Rng.Range(0.f, 4.f);
 		}
 	}
 
@@ -227,20 +229,18 @@ namespace InkRun
 		return Last;
 	}
 
-	void Game::SpawnPattern(const Pattern& P)
+	void Game::SpawnPattern(const Pattern& P, float Z)
 	{
-		for (const PatternEntry& E : P.Entries) Spawn(E.Kind, E.Lane, T.SpawnDistance + E.ZOffset, E.Height);
+		for (const PatternEntry& E : P.Entries) Spawn(E.Kind, E.Lane, Z + E.ZOffset, E.Height);
 	}
 
 	void Game::StartArea(int Index, bool bInstant)
 	{
-		AreaNow = Index;
+		AreaBefore = bInstant ? Index : AreaNow; AreaNow = Index;
 		if (bInstant) { FadeT = 1.f; AccentNow = AccentFrom = CurrentArea().Accent; SkyNow = SkyFrom = CurrentArea().Sky; }
 		else { FadeT = 0.f; AccentFrom = AccentNow; SkyFrom = SkyNow; }
 		if (Current != GameState::Running) return;
 		Emit(EventType::Chapter, CurrentArea().DisplayName, {}, static_cast<float>(Index));
-		// the gang waits until the chapter card has cleared the roofline
-		bGangPending = true; bGangLive = false; GangWait = 2.6f;
 	}
 
 	// ---- touching things ----
@@ -276,7 +276,7 @@ namespace InkRun
 	{
 		for (Item& I : Live)
 		{
-			if (I.Kind == ItemKind::TrackPiece || !I.bVisible || I.bCollected || I.Pos.z > 3.f) continue;
+			if (!I.bVisible || I.bSmashed || I.bCollected || I.Pos.z > 3.f) continue;
 			const bool bNow = Overlaps(I), bEntered = bNow && !I.bTouching;
 			I.bTouching = bNow;
 			if (!bEntered) continue;
@@ -285,7 +285,7 @@ namespace InkRun
 			if (IsInvulnerable())
 			{
 				if (IsDashing()) Stats.Smashes++;
-				I.bVisible = false;
+				Knock(I);
 				Sound("smash"); Word("WHAM!", I.Pos + Vec3(0.f, 1.5f, 0.f), 1.f);
 				Shake = std::max(Shake, 0.14f);
 				continue;
@@ -295,6 +295,15 @@ namespace InkRun
 		}
 	}
 
+	/// Knocked aside at full sprint. A hole in the road cannot be, so he runs across it.
+	void Game::Knock(Item& I)
+	{
+		if (I.Kind == ItemKind::Gap) return;
+		const float Side = I.Pos.x > LaneX + .3f ? 1.f : I.Pos.x < LaneX - .3f ? -1.f : I.Lane == 0 ? -1.f : I.Lane == 2 ? 1.f : (I.Id % 2 ? 1.f : -1.f);
+		I.bSmashed = true; I.SmashAge = 0.f; I.Fly = I.Kind == ItemKind::Wall ? Vec3(Side * 13.f, 9.f, SpeedNow * .9f + 6.f) : Vec3(Side * 6.f, 8.5f, SpeedNow * .8f + 9.f);
+		Emit(EventType::Burst, "smash", I.Pos + Vec3(0.f, 1.f, 0.f), I.Kind == ItemKind::Wall ? 2.f : 1.f);
+	}
+
 	void Game::PassItems()
 	{
 		static const char* Words[] = { "NICE!", "WHOOSH!", "CLOSE!", "ZIP!" };
@@ -302,7 +311,7 @@ namespace InkRun
 		{
 			if (!IsObstacle(I.Kind) || I.bPassed || I.Pos.z > -0.4f) continue;
 			I.bPassed = true;
-			if (I.Kind == ItemKind::Wall || !I.bVisible || I.Lane != LaneIndex || !IsSafe(I) || IsDashing()) continue;
+			if (I.Kind == ItemKind::Wall || !I.bVisible || I.bSmashed || I.Lane != LaneIndex || !IsSafe(I) || IsDashing()) continue;
 			Stats.CloseCalls++;
 			if (RunClock < CloseCallReadyAt) continue;
 			CloseCallReadyAt = RunClock + 0.7f;
@@ -312,7 +321,7 @@ namespace InkRun
 
 	void Game::Collect(Item& I)
 	{
-		I.bCollected = true; I.Pop = 0.f;
+		I.bCollected = true; I.Pop = 0.f; Emit(EventType::Burst, I.Kind == ItemKind::Coin ? "coin" : "power", I.Pos, 1.f);
 		switch (I.Kind)
 		{
 		case ItemKind::Coin: Stats.Coins++; Sound("coin", 0.8f); break;
@@ -331,8 +340,8 @@ namespace InkRun
 		CrashKind = O.Kind;
 		Word("WHAM!", HeroPos() + Vec3(0.f, 2.f, 0.f), 1.8f);
 		Word("DON!", HeroPos() + Vec3(1.2f, 1.f, 0.f), 0.9f);
-		SetState(GameState::Crashed);
-		Shake = 0.35f; Scale = 0.3f;                            // the manga freeze-frame
+		CrashT = 0.f; SetState(GameState::Crashed);
+		Shake = 0.35f; Scale = 0.3f;                            // a slow-motion beat
 		Sound("crash");
 		Emit(EventType::Analytics, "crash distance=" + std::to_string(static_cast<int>(Stats.Distance)) + " kind=" + KindName(O.Kind));
 	}
@@ -369,8 +378,8 @@ namespace InkRun
 	{
 		RevivesUsed++; Stats.Revives++;
 		SafeTime = T.ReviveInvulnerability; Scale = 1.f;
-		JumpT = SlideT = -1.f; HeroY = 0.f; HeroFall = 0.f;
-		for (Item& I : Live) if (IsObstacle(I.Kind) && I.Pos.z < 14.f) I.bVisible = false;
+		JumpT = SlideT = -1.f; HeroY = 0.f; Stats.Seconds = std::max(Stats.Seconds, 1.f);
+		for (Item& I : Live) if (IsObstacle(I.Kind) && I.Pos.z < 14.f) { if (I.Kind == ItemKind::Gap) I.bVisible = false; else Knock(I); }
 		Sound("revive");
 		SetState(GameState::Running);
 		Word("AGAIN!", HeroPos() + Vec3(0.f, 3.f, 0.f), 1.4f);
@@ -418,7 +427,7 @@ namespace InkRun
 		if (Current != GameState::Results || bAdPending) return;
 		MaybeInterstitial();
 		Missions::EnsureDay(Save, Today());
-		HeroFall = 0.f; LaneMove.Reset(0.f); LaneX = 0.f; LaneIndex = 1; HeroY = 0.f;
+		ResetFigures(); OnStage = 1.f; LaneMove.Reset(0.f); LaneX = 0.f; LaneIndex = 1; HeroY = 0.f;
 		StartArea(0, true); ResetTrack();
 		SetState(GameState::Idle);
 	}
@@ -441,115 +450,82 @@ namespace InkRun
 
 	// ---- figures ----
 
-	void Game::AnimateHero(float Dt, float Real)
+	void Game::ResetFigures()
 	{
-		Pose& P = HeroPose;
-		if (Current == GameState::Paused) return;
-		if (Current == GameState::Crashed || Current == GameState::Revive || Current == GameState::Results)
-		{
-			// tip over and stay down until the next run or the revive
-			HeroFall = MoveTowards(HeroFall, 1.f, Real * 3.f);
-			HeroY = MoveTowards(HeroY, 0.f, Real * 4.f);
-			P.bVisible = true; P.Pos = HeroPos(); P.Scale = { 1.f, 1.f, 1.f };
-			P.Pitch = -85.f * HeroFall; P.Roll = 25.f * HeroFall; P.Bob = 0.f;
-			return;
-		}
-		HeroFall = 0.f;
-		// revive grace: blink
-		P.bVisible = !(SafeTime > 0.f && !IsDashing()) || static_cast<int>(AnimClock * 12.f) % 2 == 0;
-
-		HeroPhase = std::fmod(HeroPhase + Dt * (Current == GameState::Running ? SpeedNow : 6.f) * 1.25f, 2.f * Pi);
-		const float S = std::sin(HeroPhase), C = std::cos(HeroPhase);
-		const bool bAir = IsAirborne(), bSlide = IsSliding();
-		P.LegL = S * 42.f; P.LegR = -S * 42.f; P.ArmL = -S * 38.f; P.ArmR = S * 38.f;
-		if (bAir) { P.LegL = 35.f; P.LegR = -15.f; P.ArmL = P.ArmR = -150.f; }
-		if (bSlide) { P.LegL = P.LegR = 70.f; P.ArmL = P.ArmR = -60.f; }
-		P.Bob = bAir || bSlide ? 0.f : std::fabs(C) * 0.06f;
-
-		Squash = std::max(0.f, Squash - Dt);
-		const float K = Squash / 0.14f;
-		P.Scale = { 1.f + 0.18f * K, bSlide ? 0.55f : 1.f - 0.22f * K, 1.f };
-
-		// lean into lane changes
-		if (Dt > 0.f)
-		{
-			const float Vx = (LaneX - HeroLastX) / Dt; HeroLastX = LaneX;
-			HeroLean = Lerp(HeroLean, Clamp(-Vx * 2.2f, -14.f, 14.f), Dt * 10.f);
-		}
-		P.Pos = HeroPos(); P.Pitch = bAir ? -8.f : 6.f; P.Roll = HeroLean;
+		HeroAnim = BodyAnimator(HeroRig()); CrewAnim = BodyAnimator(CrewRig());
+		CrewMove.Reset(0.f); CrewSide.Reset(1.f); Sprint = CrashT = Knockback = CamX = CamY = CamRoll = Shake = 0.f; CamFov = 60.f; bFlip = false;
 	}
 
+	/// Turns a whole figure about the vertical through its own spot, then moves it.
+	static void Place(Figure& F, const BodyPose& From, float Turn, const Vec3& About, const Vec3& Move)
+	{
+		F.Body = From; F.Pos = About + Move;
+		const Quat Q = Quat::Axis({ 0.f, 1.f, 0.f }, Turn);
+		for (size_t i = 0; i < JointCount; ++i)
+		{
+			if (Turn != 0.f) { F.Body.Turn[i] = Q * From.Turn[i]; F.Body.At[i] = About + Q.Rotate(From.At[i] - About); }
+			F.Body.At[i] = F.Body.At[i] + Move;
+		}
+	}
+
+	void Game::AnimateHero(float Dt, float Real)
+	{
+		if (Current == GameState::Paused) return;
+		const bool bDown = Current == GameState::Crashed || Current == GameState::Revive || Current == GameState::Results, bIdle = Current == GameState::Idle;
+		AnimInput In; In.LaneX = LaneX; In.LaneV = LaneMove.v; In.LaneTo = static_cast<float>(LaneIndex - 1) * T.LaneWidth; In.Speed = std::max(5.f, SpeedNow);
+		float Step = Dt;
+		if (bDown)
+		{
+			// thrown back from what he hit, or down into the hole; he stays there until the next run or the revive
+			const bool bHole = CrashKind == ItemKind::Gap;
+			Step = Real * .8f; CrashT += Step; Sprint = MoveTowards(Sprint, 0.f, Real * 4.f);
+			HeroY = MoveTowards(HeroY, bHole ? -1.05f : 0.f, Real * (bHole ? 3.2f : 4.f));
+			Knockback += ((bHole ? .9f : -.85f) - Knockback) * (1.f - std::exp(-6.f * Step));
+			In.Now = Move::Crash; In.T = CrashT; In.LaneTo = LaneX; In.LaneV = 0.f; In.Speed = 5.f;
+		}
+		else if (bIdle) { Step = Real; In.Now = Move::Idle; In.T = AnimClock; OnStage = 1.f; }
+		else
+		{
+			Sprint = MoveTowards(Sprint, IsDashing() ? 1.f : 0.f, Dt * 3.2f); OnStage = MoveTowards(OnStage, 0.f, Dt / .85f); Knockback = MoveTowards(Knockback, 0.f, Dt * 3.f);
+			In.Now = IsAirborne() ? (bFlip ? Move::Flip : Move::Jump) : IsSliding() ? Move::Slide : Move::Run; In.T = std::max(0.f, IsAirborne() ? JumpT : SlideT);
+		}
+		In.Dash = Sprint; In.Height = HeroY;
+		if (Step > 0.f || bIdle) HeroAnim.Tick(In, Step);
+		// revive grace: blink
+		HeroFigure.bVisible = !(SafeTime > 0.f && !IsDashing() && Current == GameState::Running) || static_cast<int>(AnimClock * 12.f) % 2 == 0;
+		Place(HeroFigure, HeroAnim.Pose(), Pi * .94f * Smooth01(1.f - (1.f - OnStage) * 1.7f), { LaneX, 0.f, 0.f }, { 0.f, 0.f, Knockback });
+	}
+
+	/// The chaser starts at the hero's shoulder, falls behind out of sight, and catches up the moment the hero goes down.
 	void Game::AnimateCrew(float Dt, float Real)
 	{
-		Pose& P = CrewPose;
 		if (Current == GameState::Paused) return;
-		const bool bRunning = Current == GameState::Running;
-		P.bVisible = Current != GameState::Idle;
-		if (!P.bVisible) return;
+		if (Current == GameState::Idle) { CrewFigure.bVisible = false; return; }
+		const bool bRunning = Current == GameState::Running; const float Step = bRunning ? Dt : Real;
 		if (bRunning)
 		{
 			CrewSince += Dt;
-			const float Target = IsDashing() ? 8.5f : Lerp(2.4f, 6.5f, CrewSince / 12.f);        // a dash leaves the Crew behind
-			CrewDist = MoveTowards(CrewDist, Target, Dt * 2.5f);
+			CrewDist += ((CrewSince < 2.6f && !IsDashing() ? 1.35f : 7.f) - CrewDist) * (1.f - std::exp(-(CrewSince < 2.6f ? 2.2f : IsDashing() ? 2.5f : .8f) * Dt));
 		}
-		else CrewDist = MoveTowards(CrewDist, 1.3f, Real * 4.f);
-		CrewX = Lerp(CrewX, LaneX, std::min(1.f, Dt * 4.f));                                    // lags, so it visibly reacts to lane changes
-		P.Pos = { CrewX, 0.f, -CrewDist };
-		if (!bRunning) { P.LegL = P.LegR = 0.f; P.ArmL = P.ArmR = -60.f; P.Pitch = 12.f; P.Bob = 0.f; return; }   // gotcha
-		CrewPhase = std::fmod(CrewPhase + Dt * SpeedNow * 1.2f, 2.f * Pi);
-		const float S = std::sin(CrewPhase);
-		P.LegL = -S * 46.f; P.LegR = S * 46.f; P.ArmL = S * 40.f; P.ArmR = -S * 40.f;
-		P.Bob = std::fabs(std::cos(CrewPhase)) * 0.07f; P.Pitch = 10.f;
+		else CrewDist += (1.75f - CrewDist) * (1.f - std::exp(-3.2f * Real));
+		const float To = static_cast<float>(LaneIndex - 1) * T.LaneWidth, Side = LaneIndex == 2 ? -1.f : LaneIndex == 0 ? 1.f : CrewSide.x < 0.f ? -1.f : 1.f;
+		CrewSide.To(Side, 5.f, Step); CrewMove.To(To, 7.f, Step);                                // lags, so he visibly reacts to lane changes
+		const float X = CrewMove.x + .92f * CrewSide.x;
+		AnimInput In; In.LaneX = X; In.LaneV = CrewMove.v + .92f * CrewSide.v; In.LaneTo = To + .92f * Side; In.Speed = std::max(6.f, SpeedNow); In.Now = bRunning || CrewDist > 2.3f ? Move::Run : Move::Idle; In.T = AnimClock;
+		if (Step > 0.f) CrewAnim.Tick(In, Step);
+		CrewFigure.bVisible = CrewDist < 4.6f;
+		Place(CrewFigure, CrewAnim.Pose(), 0.f, { X, 0.f, 0.f }, { 0.f, 0.f, -CrewDist });
 	}
 
-	void Game::AnimateGang(float Dt)
+	void Game::AnimateCamera(float Dt, float Real)
 	{
-		if (Current == GameState::Running && bGangPending)
-		{
-			GangWait -= Dt;
-			if (GangWait <= 0.f) { bGangPending = false; bGangLive = true; GangPos = { -(T.LaneWidth * 2.05f + 0.35f), CurrentArea().RoofHeight, 70.f }; }
-		}
-		if (bGangLive && GangPos.z < -9.f) bGangLive = false;
-		GangPhase += Dt * 9.f;
-		for (int i = 0; i < 3; ++i)
-		{
-			Pose& P = GangPose[static_cast<size_t>(i)];
-			P.bVisible = bGangLive;
-			const float Ph = GangPhase + i * 2.1f;
-			P.Pos = GangPos + Vec3(i == 1 ? -0.5f : 0.f, std::max(0.f, std::sin(Ph)) * 0.18f, i * 1.1f);
-			P.Yaw = 90.f;                                                                       // facing the track
-			P.ArmRollL = 150.f + std::sin(Ph) * 20.f;                                           // fist in the air
-			P.ArmRollR = -40.f + std::sin(Ph * 1.3f) * 25.f;                                    // pointing at the hero
-		}
-	}
-
-	void Game::AnimateKaiju(float Dt)
-	{
-		if (Current != GameState::Running) return;
-		if (!bKaiju)
-		{
-			KaijuTimer -= Dt;
-			if (KaijuTimer > 0.f) return;
-			bKaiju = true; KaijuDir = Rng.Value() < 0.5f ? 1 : -1; KaijuX = -KaijuDir * 16.f; KaijuSize = 9.f * Rng.Range(0.85f, 1.25f);
-			Sound("rumble");
-		}
-		KaijuX += KaijuDir * 7.f * Dt;
-		if (std::fabs(KaijuX) > 16.f) { bKaiju = false; KaijuTimer = Rng.Range(18.f, 40.f); }
-	}
-
-	void Game::AnimateCamera(float Dt)
-	{
-		const float Prev = CamX;
-		CamX = Lerp(CamX, LaneX * 0.45f, Dt * 6.f);
-		const bool bRunning = Current == GameState::Running && !IsAirborne() && !IsSliding();
-		CamPhase = std::fmod(CamPhase + Dt * SpeedNow * 2.5f, 2.f * Pi);
-		CamBob = Lerp(CamBob, bRunning ? std::sin(CamPhase) * 0.035f : 0.f, Dt * 12.f);
-		if (Dt > 0.f) CamRoll = Lerp(CamRoll, Clamp(-(CamX - Prev) / Dt * 1.5f, -3.f, 3.f), Dt * 8.f);
-		CamFov = Lerp(CamFov, IsDashing() ? 74.f : 60.f, Dt * 5.f);
-		Vec3 Jolt;
-		if (Shake > 0.f) { Jolt = Vec3(Rng.Range(-1.f, 1.f), Rng.Range(-1.f, 1.f), Rng.Range(-1.f, 1.f)) * (Shake * 0.6f); Shake = std::max(0.f, Shake - Dt * 0.8f); }
-		View.Pos = Vec3(CamX, 3.4f + CamBob, -6.5f) + Jolt;
-		View.PitchDown = std::atan2(3.4f - 1.2f, 16.5f) * 180.f / Pi;
-		View.Roll = CamRoll; View.VerticalFov = CamFov;
+		const auto Near = [Dt](float Quickness) { return 1.f - std::exp(-Quickness * Dt); };       // springs: the camera arrives a little after the hero
+		CamX += (LaneX * .78f - CamX) * Near(7.f); CamY += (std::max(0.f, HeroY) * .42f - CamY) * Near(9.f); CamFov += (60.f + 17.f * Sprint - CamFov) * Near(5.f); CamRoll += ((LaneX * .78f - CamX) * 1.6f - CamRoll) * Near(8.f);
+		Vec3 Jolt; if (Shake > 0.f) { Jolt = Vec3(std::sin(AnimClock * 91.f), std::sin(AnimClock * 73.f + 1.f), std::sin(AnimClock * 57.f + 2.f)) * (Shake * .55f); Shake = std::max(0.f, Shake - std::max(Dt, Real * .5f) * .8f); }
+		const float Tread = Current == GameState::Running ? .012f * Sprint * std::sin(AnimClock * 174.f) + (IsAirborne() || IsSliding() ? 0.f : .010f * std::sin(4.f * Pi * HeroAnim.Phase())) : 0.f;
+		const Vec3 Chase(CamX, 2.95f + CamY - .45f * Sprint + Tread, -4.7f + .95f * Sprint), Ahead(CamX * .92f, 1.55f + CamY * .8f + .1f * Sprint, 4.2f);
+		// the title page: standing in front of him at chest height, drifting a little
+		const float K = Smooth01(OnStage), Drift = std::sin(AnimClock * .5f) * .10f;
+		View.Pos = Lerp(Chase, { .28f + Drift, 1.28f, -3.75f }, K) + Jolt; View.LookAt = Lerp(Ahead, { 0.f, .98f, 0.f }, K); View.Roll = CamRoll; View.VerticalFov = Lerp(CamFov, 52.f, K);
 	}
 }

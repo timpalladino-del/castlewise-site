@@ -99,11 +99,11 @@ namespace InkRun
 	bool Hud::Project(const Game& G, const Vec3& W, float& X, float& Y, float& Ppm) const
 	{
 		const CameraView& V = G.Camera();
-		const Vec3 D = W - V.Pos;
-		const float A = V.PitchDown * Pi / 180.f, Fwd = D.z * std::cos(A) - D.y * std::sin(A), Up = D.y * std::cos(A) + D.z * std::sin(A);
+		Vec3 X0, Y0, Z0; V.Axes(X0, Y0, Z0); const auto Dot = [](const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+		const Vec3 D = W - V.Pos; const float Fwd = Dot(D, Z0), Side = Dot(D, X0), Up = Dot(D, Y0);
 		if (Fwd < 0.5f) return false;
 		Ppm = C.W * 0.5f / V.HalfWidthTan(C.W / C.H) / Fwd;
-		X = C.W * 0.5f + D.x * Ppm; Y = C.H * 0.5f - Up * Ppm;
+		X = C.W * 0.5f + Side * Ppm; Y = C.H * 0.5f - Up * Ppm;
 		return true;
 	}
 

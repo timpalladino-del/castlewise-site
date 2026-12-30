@@ -13,7 +13,6 @@ namespace InkRun
 		case ItemKind::Coin: return "Coin";
 		case ItemKind::Magnet: return "Magnet";
 		case ItemKind::Dash: return "Dash";
-		case ItemKind::TrackPiece: return "TrackPiece";
 		}
 		return "?";
 	}

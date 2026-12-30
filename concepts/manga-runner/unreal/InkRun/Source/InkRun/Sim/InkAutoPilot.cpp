@@ -21,7 +21,7 @@ namespace InkRun
 		Threats.clear(); Coins.clear();
 		for (const Item& I : G.Items())
 		{
-			if (!I.bVisible) continue;
+			if (!I.bVisible || I.bSmashed) continue;
 			if (IsObstacle(I.Kind)) Threats.push_back({ I.Id, I.Kind, I.Pos.z, I.Pos.z + (I.Kind == ItemKind::Wall ? 6.5f : I.Kind == ItemKind::Gap ? 3.f : 0.6f), I.Lane });
 			else if (I.Kind == ItemKind::Coin && !I.bCollected) Coins.push_back({ I.Id, I.Kind, I.Pos.z, I.Pos.z, I.Lane });
 		}

@@ -1,0 +1,456 @@
+{
+ "SK_Crew": {
+  "joints": [
+   "Hips",
+   "Spine",
+   "Chest",
+   "Neck",
+   "Head",
+   "Hair",
+   "Hood",
+   "Bag",
+   "ClavL",
+   "ArmL",
+   "ForeL",
+   "HandL",
+   "ClavR",
+   "ArmR",
+   "ForeR",
+   "HandR",
+   "ThighL",
+   "ShinL",
+   "FootL",
+   "ToeL",
+   "ThighR",
+   "ShinR",
+   "FootR",
+   "ToeR"
+  ],
+  "max": [
+   18.4,
+   57.8,
+   190.0
+  ],
+  "min": [
+   -18.4,
+   -57.8,
+   0.0
+  ],
+  "slots": [
+   "Crew"
+  ],
+  "tris": 49938
+ },
+ "SK_Hero": {
+  "joints": [
+   "Hips",
+   "Spine",
+   "Chest",
+   "Neck",
+   "Head",
+   "Hair",
+   "Hood",
+   "Bag",
+   "ClavL",
+   "ArmL",
+   "ForeL",
+   "HandL",
+   "ClavR",
+   "ArmR",
+   "ForeR",
+   "HandR",
+   "ThighL",
+   "ShinL",
+   "FootL",
+   "ToeL",
+   "ThighR",
+   "ShinR",
+   "FootR",
+   "ToeR"
+  ],
+  "max": [
+   21.0,
+   48.4,
+   185.0
+  ],
+  "min": [
+   -21.0,
+   -48.4,
+   0.0
+  ],
+  "slots": [
+   "Hero"
+  ],
+  "tris": 78850
+ },
+ "SM_B_Blue": {
+  "max": [
+   900.0,
+   282.9,
+   1144.7
+  ],
+  "min": [
+   -135.0,
+   -285.5,
+   0.0
+  ],
+  "slots": [
+   "Facades2",
+   "Paint"
+  ],
+  "tris": 84,
+  "width": 5.658
+ },
+ "SM_B_Brick": {
+  "max": [
+   900.0,
+   302.6,
+   1243.4
+  ],
+  "min": [
+   -135.0,
+   -302.6,
+   0.0
+  ],
+  "slots": [
+   "Facades",
+   "Paint"
+  ],
+  "tris": 104,
+  "width": 6.053
+ },
+ "SM_B_Concrete": {
+  "max": [
+   900.0,
+   286.2,
+   1177.6
+  ],
+  "min": [
+   -85.0,
+   -286.2,
+   0.0
+  ],
+  "slots": [
+   "Facades",
+   "FacadesCut",
+   "Paint"
+  ],
+  "tris": 80,
+  "width": 5.724
+ },
+ "SM_B_Cream": {
+  "max": [
+   900.0,
+   284.2,
+   1219.7
+  ],
+  "min": [
+   -130.0,
+   -284.2,
+   0.0
+  ],
+  "slots": [
+   "Facades",
+   "Paint"
+  ],
+  "tris": 74,
+  "width": 5.684
+ },
+ "SM_B_Ochre": {
+  "max": [
+   900.0,
+   277.6,
+   1209.2
+  ],
+  "min": [
+   -100.0,
+   -277.6,
+   -1.3
+  ],
+  "slots": [
+   "Facades2",
+   "Paint"
+  ],
+  "tris": 74,
+  "width": 5.553
+ },
+ "SM_B_Ramen": {
+  "max": [
+   900.0,
+   294.7,
+   789.5
+  ],
+  "min": [
+   -80.0,
+   -301.3,
+   0.0
+  ],
+  "slots": [
+   "Facades2",
+   "Paint"
+  ],
+  "tris": 62,
+  "width": 5.237
+ },
+ "SM_B_Timber": {
+  "max": [
+   900.0,
+   318.4,
+   1190.8
+  ],
+  "min": [
+   -75.0,
+   -328.9,
+   0.0
+  ],
+  "slots": [
+   "Facades",
+   "Paint"
+  ],
+  "tris": 57,
+  "width": 5.474
+ },
+ "SM_B_White": {
+  "max": [
+   900.0,
+   270.4,
+   1253.9
+  ],
+  "min": [
+   -110.0,
+   -266.4,
+   -2.6
+  ],
+  "slots": [
+   "Facades2",
+   "Facades2Cut",
+   "Paint"
+  ],
+  "tris": 46,
+  "width": 5.329
+ },
+ "SM_Barrier": {
+  "max": [
+   32.0,
+   86.0,
+   120.0
+  ],
+  "min": [
+   -32.0,
+   -86.0,
+   0.0
+  ],
+  "slots": [
+   "Paint"
+  ],
+  "tris": 184
+ },
+ "SM_Bolt": {
+  "max": [
+   10.0,
+   39.0,
+   63.4
+  ],
+  "min": [
+   -10.0,
+   -39.0,
+   -63.4
+  ],
+  "slots": [
+   "Paint"
+  ],
+  "tris": 40
+ },
+ "SM_Coin": {
+  "max": [
+   5.5,
+   36.0,
+   36.0
+  ],
+  "min": [
+   -5.5,
+   -36.0,
+   -36.0
+  ],
+  "slots": [
+   "Paint"
+  ],
+  "tris": 452
+ },
+ "SM_FurnitureA": {
+  "max": [
+   7000.1,
+   621.7,
+   860.0
+  ],
+  "min": [
+   61.3,
+   -620.0,
+   10.0
+  ],
+  "slots": [
+   "Paint"
+  ],
+  "tris": 3526
+ },
+ "SM_FurnitureB": {
+  "max": [
+   7000.1,
+   623.1,
+   860.0
+  ],
+  "min": [
+   43.2,
+   -626.2,
+   10.0
+  ],
+  "slots": [
+   "Paint"
+  ],
+  "tris": 4210
+ },
+ "SM_FurnitureC": {
+  "max": [
+   7000.1,
+   623.9,
+   860.0
+  ],
+  "min": [
+   32.0,
+   -617.8,
+   10.0
+  ],
+  "slots": [
+   "Paint"
+  ],
+  "tris": 4142
+ },
+ "SM_Gate": {
+  "max": [
+   25.0,
+   120.0,
+   255.0
+  ],
+  "min": [
+   -25.0,
+   -120.0,
+   0.0
+  ],
+  "slots": [
+   "Paint"
+  ],
+  "tris": 101
+ },
+ "SM_Magnet": {
+  "max": [
+   10.0,
+   49.2,
+   63.0
+  ],
+  "min": [
+   -10.0,
+   -45.8,
+   -45.0
+  ],
+  "slots": [
+   "Paint"
+  ],
+  "tris": 616
+ },
+ "SM_Pavement": {
+  "max": [
+   6000.0,
+   770.0,
+   16.0
+  ],
+  "min": [
+   0.0,
+   -770.0,
+   0.0
+  ],
+  "slots": [
+   "Paint"
+  ],
+  "tris": 800
+ },
+ "SM_Road": {
+  "max": [
+   6000.0,
+   470.0,
+   0.0
+  ],
+  "min": [
+   0.0,
+   -470.0,
+   0.0
+  ],
+  "slots": [
+   "Road"
+  ],
+  "tris": 16
+ },
+ "SM_RoadPaint": {
+  "max": [
+   6000.0,
+   440.0,
+   1.3
+  ],
+  "min": [
+   0.0,
+   -440.0,
+   0.6
+  ],
+  "slots": [
+   "Paint"
+  ],
+  "tris": 192
+ },
+ "SM_Sky": {
+  "max": [
+   0.0,
+   26000.0,
+   37960.0
+  ],
+  "min": [
+   0.0,
+   -26000.0,
+   0.0
+  ],
+  "slots": [
+   "Sky"
+  ],
+  "tris": 2
+ },
+ "SM_Tram": {
+  "max": [
+   664.6,
+   106.0,
+   396.9
+  ],
+  "min": [
+   0.0,
+   -106.0,
+   0.0
+  ],
+  "slots": [
+   "Tram"
+  ],
+  "tris": 24890
+ },
+ "SM_Trench": {
+  "max": [
+   275.0,
+   103.0,
+   60.0
+  ],
+  "min": [
+   -76.0,
+   -103.0,
+   -150.0
+  ],
+  "slots": [
+   "Paint"
+  ],
+  "tris": 342
+ }
+}

@@ -16,7 +16,7 @@ namespace InkRun
 			{ "01-title", [](const Game& G) { return G.StateSeconds() > 1.f; }, [](Game& G, Hud& H) { H.PointerDown(G, 300.f, 1770.f); H.PointerUp(G, 300.f, 1770.f); } },
 			{ "02-wardrobe", [](const Game& G) { return G.StateSeconds() > 1.4f; }, [](Game& G, Hud& H) { H.Back(G); G.StartRun(); } },
 			{ "03-start", [](const Game& G) { return G.Run().Seconds > 1.1f; }, nullptr },
-			{ "04-gang", [](const Game& G) { return G.Gang()[0].bVisible && G.Gang()[0].Pos.z < 14.f; }, nullptr },
+			{ "04-lane", [](const Game& G) { return G.Run().Seconds > 4.f && std::fabs(G.Hero().Pos.x - static_cast<float>(G.Lane() - 1) * 2.f) > .8f; }, nullptr },
 			{ "05-jump", [](const Game& G) { return G.IsAirborne() && G.Height() > 1.2f && Near(G, ItemKind::Barrier, -1.f, 4.f); }, nullptr },
 			{ "06-slide", [](const Game& G) { return G.IsSliding() && Near(G, ItemKind::Sign, 0.2f, 3.f); }, nullptr },
 			{ "07-tram", [](const Game& G) { return Near(G, ItemKind::Wall, 10.f, 20.f) && Near(G, ItemKind::Coin, 3.f, 30.f) && !G.IsAirborne(); }, nullptr },

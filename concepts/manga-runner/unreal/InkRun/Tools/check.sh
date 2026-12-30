@@ -14,6 +14,13 @@ for p in "${pids[@]}"; do wait "$p"; done; echo "core compiles clean"
 pids=(); for r in "1 3" "4 6" "7 9" "10 12"; do "$out/tests" soak $r & pids+=($!); done; for p in "${pids[@]}"; do wait "$p"; done
 "$cxx" $warn -O2 Tools/make_audio.cpp Source/InkRun/Sim/InkSynth.cpp -o "$out/audio"; mkdir -p "$out/wav"; "$out/audio" "$out/wav" > /dev/null
 for f in "$out"/wav/*.wav; do cmp -s "$f" "ArtSource/Audio/$(basename "$f")" || { echo "ArtSource/Audio is out of date: run make_audio" >&2; exit 1; }; done; echo "sounds match their formulas"
+python3 - <<'PY'
+import json, re
+want = {k[5:]: v['width'] for k, v in json.load(open('ArtSource/World/manifest.json')).items() if k.startswith('SM_B_')}
+have = {n: float(w) for n, w in re.findall(r'\{ "(\w+)", ([\d.]+)f \}', open('Source/InkRun/Sim/InkStreet.cpp').read())}
+assert want.keys() == have.keys() and all(abs(want[k] - have[k]) < .002 for k in want), f'building widths differ: {want} {have}'
+print('building widths match the art')
+PY
 if [ "${1:-}" = preview ]; then
 	python3 - "$out/advances.txt" <<'PY'
 import sys

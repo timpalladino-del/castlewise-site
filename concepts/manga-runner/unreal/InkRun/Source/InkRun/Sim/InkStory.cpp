@@ -7,9 +7,9 @@ namespace InkRun
 		const char* const Build = "unreal build 1";   // bump on every push so screenshots show which code is running
 
 		const std::array<Area, 3> Areas = { {
-			{ "CHAPTER 1", "CITY ROOFTOPS", Colour(0.878f, 0.125f, 0.165f), Colour(1.f, 1.f, 1.f),       false, 5.5f },
-			{ "CHAPTER 2", "THE HARBOR",    Colour(0.118f, 0.435f, 0.878f), Colour(1.f, 1.f, 1.f),       false, 4.5f },
-			{ "CHAPTER 3", "NIGHT ALLEY",   Colour(0.482f, 0.184f, 0.878f), Colour(0.11f, 0.10f, 0.15f), true,  9.0f },
+			{ "CHAPTER 1", "CITY ROOFTOPS", Colour(0.878f, 0.125f, 0.165f), Colour(1.f, 1.f, 1.f),       false },
+			{ "CHAPTER 2", "THE HARBOR",    Colour(0.118f, 0.435f, 0.878f), Colour(1.f, 1.f, 1.f),       false },
+			{ "CHAPTER 3", "NIGHT ALLEY",   Colour(0.482f, 0.184f, 0.878f), Colour(0.11f, 0.10f, 0.15f), true },
 		} };
 
 		const std::array<Outfit, 3> Outfits = { {

@@ -1,24 +1,28 @@
-"""Rigs the polished hero: loads ArtSource/Polished/Hero.glb, places the joints of Sim/InkAnim.h, binds the skin and
-writes Hero.npz (mesh, weights), the 2K textures and Source/InkRun/Sim/InkRigs.inl (the joints the game animates).
+"""Rigs a polished character: loads ArtSource/Polished/<name>.glb, places the joints of Sim/InkAnim.h, binds the skin and
+writes <name>.npz (mesh, weights), the 2K textures and Source/InkRun/Sim/InkRigs.inl (the joints the game animates).
 
-    python3 Tools/build_hero.py
+    python3 Tools/build_hero.py [Hero|Crew]
 Model space is Blender's: faces +X, its left is +Y, 1 unit tall. Game space: x right, y up, z ahead, metres.
 """
-import bpy, bmesh, numpy as np, os
+import bpy, bmesh, numpy as np, os, sys
 from mathutils import Vector
 from scipy.sparse import coo_matrix, diags
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); ART = os.path.join(ROOT, 'ArtSource', 'Polished'); HEIGHT = 1.85
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); ART = os.path.join(ROOT, 'ArtSource', 'Polished'); WHO = sys.argv[1] if len(sys.argv) > 1 else 'Hero'; HEIGHT = {'Hero': 1.85, 'Crew': 1.90}[WHO]
 NAMES = 'Hips Spine Chest Neck Head Hair Hood Bag ClavL ArmL ForeL HandL ClavR ArmR ForeR HandR ThighL ShinL FootL ToeL ThighR ShinR FootR ToeR'.split()
 PARENT = [-1, 0, 1, 2, 3, 4, 2, 2, 2, 8, 9, 10, 2, 12, 13, 14, 0, 16, 17, 18, 0, 20, 21, 22]
 J = {'Hips': (0, .515, 0), 'Spine': (0, .580, .004), 'Chest': (0, .665, .004), 'Neck': (0, .828, -.008), 'Head': (0, .868, -.002), 'Hair': (0, .935, -.008), 'Hood': (0, .825, -.040), 'Bag': (-.055, .690, -.072),
      'Clav': (.028, .805, -.006), 'Arm': (.112, .792, -.014), 'Fore': (.170, .672, -.016), 'Hand': (.224, .556, .008), 'Thigh': (.056, .488, -.002), 'Shin': (.076, .288, .004), 'Foot': (.086, .088, -.024), 'Toe': (.094, .024, .058)}
 ends = {'Head': (0, .93, 0), 'Hand': (.245, .47, .03), 'Toe': (.100, .016, .108)}
+if WHO == 'Crew':
+    J = {'Hips': (0, .505, -.008), 'Spine': (0, .580, -.010), 'Chest': (0, .670, -.014), 'Neck': (0, .832, -.006), 'Head': (0, .872, .002), 'Hair': (0, .925, -.012), 'Hood': (0, .830, -.045), 'Bag': (0, .690, -.080),
+         'Clav': (.028, .800, -.010), 'Arm': (.104, .770, -.020), 'Fore': (.186, .648, -.012), 'Hand': (.248, .545, .014), 'Thigh': (.060, .478, -.008), 'Shin': (.082, .285, -.010), 'Foot': (.100, .085, -.028), 'Toe': (.112, .024, .052)}
+    ends = {'Head': (0, .93, 0), 'Hand': (.285, .465, .026), 'Toe': (.120, .016, .092)}
 def at(n, table=J):
     if n in table: return np.array(table[n], float)
     p = np.array(table[n[:-1]], float); p[0] *= -1 if n[-1] == 'L' else 1; return p
 JT = np.array([at(n) for n in NAMES])
 
-bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=os.path.join(ART, 'Hero.glb'))
+bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=os.path.join(ART, WHO + '.glb'))
 ob = next(o for o in bpy.data.objects if o.type == 'MESH'); me = ob.data; me.transform(ob.matrix_world); ob.parent = None; ob.matrix_world.identity()
 n = len(me.vertices); co = np.zeros(n * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3); G = np.c_[-co[:, 1], co[:, 2] + .5, co[:, 0]]
 me.calc_loop_triangles(); T = np.zeros(len(me.loop_triangles) * 3, int); me.loop_triangles.foreach_get('vertices', T); T = T.reshape(-1, 3); LT = np.zeros(T.size, int); me.loop_triangles.foreach_get('loops', LT)
@@ -70,11 +74,16 @@ def spread(mask, rounds):
 hair = spread(dark & (y > .90) & (z < .055), 5) * smooth(.930, .985, y + np.maximum(0, -z - .02) * .9) * .85
 hood = spread(white & (y > .765) & (z < -.012), 5) * smooth(-.028, -.075, z)
 bag = spread((y > .58) & (y < .705) & (z < -.058) & (x < -.012) & (x > -.135) & (sat < .2), 5) * smooth(-.056, -.070, z)
+if WHO == 'Crew':       # spiky hair above the bandana, and the bandana's two tails; no hood or bag, the jacket is part of the body
+    tails = spread((z < -.062) & (y > .845) & (y < .925) & (C[:, 2] > C[:, 1] * 1.35), 4) * smooth(-.058, -.080, z); hair = np.maximum(spread(dark & (y > .93), 5) * smooth(.940, .995, y) * .8, tails); hood = bag = np.zeros(m)
 for nme, v in (('Hair', hair), ('Hood', hood), ('Bag', bag)): v = np.clip(v, 0, 1); W *= (1 - v[:, None]); W[:, I(nme)] += v; print(nme, int((v > .5).sum()))
 top = np.argsort(-W, 1)[:, :4]; w4 = np.take_along_axis(W, top, 1); w4 /= w4.sum(1, keepdims=True)
-np.savez_compressed(os.path.join(ART, 'Hero.npz'), pos=(G * HEIGHT).astype(np.float32), tri=T.astype(np.int32), uv=UV.astype(np.float32), bone=top[weld].astype(np.uint8), weight=w4[weld].astype(np.float32), joints=(JT * HEIGHT).astype(np.float32), names=NAMES)
-for key_, out in (('Color', 'T_Hero_Color'), ('NormalGL', 'T_Hero_Normal'), ('ORM', 'T_Hero_ORM')):
+np.savez_compressed(os.path.join(ART, WHO + '.npz'), pos=(G * HEIGHT).astype(np.float32), tri=T.astype(np.int32), uv=UV.astype(np.float32), bone=top[weld].astype(np.uint8), weight=w4[weld].astype(np.float32), joints=(JT * HEIGHT).astype(np.float32), names=NAMES)
+for key_, out in (('Color', f'T_{WHO}_Color'), ('NormalGL', f'T_{WHO}_Normal'), ('ORM', f'T_{WHO}_ORM')):
     i = img[key_]; i.scale(2048, 2048); i.file_format = 'JPEG'; i.filepath_raw = os.path.join(ART, out + '.jpg'); i.save(quality=92)
 with open(os.path.join(ROOT, 'Source', 'InkRun', 'Sim', 'InkRigs.inl'), 'w') as f:
-    f.write('// Written by Tools/build_hero.py. Joint positions in metres, in the order of InkAnim.h.\ninline Rig HeroRig()\n{\n\treturn { { {\n' + ''.join('\t\tVec3(%.4ff, %.4ff, %.4ff),%s// %s\n' % (*(q * HEIGHT), '  ', nme) for q, nme in zip(JT, NAMES)) + '\t} } };\n}\n')
+    f.write('// Written by Tools/build_hero.py. Joint positions in metres, in the order of InkAnim.h.\n')
+    for who in ('Hero', 'Crew'):
+        q = os.path.join(ART, who + '.npz')
+        if os.path.exists(q): f.write('inline Rig %sRig()\n{\n\treturn { { {\n' % who + ''.join('\t\tVec3(%.4ff, %.4ff, %.4ff),  // %s\n' % (*p, nme) for p, nme in zip(np.load(q)['joints'], NAMES)) + '\t} } };\n}\n')
 print('ok', len(G), len(T))

@@ -12,7 +12,6 @@ namespace InkRun
 		Colour Accent;
 		Colour Sky;
 		bool bCrescentMoon;
-		float RoofHeight;        // walkable roof line of the chapter's side building; the rival gang stands here
 	};
 
 	struct Outfit { const char* Id; const char* Name; const char* Description; int Price; };

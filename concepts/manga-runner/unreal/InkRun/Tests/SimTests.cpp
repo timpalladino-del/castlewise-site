@@ -1,8 +1,10 @@
 // Tests for the engine-free core. Run with Tools/check.sh.
 #include "../Source/InkRun/Sim/InkAnim.h"
 #include "../Source/InkRun/Sim/InkAutoPilot.h"
+#include "../Source/InkRun/Sim/InkFx.h"
 #include "../Source/InkRun/Sim/InkGame.h"
 #include "../Source/InkRun/Sim/InkHud.h"
+#include "../Source/InkRun/Sim/InkStreet.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -96,7 +98,7 @@ static int Unit()
 	}
 
 	TEST(TitleStandsStill)
-	{ Game G; Boot(G); Run(G, 2.f); CHECK(G.State() == GameState::Idle); CHECK(G.Run().Distance == 0.f); CHECK(G.Hero().bVisible); CHECK(!G.Crew().bVisible); CHECK(G.Items().size() >= 9); }
+	{ Game G; Boot(G); Run(G, 2.f); CHECK(G.State() == GameState::Idle); CHECK(G.Run().Distance == 0.f); CHECK(G.Hero().bVisible); CHECK(!G.Crew().bVisible); CHECK(!G.Items().empty()); const BodyPose& B = G.Hero().Body; CHECK(B.At[HandL].x > B.At[HandR].x); CHECK(B.At[Head].y > 1.4f); CHECK(G.Camera().Pos.y < 1.6f); }
 
 	TEST(Barrier)
 	{
@@ -160,12 +162,12 @@ static int Unit()
 	TEST(PauseFreezes)
 	{ Game G; Boot(G); G.StartRun(); Run(G, 1.f); const float D = G.Run().Distance; G.Pause(); Run(G, 2.f); CHECK(G.Run().Distance == D); G.OnSwipe(Swipe::Left); CHECK(G.Lane() == 1); G.Resume(); Run(G, 0.5f); CHECK(G.Run().Distance > D); }
 
-	TEST(ChaptersAndGang)
+	TEST(Chapters)
 	{
 		std::vector<Pattern> P(1); P[0].Length = 500.f; P[0].Add(ItemKind::Coin, 0, 0.f);
-		Game G; G.Patterns = &P; Boot(G); G.StartRun(); int Chapters = 0; bool bGang = false; std::set<int> Seen; float FirstGang = -1.f;
-		for (int i = 0; i < 60 * 200; ++i) { G.Tick(1.f / 60.f); for (const Event& E : G.TakeEvents()) if (E.Type == EventType::Chapter) Chapters++; Seen.insert(G.AreaIndex()); if (G.Gang()[0].bVisible) { if (FirstGang < 0.f) FirstGang = G.Run().Seconds; bGang = true; CHECK(Near(G.Gang()[0].Pos.y, G.CurrentArea().RoofHeight, 0.2f)); } }
-		CHECK(Seen.size() == 3); CHECK(Chapters >= 4); CHECK(bGang); CHECK(FirstGang > 2.f && FirstGang < 3.f); CHECK(G.Run().bReachedHarbor);
+		Game G; G.Patterns = &P; Boot(G); G.StartRun(); int Chapters = 0; std::set<int> Seen;
+		for (int i = 0; i < 60 * 200; ++i) { G.Tick(1.f / 60.f); for (const Event& E : G.TakeEvents()) if (E.Type == EventType::Chapter) Chapters++; Seen.insert(G.AreaIndex()); }
+		CHECK(Seen.size() == 3); CHECK(Chapters >= 4); CHECK(G.Run().bReachedHarbor);
 	}
 
 	TEST(DeterministicReplay)
@@ -174,8 +176,62 @@ static int Unit()
 		CHECK(Play(11) == Play(11)); CHECK(Play(11) != Play(12));
 	}
 
-	TEST(TrackAlwaysCoversTheView)
-	{ Game G; AutoPilot A; Boot(G); for (int i = 0; i < 60 * 120; ++i) { A.Tick(G, 1.f / 60.f); G.Tick(1.f / 60.f); G.TakeEvents(); float Lo = 1e9f, Hi = -1e9f; int N = 0; for (const Item& I : G.Items()) if (I.Kind == ItemKind::TrackPiece) { Lo = std::min(Lo, I.Pos.z); Hi = std::max(Hi, I.Pos.z + 10.f); N++; } if (!(Lo < -3.9f && Hi > 80.f && N <= 13))   /* the camera first sees ground about 3 m behind the hero */ { CHECK(false); break; } } CHECK(true); }
+	TEST(TramsDriveInAndArriveOnTime)
+	{
+		Item I; I.Kind = ItemKind::Wall; float Last = 1e9f;
+		for (float Z = 90.f; Z > -6.f; Z -= .1f) { I.Pos.z = Z; const float Shown = Z + I.DriveOffset(); CHECK(Shown < Last - .099f); CHECK(Shown - Z <= 10.51f); if (Z <= 0.f) CHECK(Near(Shown, Z)); Last = Shown; }
+		I.Kind = ItemKind::Barrier; I.Pos.z = 30.f; CHECK(I.DriveOffset() == 0.f);
+	}
+
+	TEST(FiguresAndCameraStayConnected)
+	for (uint64_t Seed : { 3u, 4u, 9u })
+	{
+		// nothing may jump: hours of play cut no pose, no camera and no lane change, apart from a new run or a revive
+		Game G; AutoPilot A(Seed); A.MistakeChance = .02f; Boot(G, Seed); BodyPose Old = G.Hero().Body; Vec3 Cam = G.Camera().Pos; GameState Was = G.State(); float Fast = 0.f, CamFast = 0.f; int Seen = 0, Smashed = 0; bool bFinite = true;
+		for (int i = 0; i < 60 * 240; ++i)
+		{
+			A.Tick(G, 1.f / 60.f); G.Tick(1.f / 60.f); G.TakeEvents(); const BodyPose& P = G.Hero().Body; const bool bCut = G.State() != Was && (Was == GameState::Revive || Was == GameState::Results || Was == GameState::Idle);
+			if (!bCut) { for (size_t j = 0; j < JointCount; ++j) Fast = std::max(Fast, (P.At[j] - Old.At[j]).Length()); CamFast = std::max(CamFast, (G.Camera().Pos - Cam).Length()); }
+			for (const Vec3& V : P.At) bFinite = bFinite && std::isfinite(V.x + V.y + V.z); Old = P; Cam = G.Camera().Pos; Was = G.State(); Seen += G.Crew().bVisible;
+			for (const Item& I : G.Items()) if (I.bSmashed) { Smashed++; bFinite = bFinite && std::isfinite(I.Pos.x + I.Pos.y + I.Pos.z); }
+			Vec3 X, Y, Z; G.Camera().Axes(X, Y, Z); bFinite = bFinite && Near(X.Length(), 1.f) && Near(Y.Length(), 1.f) && Y.y > .5f;
+		}
+		CHECK(bFinite); CHECK(Fast < .80f); CHECK(CamFast < .45f); CHECK(Seen > 100); CHECK(Smashed > 0); if (Fast >= .80f || CamFast >= .45f) std::printf("  fastest joint %.2f m, camera %.2f m in one frame\n", Fast, CamFast);
+	}
+
+	TEST(StreetHasNoHolesOrOverlaps)
+	{
+		Street S; S.Reset(4); size_t Most = 0; bool bGood = true;
+		for (float D = 0.f; D < 9000.f; D += 3.7f)
+		{
+			S.Update(D); Most = std::max(Most, S.Pieces().size());
+			for (int Side : { -1, 0, 1 })
+			{
+				float End = 1e9f; int Last = -1; bool bFirst = true;
+				for (const StreetPiece& P : S.Pieces())
+				{
+					if (P.Side != Side) continue;
+					const float W = Side ? Buildings[static_cast<size_t>(P.Which)].Width : Street::TileLength, Lo = P.Along - (Side ? W * .5f : 0.f);
+					if (bFirst) bGood = bGood && Lo < D - 14.f; else bGood = bGood && Lo > End - .01f && Lo < End + .51f && (!Side || P.Which != Last);
+					bFirst = false; End = Lo + W; Last = P.Which;
+				}
+				bGood = bGood && End > D + 230.f;
+			}
+		}
+		CHECK(bGood); CHECK(Most < 110);
+	}
+
+	TEST(Effects)
+	{
+		Game G; AutoPilot A(6); Boot(G, 6); Effects F; FxLayer L; bool bFinite = true, bWhole = true; size_t Glow = 0, Dust = 0, DashGlow = 0;
+		for (int i = 0; i < 60 * 180; ++i)
+		{
+			A.Tick(G, 1.f / 60.f); G.Tick(1.f / 60.f); F.Tick(G, G.TakeEvents(), 1.f / 60.f); F.Build(G, L);
+			for (const auto* V : { &L.Glow, &L.Dust }) { bWhole = bWhole && V->size() % 3 == 0; for (const FxVertex& X : *V) bFinite = bFinite && std::isfinite(X.P.x + X.P.y + X.P.z) && X.C.a >= 0.f && X.C.a <= 1.f; }
+			Glow = std::max(Glow, L.Glow.size()); Dust = std::max(Dust, L.Dust.size()); if (G.DashBlend() > .9f) DashGlow = std::max(DashGlow, L.Glow.size());
+		}
+		CHECK(bFinite); CHECK(bWhole); CHECK(Dust > 60); CHECK(DashGlow > 1000); CHECK(Glow < 9000); CHECK(Dust < 3000);
+	}
 
 	std::printf("%d checks passed, %d failed\n", Passed, Failed);
 	return Failed ? 1 : 0;
