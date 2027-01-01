@@ -25,15 +25,85 @@ def skin(D, a, size=None):
             if m.any(): v[m] += w[m, None] * (rot(a[j, :4], (v0[m] - J[j]) * (1 if size is None else size[j])) + a[j, 4:7])
     return v
 
+def nodes(name):
+    m = bpy.data.materials.new(name); m.use_nodes = True; n = m.node_tree; return m, n, n.nodes['Principled BSDF'], n.links.new
+def image(n, f, nc=False): i = n.nodes.new('ShaderNodeTexImage'); i.image = bpy.data.images.load(os.path.join(ART, 'World', f), check_existing=True); i.image.colorspace_settings.name = 'Non-Color' if nc else 'sRGB'; return i
+def mixc(n, a, b, f, mode='MIX'):
+    x = n.nodes.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = mode
+    for k, v in ((0, f), (6, a), (7, b)):
+        if isinstance(v, (int, float, tuple)): x.inputs[k].default_value = v
+        else: n.links.new(v, x.inputs[k])
+    return x.outputs[2]
+def boxmap(n, f, size): i = image(n, f); i.projection = 'BOX'; i.projection_blend = .3; g = n.nodes.new('ShaderNodeNewGeometry'); v = n.nodes.new('ShaderNodeVectorMath'); v.operation = 'SCALE'; v.inputs[3].default_value = 1 / size; n.links.new(g.outputs['Position'], v.inputs[0]); n.links.new(v.outputs[0], i.inputs[0]); return i.outputs[0]
+def material(k, mood):
+    if k in PBR: m, n, p, l = nodes(k); l(image(n, f'T_{k}_Color.jpg').outputs[0], p.inputs['Base Color']); p.inputs['Roughness'].default_value = .8; nm = n.nodes.new('ShaderNodeNormalMap'); l(image(n, f'T_{k}_Normal.jpg', True).outputs[0], nm.inputs[1]); l(nm.outputs[0], p.inputs['Normal']); [(l(image(n, f'T_{k}_Color.jpg').outputs[0], p.inputs['Emission Color']), setattr(p.inputs['Emission Strength'], 'default_value', .9)) for _ in range(k == 'Crystal')]; return m
+    m, n, p, l = nodes(k); v = n.nodes.new('ShaderNodeVertexColor'); v.layer_name = 'Col'; c = v.outputs[0]; p.inputs['Roughness'].default_value = .85
+    if k == 'Land': s = n.nodes.new('ShaderNodeSeparateColor'); l(c, s.inputs[0]); r = mixc(n, boxmap(n, 'T_Cliff.jpg', 9), (.40, .34, .62, 1), s.outputs[1], 'MULTIPLY'); g = mixc(n, r, boxmap(n, 'T_Grass.jpg', 7), s.outputs[0]); l(mixc(n, g, s.outputs[2], .6, 'MULTIPLY'), p.inputs[0])
+    elif k == 'Road': l(mixc(n, image(n, 'T_Road.jpg').outputs[0], c, 1., 'MULTIPLY'), p.inputs[0])
+    elif k in ('Marble', 'Rock'): l(mixc(n, c, boxmap(n, 'T_Cliff.jpg', 3.5 if k == 'Marble' else 8), .5 if k == 'Marble' else 1., 'MULTIPLY'), p.inputs[0])
+    elif k in ('Gold', 'Bronze'): l(c, p.inputs[0]); p.inputs['Metallic'].default_value = .9; p.inputs['Roughness'].default_value = .35
+    elif k in ('Glow', 'Glass'): l(c, p.inputs[0]); l(c, p.inputs['Emission Color']); p.inputs['Emission Strength'].default_value = 2.5 if k == 'Glow' else .8
+    elif k == 'Sky': e = n.nodes.new('ShaderNodeEmission'); l(mixc(n, image(n, 'T_SkyGold.jpg').outputs[0], image(n, 'T_SkyStorm.jpg').outputs[0], mood), e.inputs[0]); l(e.outputs[0], n.nodes['Material Output'].inputs[0])
+    elif k == 'Sea': s = n.nodes.new('ShaderNodeSeparateColor'); l(c, s.inputs[0]); w = mixc(n, (.01, .13, .20, 1), (.03, .48, .48, 1), s.outputs[1]); f = n.nodes.new('ShaderNodeMath'); f.operation = 'MULTIPLY'; fo = image(n, 'T_Sea_Foam.jpg', True); fs = n.nodes.new('ShaderNodeSeparateColor'); l(fo.outputs[0], fs.inputs[0]); l(fs.outputs[0], f.inputs[0]); l(s.outputs[0], f.inputs[1]); l(mixc(n, w, (.9, .97, 1, 1), f.outputs[0]), p.inputs[0]); p.inputs['Roughness'].default_value = .12; nm = n.nodes.new('ShaderNodeNormalMap'); nm.inputs[0].default_value = .45; l(image(n, 'T_Sea_Normal.jpg', True).outputs[0], nm.inputs[1]); l(nm.outputs[0], p.inputs['Normal'])
+    elif k == 'Far': p.inputs[0].default_value = (.30, .24, .42, 1)
+    else: l(c, p.inputs[0])
+    return m
+PBR = ('Goddess', 'Colossus', 'Temple', 'Olive', 'Boulder', 'Coral', 'Crystal', 'Dolphin'); MESHES = {}
+def world(eye, mood, g):
+    MESHES.clear(); mats = {}; W = os.path.join(ART, 'Work')
+    def get(n):
+        if n not in MESHES:
+            d = np.load(os.path.join(W, f'mesh_SM_{n}.npz')); me = bpy.data.meshes.new(n); me.from_pydata(B(d['pos']).tolist(), [], d['tri'].tolist()); L = d['tri'].ravel(); me.uv_layers.new().data.foreach_set('uv', d['uv'][L].ravel()); me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER').data.foreach_set('color', np.c_[d['col'][L] ** 2.2 if n[:4] not in ('Land', 'Sea') else d['col'][L], np.ones(len(L))].astype(np.float32).ravel()); me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool)); me.polygons.foreach_set('material_index', d['mat'].astype(np.int32))
+            for k in d['slots']: k = str(k); mats.setdefault(k, None); mats[k] = mats[k] or material(k, mood); me.materials.append(mats[k])
+            me.set_sharp_from_angle(angle=math.radians(45)); MESHES[n] = me
+        return MESHES[n]
+    def drop(n): o = bpy.data.objects.new(n, get(n)); bpy.context.scene.collection.objects.link(o); return o
+    for f in sorted(os.listdir(W)):
+        if f.startswith(('mesh_SM_Land', 'mesh_SM_Road', 'mesh_SM_Sea', 'mesh_SM_Mount', 'mesh_SM_Sky')): o = drop(f[8:-4]); o.visible_shadow = 'Sky' not in f
+    for r in open(os.path.join(ROOT, 'Content', 'LastTorch', 'Data', 'Scenery.txt')):
+        k, *v = r.split(); v = list(map(float, v)); far = math.hypot(v[0] - eye[0], v[2] - eye[2])
+        if far > (70 if k in ('GrassA', 'GrassB', 'Poppy', 'Daisy', 'Iris') else 900 if k not in ('Temple', 'Colossus') else 4000): continue
+        o = drop(k); o.location = B(np.array(v[:3]))[0]; o.scale = (v[6],) * 3; cy, cp, cr = (Matrix.Rotation(math.radians(a), 4, x) for a, x in ((-v[3], 'Z'), (-v[4], 'Y'), (v[5], 'X'))); o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (cy @ cp @ cr).to_quaternion()
+    return drop
+def fx(k, a, hide):
+    d = np.array(a, np.float32).reshape(-1, 9)
+    if not len(d): return
+    me = bpy.data.meshes.new(k); me.from_pydata(B(d[:, :3]).tolist(), [], np.arange(len(d)).reshape(-1, 3).tolist()); me.uv_layers.new().data.foreach_set('uv', d[:, 7:].ravel()); me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER').data.foreach_set('color', np.c_[d[:, 3:6] ** 2.2, d[:, 6]].astype(np.float32).ravel()); m = bpy.data.materials.new(k); m.use_nodes = True; n = m.node_tree; l = n.links.new; v = n.nodes.new('ShaderNodeVertexColor'); v.layer_name = 'Col'; u = n.nodes.new('ShaderNodeUVMap'); s = n.nodes.new('ShaderNodeSeparateXYZ'); l(u.outputs[0], s.inputs[0])
+    def op(o, *x):
+        q = n.nodes.new('ShaderNodeMath'); q.operation = o
+        for i, y in enumerate(x):
+            if isinstance(y, (int, float)): q.inputs[i].default_value = y
+            else: l(y, q.inputs[i])
+        return q.outputs[0]
+    cu, cv = op('SUBTRACT', s.outputs[0], .5), op('SUBTRACT', s.outputs[1], .5); r = op('MULTIPLY', op('ADD', op('MULTIPLY', cu, cu), op('MULTIPLY', cv, cv)), 4.); soft = op('POWER', op('MAXIMUM', op('SUBTRACT', 1., r), 0.), 1.6); al = op('MULTIPLY', v.outputs[1], soft); t = n.nodes.new('ShaderNodeBsdfTransparent'); e = n.nodes.new('ShaderNodeEmission'); l(v.outputs[0], e.inputs[0]); o_ = n.nodes['Material Output'].inputs[0]
+    if k == 'glow': l(op('MULTIPLY', al, 2.2), e.inputs[1]); x = n.nodes.new('ShaderNodeAddShader'); l(t.outputs[0], x.inputs[0]); l(e.outputs[0], x.inputs[1]); l(x.outputs[0], o_)
+    else: x = n.nodes.new('ShaderNodeMixShader'); l(al, x.inputs[0]); l(t.outputs[0], x.inputs[1]); l(e.outputs[0], x.inputs[2]); l(x.outputs[0], o_)
+    me.materials.append(m); o = bpy.data.objects.new(k, me); bpy.context.scene.collection.objects.link(o); o.visible_shadow = o.visible_diffuse = o.visible_glossy = False
+def hud(im, f):
+    from PIL import Image, ImageDraw, ImageFont
+    w, h = im.size; k = w * 2 / 1080; lay = Image.new('RGBA', (w * 2, h * 2), (0, 0, 0, 0)); F = [os.path.join(ROOT, 'Content/LastTorch/Fonts', n) for n in ('CinzelDecorative-Black.ttf', 'AlegreyaSans-ExtraBold.ttf')]; c = lambda v: tuple(int(max(0, min(1, x)) * 255) for x in v)
+    for line in open(f):
+        t = Image.new('RGBA', lay.size, (0, 0, 0, 0)) if line[0] == 'T' or max(map(float, line.split()[6::6])) < .999 else None; d = ImageDraw.Draw(t or lay); a = line.rstrip('\n').split(' ')
+        if line[0] == 'V': v = np.array(a[1:], float).reshape(3, 6); q = v[:, 2:].mean(0); d.polygon([(x * k, y * k) for x, y in v[:, :2]], fill=c(q))
+        else: v = list(map(float, a[1:13])); d.text((v[0] * k, v[1] * k), ' '.join(a[13:]), font=ImageFont.truetype(F[int(v[2])], max(4, v[3] * k * .98)), fill=c(v[4:8]), anchor='mm', stroke_width=round(v[8] * k), stroke_fill=c((*v[9:12], v[7])))
+        if t: lay = Image.alpha_composite(lay, t)
+    return Image.alpha_composite(im.convert('RGBA'), lay.resize((w, h), Image.LANCZOS)).convert('RGB')
+
 def frame(path, out, w=540, h=960, samples=24):
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; L = [l.split() for l in open(path)]; g = {l[0]: l[1:] for l in L}; f3 = lambda k: np.array(g[k][:3], float)
     for n in ('Hero', 'Griffin', 'Hydra'): D[n] if n in D else D.__setitem__(n, np.load(os.path.join(ART, 'Work', n + '.npz')))
     M = {n: mat(n, tex=f'T_{n}_Color.jpg') for n in ('Hero', 'Griffin', 'Hydra')}; stone, gold, red, blue, ember, sea = mat('stone', (.55, .5, .45)), mat('gold', (1, .6, .12), glow=3), mat('red', (.9, .1, .05), glow=1), mat('blue', (.3, .7, 1), glow=6), mat('ember', (1, .35, .05), glow=6), mat('sea', (.03, .2, .25), rough=.15)
+    drop = world(f3('cam'), float(g['storm'][0]), g) if WORLD else None; ROADS = ('Cliffs', 'Ocean', 'Underworld', 'Cliffs')
     r = []
     for l in L:
         k, a = l[0], l[1:]
         if k in ('hero', 'griffin'): q = np.array(a, float).reshape(-1, 7); n = k.title(); mesh(n, skin(D[n], q), D[n]['tri'], M[n], D[n]['uv'])
         elif k == 'hydra': q = np.array(a, float).reshape(-1, 8); mesh('Hydra', skin(D['Hydra'], q, q[:, 7]), D['Hydra']['tri'], M['Hydra'], D['Hydra']['uv'])
+        elif k in ('glow', 'dust'): fx(k, a[1:], 0) if WORLD else None
+        elif WORLD and k in ('torch', 'brazier', 'item'):
+            n = {'torch': 'Torch', 'brazier': 'Brazier'}.get(k) or (('Low_', 'High_', 'Block_')[int(a[0])] + ROADS[int(a[1])] if int(a[0]) < 3 else [None, 'Bolt', 'Relic'][int(a[0]) - 3]); q = np.array(a[3:] if k == 'item' else a, float)
+            if n: o = drop(n); o.location = B(q[4:7])[0]; o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (q[3], q[2], -q[0], q[1])
+        elif WORLD and k in ('fire', 'road'): pass
         elif k == 'torch': q = np.array(a, float); cyl(q, .045, .5, stone, .08); cyl(q, .11, .28, ember, .42)
         elif k == 'road': r.append(np.array(a, float))
         elif k == 'fire': q = np.array(a[1:], float); box(q, (4.2, .5 if a[0] == '0' else .55, .5), ember, .5 if a[0] == '0' else 1.9)
@@ -43,12 +113,12 @@ def frame(path, out, w=540, h=960, samples=24):
             elif t == 1: box(q, (W, .35, .4), stone, 1.75); box(q, (W, .2, .3), stone, 3)
             elif t == 2: box(q, (W, .95, .6), stone, .95)
             else: box(q, (.16,) * 3, [ember, blue, gold][t - 3], 0)
-    R = np.array(r); X = np.array([rot(q[:4], np.array([1., 0, 0])) for q in R]); P = np.concatenate([R[:, 4:] - X * 4.6, R[:, 4:] + X * 4.6]); n = len(R)
+    R = np.array(r) if r else np.zeros((2, 7)) + [0, 0, 0, 1, 0, 0, 0]; X = np.array([rot(q[:4], np.array([1., 0, 0])) for q in R]); P = np.concatenate([R[:, 4:] - X * 4.6, R[:, 4:] + X * 4.6]); n = len(R)
     if not WORLD: mesh('road', P, [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)], mat('r', (.45, .42, .4))); bpy.ops.mesh.primitive_plane_add(size=3000, location=(f3('heroat')[2], 0, 0)); bpy.context.object.data.materials.append(sea)
-    c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); s.collection.objects.link(c); s.camera = c; eye, look = B(f3('cam'))[0], B(f3('look'))[0]; c.data.sensor_fit = 'VERTICAL'; c.data.angle = math.radians(float(g['fov'][0])); c.data.clip_end = 5000; c.matrix_world = Matrix.Translation(eye) @ Vector(look - eye).to_track_quat('-Z', 'Y').to_matrix().to_4x4() @ Matrix.Rotation(-float(g['roll'][0]), 4, 'Z')
+    c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); s.collection.objects.link(c); s.camera = c; eye, look = B(f3('cam'))[0], B(f3('look'))[0]; c.data.sensor_fit = 'VERTICAL'; c.data.angle = math.radians(float(g['fov'][0])); c.data.clip_end = 20000; c.matrix_world = Matrix.Translation(eye) @ Vector(look - eye).to_track_quat('-Z', 'Y').to_matrix().to_4x4() @ Matrix.Rotation(-float(g['roll'][0]), 4, 'Z')
     sc = np.array(g['suncol'], float); l = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); l.data.energy = 3.4 * sc[3]; l.data.color = sc[:3]; l.data.angle = .02; s.collection.objects.link(l); l.rotation_mode = 'QUATERNION'; l.rotation_quaternion = Vector(B(f3('sun'))[0]).to_track_quat('Z', 'Y')
-    w_ = bpy.data.worlds.new('w'); s.world = w_; w_.use_nodes = True; hz = np.array(g['haze'], float); w_.node_tree.nodes['Background'].inputs[0].default_value = (*(hz[:3] ** 2.2 * .6 + .15), 1)
-    s.render.engine = 'CYCLES'; s.cycles.samples = samples; s.cycles.use_denoising = False; s.cycles.max_bounces = 3; s.render.resolution_x, s.render.resolution_y = w, h; s.view_settings.view_transform = 'AgX'; s.render.filepath = out; bpy.ops.render.render(write_still=True)
+    w_ = bpy.data.worlds.new('w'); s.world = w_; w_.use_nodes = True; hz = np.array(g['haze'], float); w_.node_tree.nodes['Background'].inputs[0].default_value = (*((hz[:3] ** 2.2 * .5 + .22) if WORLD else (hz[:3] ** 2.2 * .6 + .15)), 1)
+    s.render.engine = 'CYCLES'; s.cycles.samples = samples; s.cycles.use_denoising = False; s.cycles.max_bounces = 3; s.cycles.transparent_max_bounces = 64; s.cycles.use_fast_gi = True; s.render.resolution_x, s.render.resolution_y = w, h; s.view_settings.view_transform = 'Standard' if WORLD else 'AgX'; s.render.filepath = out; bpy.ops.render.render(write_still=True)
 
 def cyl(q, r, d, m, up): bpy.ops.mesh.primitive_cone_add(radius1=r * .7, radius2=r, depth=d); o = bpy.context.object; place(o, q, up, m)
 def box(q, half, m, up): bpy.ops.mesh.primitive_cube_add(size=2); o = bpy.context.object; o.scale = (half[2], half[0], half[1]); place(o, q, up, m)
@@ -58,5 +128,5 @@ D = {}; WORLD = '--world' in sys.argv
 if __name__ == '__main__':
     from PIL import Image, ImageDraw
     a = [x for x in sys.argv[1:] if not x.startswith('--')]; out, files = a[0], a[1:]; ims = []
-    for i, f in enumerate(files): t = f'{out}.{i}.png'; frame(f, t, 405, 720); im = Image.open(t).convert('RGB'); ImageDraw.Draw(im).text((6, 6), next(l[5:].strip() for l in open(f) if l.startswith('note')), fill=(255, 255, 255)); ims.append(im); os.remove(t)
+    for i, f in enumerate(files): t = f'{out}.{i}.png'; frame(f, t, 405, 720); im = Image.open(t).convert('RGB'); im = hud(im, f[:-4] + '.hud') if WORLD and '--clean' not in sys.argv else im; ImageDraw.Draw(im).text((6, 6), next(l[5:].strip() for l in open(f) if l.startswith('note')), fill=(255, 255, 255)); ims.append(im); os.remove(t)
     cols = min(5, len(ims)); rows = -(-len(ims) // cols); S = Image.new('RGB', (cols * 405, rows * 720)); [S.paste(im, (i % cols * 405, i // cols * 720)) for i, im in enumerate(ims)]; S.save(out)

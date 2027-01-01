@@ -12,7 +12,7 @@ constexpr float MeasurePixels = 64.f;                     // widths are measured
 void STorchPages::Construct(const FArguments& InArgs)
 {
 	Game = InArgs._Game; Pages = InArgs._Pages;
-	const TCHAR* Files[2] = { TEXT("Bangers-Regular.ttf"), TEXT("PatrickHand-Regular.ttf") };
+	const TCHAR* Files[2] = { TEXT("CinzelDecorative-Black.ttf"), TEXT("AlegreyaSans-ExtraBold.ttf") };
 	for (int32 i = 0; i < 2; ++i)
 		Fonts[i] = MakeShared<FStandaloneCompositeFont>(FName(Files[i]), FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("LastTorch/Fonts") / Files[i]), EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
 	Pages->Measure = [this](const std::string& S, Torch::Font F, float Size)

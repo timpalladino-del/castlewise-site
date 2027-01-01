@@ -1,0 +1,40 @@
+// The effects drawn over the scene as coloured triangles in world space: fire, lightning, neon streaks, dust, splashes, and
+// the glowing lanes that say where not to stand.
+#pragma once
+#include "TorchGame.h"
+
+namespace Torch
+{
+	/// Alpha is brightness for Glow (added to the picture) and cover for Dust (laid over it). U runs across a streak or puff and
+	/// V along it, both 0..1, so the material can soften the edges.
+	struct FxVertex { Vec3 P; Colour C; float U = 0.f, V = 0.f; };
+	struct FxLayer { std::vector<FxVertex> Glow, Dust; };                     // three vertices a triangle
+
+	class Effects
+	{
+	public:
+		Effects() { Reset(); }
+		void Reset();
+		/// Call after Game::Tick with the same seconds.
+		void Tick(const Game& G, const std::vector<Event>& Events, float RealSeconds);
+		void Build(const Game& G, FxLayer& Out) const;
+
+	private:
+		struct Past { float Time, S, X, Y; };
+		struct Bit { Vec3 P, V; float Age = 0.f, Life = .5f, Size = .1f, Grow = 0.f, Fall = 0.f, Drag = 2.f, Stretch = 0.f; Colour A, B; bool bGlow = true; };
+		struct Streak { float Age, Life, S, X, Side, Length, Height; int Hue; bool bBolt; };
+		struct Ring { Vec3 P; float Age, Life, Size; Colour C; bool bFlat; };
+		void Dust(const Vec3& At, int Count, float Big, const Vec3& Drift, const Colour& C);
+		void Sparks(const Vec3& At, int Count, float Speed, float Size, float Life, const Colour& A, const Colour& B, float Fall, const Vec3& Drift);
+		void Splash(const Vec3& At, float Big);
+		Past PathAt(float SecondsAgo) const;
+		void Ribbon(std::vector<FxVertex>& O, const Vec3& Eye, const std::vector<Vec3>& P, const std::vector<float>& Width, const std::vector<float>& Bright, const Colour& C) const;
+		void Arc(std::vector<FxVertex>& O, const Vec3& Eye, const Vec3& A, const Vec3& B, float Wild, float Width, float Bright, const Colour& C, uint32_t Seed) const;
+		void Fire(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Y, const Vec3& At, float Size, float Bright, float Seed) const;
+		static void Sprite(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Y, const Vec3& P, float Size, const Colour& C);
+		void Lane(const Game& G, std::vector<FxVertex>& O, float From, float To, float X, float Wide, const Colour& C) const;
+
+		std::vector<Past> Path; std::vector<Bit> Bits; std::vector<Streak> Streaks; std::vector<Ring> Rings;
+		float Clock = 0.f, StreakDebt = 0.f, FlameDebt = 0.f, SlideDebt = 0.f, WakeDebt = 0.f; Random Rng{ 5 };
+	};
+}

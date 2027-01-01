@@ -1,0 +1,118 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Sim/TorchAutoPilot.h"
+#include "Sim/TorchFx.h"
+#include "Sim/TorchHud.h"
+#include "LastTorchDirector.generated.h"
+
+class STorchPages;
+class UAudioComponent;
+class UCameraComponent;
+class UDirectionalLightComponent;
+class UExponentialHeightFogComponent;
+class UMaterialInstanceDynamic;
+class UPointLightComponent;
+class UProceduralMeshComponent;
+class USkyLightComponent;
+class USoundBase;
+class UStaticMesh;
+class UStaticMeshComponent;
+class UTorchFigure;
+
+/// The meshes standing in for one thing on the road.
+USTRUCT()
+struct FTorchVisual
+{
+	GENERATED_BODY()
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Meshes;
+	uint32 LastSeen = 0;
+};
+
+USTRUCT()
+struct FTorchMeshPool
+{
+	GENERATED_BODY()
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Free;
+};
+
+/// Owns the game core and shows it: world, figures, light, effects, sounds and the pages.
+/// All rules live in Sim/, which knows nothing about Unreal.
+UCLASS()
+class ALastTorchDirector : public AActor
+{
+	GENERATED_BODY()
+public:
+	ALastTorchDirector();
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	void Swipe(Torch::Swipe S) { Game.OnSwipe(S); }
+	void Confirm() { Pages.Confirm(Game); }
+	void Back() { Pages.Back(Game); }
+	bool IsRunning() const { return Game.Now == Torch::State::Running; }
+
+	Torch::Game Game;
+	Torch::Hud Pages;
+
+private:
+	UStaticMesh* Mesh(const FString& Name);
+	UStaticMeshComponent* NewMesh(const FString& Name);
+	UMaterialInstanceDynamic* Material(const FString& Name);
+	void Dress(UPrimitiveComponent* C);
+	UTorchFigure* NewFigure(const TCHAR* Name, const char* const* Joints, int32 Count, float Bounds);
+	UStaticMeshComponent* Take(const FString& Name);
+	void GiveBack(FTorchVisual& V);
+	void BuildWorld();
+	void Step(float Seconds);
+	void ShowAll();
+	void ShowView();
+	void ShowItems();
+	void ShowFigures();
+	void ShowDolphins();
+	void ShowEffects();
+	void FillSection(int32 Section, const std::vector<Torch::FxVertex>& From, UMaterialInstanceDynamic* With);
+	void HandleEvents(const std::vector<Torch::Event>& Events);
+	Torch::Vec3 Seaside(float Along, float Across) const;                     // a point on the water beside the road
+	void OnActivation(bool bActive);
+	void TickFilm();
+
+	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
+	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
+	UPROPERTY() TObjectPtr<USkyLightComponent> SkyLight;
+	UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> Haze;
+	UPROPERTY() TObjectPtr<UPointLightComponent> TorchLight;
+	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> FireLights;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Sky;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> TorchMesh;
+	UPROPERTY() TObjectPtr<UProceduralMeshComponent> FxMesh;
+	UPROPERTY() TObjectPtr<UTorchFigure> Hero;
+	UPROPERTY() TObjectPtr<UTorchFigure> Griffin;
+	UPROPERTY() TArray<TObjectPtr<UTorchFigure>> Hydra;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Dolphins;
+	UPROPERTY() TMap<FName, TObjectPtr<UStaticMesh>> Meshes;
+	UPROPERTY() TMap<FName, TObjectPtr<UMaterialInstanceDynamic>> Materials;
+	UPROPERTY() TMap<FName, TObjectPtr<USoundBase>> Sounds;
+	UPROPERTY() TMap<FName, FTorchMeshPool> Pools;
+	UPROPERTY() TMap<uint32, FTorchVisual> Items;
+	UPROPERTY() TObjectPtr<UAudioComponent> RunMusic;
+	UPROPERTY() TObjectPtr<UAudioComponent> BossMusic;
+
+	Torch::Effects Fx;
+	Torch::FxLayer Layer;
+	std::vector<Torch::Event> Extra;                                          // splashes of the dolphins, which the rules know nothing about
+	struct FLeap { float T = -1.f, S = 0.f, X = 0.f; } Leaps[3];
+	TArray<int32> Capacity;
+	TSharedPtr<STorchPages> Widget;
+	FDelegateHandle ActivationHandle;
+	uint32 Frame = 0;
+	int32 MissingAssets = 0;
+	float RunVolume = 0.f, BossVolume = 0.f;
+
+	TUniquePtr<Torch::AutoPilot> Pilot;                                       // -TorchFilm=<seconds>: play itself and save every frame at 30 a second
+	TArray<float> Shots;                                                      // -TorchShots=1.5+7+14: play itself and save these moments only
+	FString FilmFolder, SoundLog;
+	float FilmTime = 0.f, FilmFrom = 0.f;
+	int32 FilmHold = 0, FilmFrames = 0, FilmFrame = 0;
+};

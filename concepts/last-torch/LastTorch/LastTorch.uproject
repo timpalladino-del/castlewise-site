@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.9",
 	"Category": "Games",
-	"Description": "Ink Run: an endless runner. C++ game, Blender art.",
+	"Description": "The Last Torch: a runner with a forked road and a three-headed Hydra. C++ game, Blender art.",
 	"Modules": [ { "Name": "LastTorch", "Type": "Runtime", "LoadingPhase": "Default" } ],
 	"Plugins": [
 		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },

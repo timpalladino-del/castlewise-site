@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds the C++ and imports the art. Needs Unreal 5.9 (set UE_ROOT if it is not in the usual place) and Xcode on a Mac.
 #   Tools/setup.sh           build the editor target and import content
-#   Tools/setup.sh tour      also play the scripted run and save its pictures to Saved/TorchTour
-#   Tools/setup.sh film [s]  also let it play itself for s seconds (20) and save every frame to Saved/InkFilm, 30 a second
+#   Tools/setup.sh shots [1.5+7+14] [ocean|underworld]   let it play itself and save those moments to Saved/TorchShots
+#   Tools/setup.sh film [s] [ocean|underworld] [from]    let it play itself for s seconds and save every frame to Saved/TorchFilm_<road>_<from>, 30 a second
 #   Tools/setup.sh play      also open the game in a window
 #   Tools/setup.sh app       also package a standalone game into Saved/App
 set -euo pipefail
@@ -16,18 +16,19 @@ mkdir -p "$here/Saved/Logs"
 # NO_BUILD=1 or NO_ART=1 skips a step that has not changed.
 [ -n "${NO_BUILD:-}" ] || "$build" LastTorchEditor "$platform" Development "$project" -waitmutex -NoHotReload -NoHotReloadFromIDE
 if [ -z "${NO_ART:-}" ]; then
-"$editor" "$project" -run=pythonscript -script="$here/Content/Python/ink_build_content.py" -unattended -nosplash -AllowCommandletRendering -stdout -FullStdOutLogOutput > "$here/Saved/Logs/ink_content.log" 2>&1 || true
-grep -E "InkContent:|LogPython: Error" "$here/Saved/Logs/ink_content.log" || { echo "The content script did not run. See Saved/Logs/ink_content.log" >&2; exit 1; }
-grep -q "InkContent: .* 0 problems" "$here/Saved/Logs/ink_content.log" || { echo "Content import had problems, listed above." >&2; exit 1; }
+mkdir -p "$here/ArtSource/Audio" "$here/Intermediate"; c++ -std=c++17 -O2 "$here/Tools/make_audio.cpp" "$here/Source/LastTorch/Sim/TorchSynth.cpp" -o "$here/Intermediate/make_audio"; "$here/Intermediate/make_audio" "$here/ArtSource/Audio" > /dev/null
+"$editor" "$project" -run=pythonscript -script="$here/Content/Python/torch_build_content.py" -unattended -nosplash -AllowCommandletRendering -stdout -FullStdOutLogOutput > "$here/Saved/Logs/content.log" 2>&1 || true
+grep -E "TorchContent:|LogPython: Error" "$here/Saved/Logs/content.log" || { echo "The content script did not run. See Saved/Logs/content.log" >&2; exit 1; }
+grep -q "TorchContent: .* 0 problems" "$here/Saved/Logs/content.log" || { echo "Content import had problems, listed above." >&2; exit 1; }
 fi
 
 window=(-game -windowed -ResX=1080 -ResY=1920 -ForceRes -nosplash -NoLiveCoding)
 case "${1:-}" in
-	tour) rm -rf "$here/Saved/TorchTour"; "$editor" "$project" "${window[@]}" -TorchTour -unattended -nosound -stdout > "$here/Saved/Logs/ink_tour.log" 2>&1 || true
-		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/ink_tour.log" | tail -40; ls "$here/Saved/TorchTour" ;;
-	film) rm -rf "$here/Saved/InkFilm"; "$editor" "$project" "${window[@]}" "-InkFilm=${2:-20}" "-InkSeed=${3:-21}" -unattended -nosound -stdout > "$here/Saved/Logs/ink_film.log" 2>&1 || true
-		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/ink_film.log" | grep -v Analytics | tail -20; ls "$here/Saved/InkFilm" | wc -l ;;
+	shots) rm -rf "$here/Saved/TorchShots"; "$editor" "$project" "${window[@]}" "-TorchShots=${2:-1.5+7+14}" "-TorchRoad=${3:-ocean}" "-TorchOut=$here/Saved/TorchShots" -unattended -nosound -stdout > "$here/Saved/Logs/shots.log" 2>&1 || true
+		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/shots.log" | tail -20; ls "$here/Saved/TorchShots" ;;
+	film) road="${3:-ocean}"; from="${4:-0}"; to="$here/Saved/TorchFilm_${road}_$from"; rm -rf "$to"; "$editor" "$project" "${window[@]}" "-TorchFilm=${2:-20}" "-TorchRoad=$road" "-TorchFrom=$from" "-TorchOut=$to" -unattended -nosound -stdout > "$here/Saved/Logs/film_${road}_$from.log" 2>&1 || true
+		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/film_${road}_$from.log" | tail -20; ls "$to" | wc -l ;;
 	play) "$editor" "$project" -game -windowed -ResX=720 -ResY=1280 -nosplash ;;
-	app) "$ue/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun -project="$project" -platform="$platform" -clientconfig=Shipping -build -cook -stage -pak -package -archive -archivedirectory="$here/Saved/App" -nop4 -utf8output -unattended -noxge > "$here/Saved/Logs/ink_package.log" 2>&1 || { grep -E "error|ERROR|Error:" "$here/Saved/Logs/ink_package.log" | tail -30; exit 1; }
+	app) "$ue/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun -project="$project" -platform="$platform" -clientconfig=Shipping -build -cook -stage -pak -package -archive -archivedirectory="$here/Saved/App" -nop4 -utf8output -unattended -noxge > "$here/Saved/Logs/package.log" 2>&1 || { grep -E "error|ERROR|Error:" "$here/Saved/Logs/package.log" | tail -30; exit 1; }
 		find "$here/Saved/App" -maxdepth 3 -name '*.app' ;;
 esac
