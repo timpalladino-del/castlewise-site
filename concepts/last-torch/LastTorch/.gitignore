@@ -1,0 +1,15 @@
+
+*.xcodeproj
+*.xcworkspace
+.DS_Store
+ArtSource/Work/
+Binaries/
+Build/
+Content/LastTorch/Audio/
+Content/LastTorch/Materials/
+Content/LastTorch/Meshes/
+Content/LastTorch/Textures/
+DerivedDataCache/
+Intermediate/
+Saved/
+__pycache__/
