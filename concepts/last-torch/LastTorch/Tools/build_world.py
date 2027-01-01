@@ -55,15 +55,17 @@ def land(x, z):
 # ---------------------------------------------------------------- meshes
 class Mesh:
     def __init__(s): s.P, s.T, s.U, s.K, s.M, s.N, s.n, s.mats = [], [], [], [], [], [], 0, []
-    def add(s, P, T, mat, col=(1, 1, 1), uv=None, N=None):
-        P = np.asarray(P, float); T = np.asarray(T, int).reshape(-1, 3); col = np.broadcast_to(np.asarray(col, float), (len(P), 3)) if np.ndim(col) < 2 else np.asarray(col, float)
+    def add(s, P, T, mat, col=(1, 1, 1), uv=None, N=None, away=None):
+        P = np.asarray(P, float); T = np.asarray(T, int).reshape(-1, 3)
+        if away is not None: c = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); f = (c * (P[T].mean(1) - away)).sum(1) > 0; T = T.copy(); T[f] = T[f][:, ::-1]                # game axes: seen from outside the corners run the other way
+        col = np.broadcast_to(np.asarray(col, float), (len(P), 3)) if np.ndim(col) < 2 else np.asarray(col, float)
         if mat not in s.mats: s.mats.append(mat)
         s.P.append(P); s.T.append(T + s.n); s.U.append(np.zeros((len(P), 2)) if uv is None else np.asarray(uv, float)); s.K.append(col); s.M.append(np.full(len(T), s.mats.index(mat))); s.N.append(np.full((len(P), 3), np.nan) if N is None else np.broadcast_to(np.asarray(N, float), (len(P), 3))); s.n += len(P); return s
     def done(s): return [np.concatenate(a) for a in (s.P, s.T, s.U, s.K, s.M, s.N)]
-    def grid(s, G, mat, col=(1, 1, 1), uv=None, flip=False, wrap=False):
+    def grid(s, G, mat, col=(1, 1, 1), uv=None, flip=False, away=None):
         """A sheet of points [rows, columns, 3]."""
         G = np.asarray(G, float); r, c = G.shape[:2]; i, j = np.meshgrid(np.arange(r - 1), np.arange(c - 1), indexing='ij'); a = (i * c + j).ravel(); q = np.c_[a, a + 1, a + c + 1, a, a + c + 1, a + c]; q = q.reshape(-1, 3); q = q[:, ::-1] if flip else q
-        col = np.asarray(col, float); col = col.reshape(-1, 3) if col.ndim == 3 else col; return s.add(G.reshape(-1, 3), q, mat, col, None if uv is None else np.asarray(uv).reshape(-1, 2))
+        col = np.asarray(col, float); col = col.reshape(-1, 3) if col.ndim == 3 else col; return s.add(G.reshape(-1, 3), q, mat, col, None if uv is None else np.asarray(uv).reshape(-1, 2), away=away)
     def lathe(s, prof, mat, col=(1, 1, 1), n=20, at=(0, 0, 0), flutes=0, depth=.06, axis='y'):
         """Turns a list of (radius, height) round the upright axis."""
         a = np.linspace(0, 2 * np.pi, n + 1); G = np.array([[(r * (1 - (depth * (abs(math.sin(t * flutes / 2)) < .5) if flutes else 0)) * math.sin(t), y, r * (1 - (depth * (abs(math.sin(t * flutes / 2)) < .5) if flutes else 0)) * math.cos(t)) for t in a] for r, y in prof]); G = G[..., [1, 0, 2]] if axis == 'x' else G
@@ -106,8 +108,20 @@ def fbx(name, objects, kinds):
 def note(name, P, tris, slots, **more):
     p = B(P) * 100; lo, hi = p.min(0), p.max(0); manifest[name] = {'min': [round(float(v), 1) for v in (lo[0], -hi[1], lo[2])], 'max': [round(float(v), 1) for v in (hi[0], -lo[1], hi[2])], 'tris': int(tris), 'slots': slots, **more}; print(f'{name:20s}{tris:8d} tris  {slots}', flush=True)
 
+def outwards(P, T, N, M, slots):
+    """Turns every triangle to face out. Game axes are left-handed next to Blender's, so this is settled once, here, in Blender's terms:
+    where normals were given they decide; otherwise each connected piece must enclose a positive volume, and a flat piece faces up."""
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    Q = B(P); c = np.cross(Q[T[:, 1]] - Q[T[:, 0]], Q[T[:, 2]] - Q[T[:, 0]]); flip = np.zeros(len(T), bool); given = ~np.isnan(N[T]).any((1, 2)); g = B(np.nan_to_num(N))[T].mean(1); flip[given] = (c * g).sum(1)[given] < 0
+    free = ~given & ~np.isin(M, [i for i, x in enumerate(slots) if x in ('Sky', 'Far', 'Road', 'Leaf', 'Crystal') or (x == 'Rock' and 'Road' in slots)]) if not any(x in PAINTED for x in slots) else np.zeros(len(T), bool)
+    if free.any():
+        _, w = np.unique(np.round(P / .002).astype(np.int64), axis=0, return_inverse=True); t = w.ravel()[T[free]]; n = w.max() + 1; _, lab = connected_components(coo_matrix((np.ones(2 * len(t)), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), (n, n)), directed=False); k = lab[t[:, 0]]; m = k.max() + 1; f = T[free]
+        area = np.linalg.norm(c[free], axis=1); mid = Q[f].mean(1); A = np.bincount(k, area, m) + 1e-12; cen = np.stack([np.bincount(k, area * mid[:, i], m) / A for i in range(3)], 1); vol = np.bincount(k, ((mid - cen[k]) * c[free]).sum(1), m); up = np.bincount(k, c[free][:, 2], m); flat = np.abs(vol) < 1e-3 * A ** 1.5; flip[free] = np.where(flat, up < 0, vol < 0)[k]
+    T = T.copy(); T[flip] = T[flip][:, ::-1]; return T
+PAINTED = ('Goddess', 'Colossus', 'Temple', 'Olive', 'Boulder', 'Coral', 'Dolphin')
+
 def export(name, m, smooth=42, weld=True):
-    P, T, U, K, M, N = m.done(); slots = list(m.mats); scene(); me = bpy.data.meshes.new(name)
+    P, T, U, K, M, N = m.done(); T = outwards(P, T, N, M, m.mats) if name != 'SM_Crystal' else T; slots = list(m.mats); scene(); me = bpy.data.meshes.new(name)
     if weld and np.isnan(N).all():                                   # join what touches, so light runs smoothly over it
         key = np.round(np.c_[P, U, K] / [2e-3] * 3 + [1e-4] * 5 + [1e-2] * 3).astype(np.int64) if False else np.round(np.c_[P / 1e-3, U / 1e-3, K / .01]).astype(np.int64); _, i, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); P, U, K, N, T = P[i], U[i], K[i], N[i], inv[T]
     ok = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2]); T, M = T[ok], M[ok]; np.savez(os.path.join(WORK, 'mesh_' + name + '.npz'), pos=P.astype(np.float32), tri=T.astype(np.int32), uv=U.astype(np.float32), col=K.astype(np.float32), mat=M.astype(np.int8), slots=slots)
@@ -164,10 +178,10 @@ def step_roads():
             for k in range(int((end - a0) / span)):
                 q = a0 + k * span + np.r_[0, np.linspace(pier, span, 11)]; c_ = a0 + k * span + (pier + span) / 2; rad = (span - pier) / 2; drop = np.where(q <= a0 + k * span + pier + 1e-6, 30, 1.25 + rad - np.sqrt(np.maximum(0, rad * rad - (q - c_) ** 2))); drop[-1] = drop[1] = 1.25 + rad; p = np.array([np.interp(q, s, P[:, i]) for i in range(3)]).T; hh = np.interp(q, s, h); r = np.c_[np.cos(hh), 0 * hh, -np.sin(hh)]; up = np.array([0, 1, 0]); seg = slice(1, None)
                 for sg in (-1, 1):
-                    o = p + r * sg * 4.55; top, low = o - up * .3, o - up * drop[:, None]; m.grid(np.stack([top[seg], low[seg]]), 'Rock', col, flip=sg < 0)
-                    pr = np.array([top[0], top[1], top[1] * [1, 0, 1] + [0, -9, 0], top[0] * [1, 0, 1] + [0, -9, 0]]); pr[2:] += r[:2][::-1] * sg * .5; m.add(pr, [(0, 1, 2), (0, 2, 3)] if sg > 0 else [(2, 1, 0), (3, 2, 0)], 'Rock', col * .95)
-                lo = p - up * drop[:, None]; m.grid(np.stack([lo[seg] - r[seg] * 4.55, lo[seg] + r[seg] * 4.55]), 'Rock', col * .55, flip=True)
-                for i, f in ((0, 1), (1, 0)): e = p[i] - up * (.3 if i == 0 else drop[1]); w = np.array([e - r[i] * 4.55, e + r[i] * 4.55, (e + r[i] * 5.05) * [1, 0, 1] + [0, -9, 0], (e - r[i] * 5.05) * [1, 0, 1] + [0, -9, 0]]); m.add(w, [(0, 1, 2), (0, 2, 3)] if f else [(2, 1, 0), (3, 2, 0)], 'Rock', col * .7)
+                    o = p + r * sg * 4.55; top, low = o - up * .3, o - up * drop[:, None]; m.grid(np.stack([top[seg], low[seg]]), 'Rock', col, away=p.mean(0) - up)
+                    pr = np.array([top[0], top[1], top[1] * [1, 0, 1] + [0, -9, 0], top[0] * [1, 0, 1] + [0, -9, 0]]); pr[2:] += r[:2][::-1] * sg * .5; m.add(pr, [(0, 1, 2), (0, 2, 3)], 'Rock', col * .95, away=p[:2].mean(0) * [1, 0, 1])
+                lo = p - up * drop[:, None]; m.grid(np.stack([lo[seg] - r[seg] * 4.55, lo[seg] + r[seg] * 4.55]), 'Rock', col * .55, away=p.mean(0) + up * 20)
+                for i, f in ((0, 1), (1, 0)): e = p[i] - up * (.3 if i == 0 else drop[1]); w = np.array([e - r[i] * 4.55, e + r[i] * 4.55, (e + r[i] * 5.05) * [1, 0, 1] + [0, -9, 0], (e - r[i] * 5.05) * [1, 0, 1] + [0, -9, 0]]); m.add(w, [(0, 1, 2), (0, 2, 3)], 'Rock', col * .7, away=p[:2].mean(0) * [1, 0, 1])
         # long roads are cut into pieces so that what is behind is not drawn
         V, T, U, K, M_, N = m.done(); z = V[T].mean(1)[:, 2]; z0 = P[0, 2]
         for i in range(int((P[-1, 2] - z0) // 170) + 1):
@@ -293,6 +307,8 @@ def step_textures():
     for _ in range(90): a = rng.normal(.6, .75); f = 2 ** rng.uniform(1.2, 5.2); i, j = round(f * math.cos(a)), round(f * math.sin(a)); h += np.sin(i * x + j * y + rng.uniform(0, 6.3)) / max(1, math.hypot(i, j)) ** .95
     h /= h.std(); dx, dy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 5, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 5; n = np.dstack([-dx, -dy, np.ones_like(h)]); n /= np.linalg.norm(n, axis=2, keepdims=True); Image.fromarray(((n * .5 + .5) * 255).astype(np.uint8)).save(os.path.join(OUT, 'T_Sea_Normal.jpg'), quality=93)
     p = rng.random((170, 2)); P = np.concatenate([p + [i, j] for i in (-1, 0, 1) for j in (-1, 0, 1)]); q = np.c_[(x / 2 / np.pi).ravel() + .012 * np.sin(3 * y + 2 * np.sin(x)).ravel(), (y / 2 / np.pi).ravel() + .012 * np.sin(4 * x + np.sin(2 * y)).ravel()]; d = cKDTree(P).query(q, k=2)[0]; lace = 1 - np.clip((d[:, 1] - d[:, 0]) / .024, 0, 1); cloud = (.5 + .5 * np.sin(2 * x + 1.5 * np.sin(3 * y)) * np.sin(3 * y + np.sin(2 * x))).ravel(); Image.fromarray((np.clip(np.dstack([(lace ** 1.3).reshape(N, N), cloud.reshape(N, N), np.clip(h * .2 + .5, 0, 1)]), 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, 'T_Sea_Foam.jpg'), quality=92)
+    v, w = np.mgrid[0:64, 0:128]; e = 90 - (v + .5) / 64 * 180; k = lambda a, b: np.clip((e - a) / (b - a), 0, 1)[..., None]; C_ = np.array([.62, .52, .44]) * (1 - k(-25, 2)) + k(-25, 2) * (np.array([1.15, .98, .84]) * (1 - k(5, 60)) + np.array([.78, .88, 1.12]) * k(5, 60)); m_ = C_.max(2); ex = np.ceil(np.log2(m_)).astype(int); rgbe = np.dstack([np.clip(C_ / 2. ** ex[..., None] * 256, 0, 255), ex + 128]).astype(np.uint8)
+    with open(os.path.join(OUT, 'T_Ambient.hdr'), 'wb') as f: f.write(b'#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 64 +X 128\n' + rgbe.tobytes())
     print('textures done')
 
 def step_scenery():
@@ -323,8 +339,8 @@ def step_scenery():
     put('Colossus', -150, 1, 520, math.pi - .35, 1.)
     for road, kind in (('Ocean', 'GateOcean'), ('Underworld', 'GateUnderworld')): X, Y, Z, hh = beside(road, 46, 0); put(kind, X, Y - .2, Z, hh)
     # cliffs, shores and islands get boulders, so that no edge is a smooth slope
-    n = 26000; x = rng.uniform(-320, 260, n); z = rng.uniform(-60, 1900, n); h, u, d, inl = land(x, z); g = (np.abs(land(x + 1.5, z)[0] - land(x - 1.5, z)[0]) + np.abs(land(x, z + 1.5)[0] - land(x, z - 1.5)[0])) / 3; w = ((g > 1.1) & (h > -3) & (d > 13) & (u < .05) & (d < 330)) | ((h > -4) & (h < 1.5) & (d > 11))
-    for k in np.flatnonzero(w)[:620]: put('Boulder', x[k], h[k] - 1.2, z[k], rng.uniform(0, 6.28), rng.uniform(2.5, 8.5) * (1 + .5 * (d[k] > 90)), rng.uniform(-.5, .5), rng.uniform(-.5, .5))
+    n = 26000; x = rng.uniform(-320, 260, n); z = rng.uniform(-60, 1900, n); h, u, d, inl = land(x, z); g = (np.abs(land(x + 1.5, z)[0] - land(x - 1.5, z)[0]) + np.abs(land(x, z + 1.5)[0] - land(x, z - 1.5)[0])) / 3; w = ((g > 1.1) & (h > -3) & (h < 15) & (d > 13) & (u < .05) & (d < 330)) | ((h > -4) & (h < 1.5) & (d > 11))
+    for k in np.flatnonzero(w)[:420]: r_ = rng.uniform(3., 8.5) * (1 + .5 * (d[k] > 90)); put('Boulder', x[k], h[k] - .32 * r_, z[k], rng.uniform(0, 6.28), r_, rng.uniform(-.25, .25), rng.uniform(-.25, .25))
     for ix, iz, r, ih in ISLES:
         if (ix, iz) == (-150, 520): continue
         for _ in range(int(r / 2.4)): a, q = rng.uniform(0, 6.28), r * .62 * math.sqrt(rng.random()); X, Z = ix + q * math.cos(a), iz + q * math.sin(a); put(rng.choice(['Cypress', 'Olive', 'Cypress']), X, H(X, Z) - .3, Z, rng.uniform(0, 6.28), rng.uniform(1.2, 2.2))

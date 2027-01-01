@@ -129,11 +129,11 @@ def make_materials(tex):
     PAINT = 'pow(max(V, 0.0001), 2.2)'
 
     g = start('M_Land', tangent_space_normal=False); cliff, grass = g.sheet('Cliff', 'T_Cliff'), g.sheet('Grass', 'T_Grass'); size = g.scalar('Size', 900.)
-    c = g.code(SIDES + 'float3 Rock = ' + ROCKY + '; float Broad = dot(Texture2DSample(Cliff, CliffSampler, float2(P.x + P.y, -P.z * 1.7) / 5200).rgb, 0.3333); Rock *= lerp(0.72, 1.5, Broad); Rock *= lerp(float3(1, 1, 1), float3(0.40, 0.34, 0.66), V.g);'
+    c = g.code(SIDES + 'float3 Rock = ' + ROCKY + '; Rock = lerp(Rock, ' + ROCKY.replace('Size', '(Size * 2.63)') + ', 0.5); float Broad = dot(Texture2DSample(Cliff, CliffSampler, float2(P.x + P.y, -P.z * 1.7) / 5200).rgb, 0.3333); Rock *= lerp(0.72, 1.5, Broad); Rock *= lerp(float3(1, 1, 1), float3(0.40, 0.34, 0.66), V.g);'
         'float3 Green = Texture2DSample(Grass, GrassSampler, P.yx / 700).rgb * lerp(0.70, 1.55, Texture2DSample(Grass, GrassSampler, P.yx / 6100).g * 1.6); return lerp(Rock, Green * float3(1.05, 1.0, 0.85), V.r) * lerp(1, V.b, 0.65) * Tint;', F3, P=g.P, N=g.N, V=(g.V, ''), Cliff=cliff, Grass=grass, Size=size, Tint=white(g))
     out['Land'] = finish(g, c, NORMAL=g.code(SIDES + BUMPY, F3, P=g.P, N=g.N, Bump=g.sheet('Bump', 'T_Cliff_Normal', 'NORMAL'), Size=size, Deep=g.code('return lerp(1.0, 0.25, V.r);', F1, V=(g.V, ''))), ROUGHNESS=g.scalar('Rough', .9), SPECULAR=g.scalar('Shine', .25))
 
-    g = start('M_Road'); uv = g.uv(); c = g.code('return T * ' + PAINT + ' * Tint * 1.08;', F3, T=g.picture('Sheet', 'T_Road'), V=(g.V, ''), Tint=white(g)); out['Road'] = finish(g, c, NORMAL=(g.picture('Bumps', 'T_Road_Normal', 'NORMAL'), ''), ROUGHNESS=g.scalar('Rough', .72), SPECULAR=g.scalar('Shine', .35))
+    g = start('M_Road'); uv = g.uv(); c = g.code('return T * ' + PAINT + ' * Tint * 0.85;', F3, T=g.picture('Sheet', 'T_Road'), V=(g.V, ''), Tint=white(g)); out['Road'] = finish(g, c, NORMAL=(g.picture('Bumps', 'T_Road_Normal', 'NORMAL'), ''), ROUGHNESS=g.scalar('Rough', .72), SPECULAR=g.scalar('Shine', .35))
 
     for name, size, much, rough in (('Marble', 350., .5, .55), ('Rock', 800., 1., .85)):
         g = start('M_' + name, tangent_space_normal=False); k = g.scalar('Size', size)
@@ -152,7 +152,7 @@ def make_materials(tex):
     blow = g.code('float K = saturate(1 - UV.y); float A = T * 1.7 + P.x * 0.006 + P.y * 0.004; return float3(sin(A) * 0.6 + sin(A * 2.7 + P.y * 0.02) * 0.3, cos(A * 0.8) * 0.5 + 0.4, -0.15 * abs(sin(A))) * K * Wind;', F3, UV=uv, P=g.P, T=g.node(E.MaterialExpressionTime), Wind=g.scalar('Wind', 9.))
     out['Leaf'] = finish(g, c, lift=.16, NORMAL=g.code('return N * S;', F3, N=g.N, S=g.node(E.MaterialExpressionTwoSidedSign)), ROUGHNESS=g.scalar('Rough', .75), SPECULAR=g.scalar('Shine', .2), WORLD_POSITION_OFFSET=blow)
 
-    g = start('M_Far'); out['Far'] = g.out(BASE_COLOR=g.code('return Tint * (0.7 + 0.5 * saturate(P.z / 50000));', F3, Tint=g.colour('Tint', (.13, .10, .21)), P=g.P), ROUGHNESS=g.scalar('Rough', 1.))
+    g = start('M_Far', two_sided=True); out['Far'] = g.out(BASE_COLOR=g.code('return Tint * (0.7 + 0.5 * saturate(P.z / 50000));', F3, Tint=g.colour('Tint', (.13, .10, .21)), P=g.P), ROUGHNESS=g.scalar('Rough', 1.))
 
     # the sea is painted rather than lit: its own colour, the painted sky mirrored in it, the sun's road, and foam where it is shallow
     g = start('M_Sea', shading_model=SM.MSM_UNLIT); eye = g.node(E.MaterialExpressionCameraPositionWS)
@@ -172,13 +172,14 @@ def make_materials(tex):
         f = g.node(E.MaterialExpressionFresnel)
         return g.out(BASE_COLOR=c, EMISSIVE_COLOR=g.code('return C * Lift + F * (Rim * 0.35 + Charge * float3(0.25, 1.1, 2.4)) + Charge * C * 0.7;', F3, C=c, Lift=g.scalar('Lift', .12), F=f, Rim=g.colour('Rim', (1., .62, .34)), Charge=g.scalar('Charge', 0.)), **links)
     still, live = model('M_Model', False), model('M_Body', True)
-    def instance(name, parent, values=(), **pics):
+    def instance(name, parent, values=(), rim=None, **pics):
         i = fresh(name, 'Materials', E.MaterialInstanceConstant, E.MaterialInstanceConstantFactoryNew()); mel.set_material_instance_parent(i, parent)
         for k, v in pics.items(): mel.set_material_instance_texture_parameter_value(i, k, tex[v])
         for k, v in values: mel.set_material_instance_scalar_parameter_value(i, k, v)
+        if rim: mel.set_material_instance_vector_parameter_value(i, 'Rim', E.LinearColor(*rim, 1))
         mel.update_material_instance(i); lib.save_loaded_asset(i); return i
     look = {'Crystal': (('Glow', 1.1),), 'Olive': (('Lift', .12),), 'Hydra': (('Lift', .10),), 'Hero': (('Lift', .16),)}
-    for who in MODELS + ('Hero', 'Hydra', 'Griffin'): out[who] = instance('MI_' + who, still if who in MODELS else live, look.get(who, ()), Colour=f'T_{who}_Color', ORM=f'T_{who}_ORM', Bumps=f'T_{who}_Normal')
+    for who in MODELS + ('Hero', 'Hydra', 'Griffin'): out[who] = instance('MI_' + who, still if who in MODELS else live, look.get(who, ()), {'Hydra': (.02, .32, .38), 'Griffin': (.5, .32, .2)}.get(who), Colour=f'T_{who}_Color', ORM=f'T_{who}_ORM', Bumps=f'T_{who}_Normal')
 
     SOFT = 'float2 Q = UV * 2 - 1; float S = pow(saturate(1 - dot(Q, Q)), 1.6); '
     g = Graph('M_Glow_Fx', tex, shading_model=SM.MSM_UNLIT, blend_mode=BL.BLEND_ADDITIVE, two_sided=True, use_translucency_vertex_fog=False); v = g.node(E.MaterialExpressionVertexColor)
@@ -204,9 +205,9 @@ LIGHTER = ('Olive', 'Boulder', 'Temple', 'Coral', 'Crystal', 'Cypress', 'BushPin
 def thin(name, mesh):
     """Lighter copies for the distance: what is small on screen needs few triangles."""
     try:
-        o = unreal.StaticMeshReductionOptions(); o.set_editor_property('auto_compute_lod_screen_size', False); steps = []
-        for part, size in ((1., 1.), (.4, .22), (.12, .07)): r = unreal.StaticMeshReductionSettings(); r.set_editor_property('percent_triangles', part); r.set_editor_property('screen_size', size); steps.append(r)
-        o.set_editor_property('reduction_settings', steps); unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_lods(mesh, o)
+        o = unreal.EditorScriptingMeshReductionOptions(); o.set_editor_property('auto_compute_lod_screen_size', False); steps = []
+        for part, size in ((1., 1.), (.4, .22), (.12, .07)): r = unreal.EditorScriptingMeshReductionSettings(); r.set_editor_property('percent_triangles', part); r.set_editor_property('screen_size', size); steps.append(r)
+        o.set_editor_property('reduction_settings', steps); unreal.EditorStaticMeshLibrary.set_lods(mesh, o)
     except Exception as e: unreal.log_warning(f'TorchContent: {name} keeps its full detail at every distance: {e}')
 
 
@@ -250,12 +251,10 @@ def import_audio():
 
 
 def sky_cube():
-    """The engine's own soft daylight cube lights the shadows. A copy inside the project makes sure it is packaged."""
-    to = f'{ROOT}/Textures/T_Ambient'
-    if lib.does_asset_exist(to): return
-    for p in ('/Engine/MapTemplates/Sky/DaylightAmbientCubemap', '/Engine/EngineResources/GrayLightTextureCube', '/Engine/EngineResources/DefaultTextureCube'):
-        if lib.does_asset_exist(p) and lib.duplicate_asset(p, to): lib.save_asset(to); unreal.log('TorchContent: ambient light from ' + p); return
-    problems.append('no ambient cube map found in the engine')
+    """The small sky picture that lights the shadows becomes a cube."""
+    tools.import_asset_tasks([task(os.path.join(WORLD, 'T_Ambient.hdr'), 'Textures')]); t = unreal.load_asset(f'{ROOT}/Textures/T_Ambient')
+    if not isinstance(t, unreal.TextureCube): problems.append(f'T_Ambient.hdr came in as {type(t).__name__}, not as a cube'); return
+    lib.save_loaded_asset(t)
 
 
 for d in ('Meshes', 'Materials', 'Textures'):                     # everything in these folders is made by this script

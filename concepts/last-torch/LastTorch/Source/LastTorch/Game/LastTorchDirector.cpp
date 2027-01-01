@@ -73,7 +73,7 @@ ALastTorchDirector::ALastTorchDirector()
 	SkyLight->SetupAttachment(RootComponent); SkyLight->SetMobility(EComponentMobility::Movable); SkyLight->SourceType = SLS_SpecifiedCubemap; SkyLight->bLowerHemisphereIsBlack = false;
 	Haze = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Haze"));
 	Haze->SetupAttachment(RootComponent); Haze->SetMobility(EComponentMobility::Movable);
-	auto Flame = [this](const TCHAR* Name, float Reach) { UPointLightComponent* L = CreateDefaultSubobject<UPointLightComponent>(Name); L->SetupAttachment(RootComponent); L->SetMobility(EComponentMobility::Movable); L->SetCastShadows(false); L->bUseInverseSquaredFalloff = false; L->LightFalloffExponent = 2.4f; L->AttenuationRadius = Reach; L->SetIntensity(0.f); L->SetLightColor(FLinearColor(1.f, .42f, .12f)); return L; };
+	auto Flame = [this](const TCHAR* Name, float Reach) { UPointLightComponent* L = CreateDefaultSubobject<UPointLightComponent>(Name); L->SetupAttachment(RootComponent); L->SetMobility(EComponentMobility::Movable); L->SetCastShadows(false); L->bUseInverseSquaredFalloff = false; L->LightFalloffExponent = 2.4f; L->AttenuationRadius = Reach; L->SetIntensity(0.f); L->SetLightColor(FLinearColor(1.f, .46f, .17f)); return L; };
 	TorchLight = Flame(TEXT("TorchLight"), 1100.f);
 	for (const TCHAR* N : { TEXT("FireLight0"), TEXT("FireLight1"), TEXT("FireLight2"), TEXT("FireLight3") }) FireLights.Add(Flame(N, 900.f));
 	FxMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Effects"));
@@ -299,7 +299,7 @@ void ALastTorchDirector::ShowView()
 
 	const Torch::Mood M = Game.Light();
 	Sun->SetRelativeRotation((-TorchToUnrealDirection(M.SunTo)).Rotation()); Sun->SetLightColor(TorchToLinear(M.Sun), false); Sun->SetIntensity(M.SunPower * 4.6f);
-	SkyLight->SetLightColor(TorchToLinear(M.Ambient)); SkyLight->SetIntensity(M.AmbientPower * 1.15f);
+	SkyLight->SetLightColor(TorchToLinear(M.Ambient)); SkyLight->SetIntensity(M.AmbientPower * 1.5f);
 	Haze->SetFogInscatteringColor(TorchToLinear(M.Haze)); Haze->SetFogDensity(.0042f * M.HazeThick);
 	if (Sky) Sky->SetRelativeLocation(FVector(TorchToUnreal(V.Pos).X, TorchToUnreal(V.Pos).Y, 0.0));
 
@@ -372,10 +372,10 @@ void ALastTorchDirector::ShowItems()
 	for (auto It = Items.CreateIterator(); It; ++It) if (It.Value().LastSeen != Frame) { GiveBack(It.Value()); It.RemoveCurrent(); }
 
 	const float Flicker = 1.f + .10f * FMath::Sin(Game.Clock * 23.f) + .07f * FMath::Sin(Game.Clock * 37.f + 1.f);
-	for (int32 i = 0; i < FireLights.Num(); ++i) { const bool bOn = Lit.IsValidIndex(i); FireLights[i]->SetIntensity(bOn ? 7.f * Lit[i].Key * Flicker : 0.f); if (bOn) FireLights[i]->SetRelativeLocation(Lit[i].Value); }
+	for (int32 i = 0; i < FireLights.Num(); ++i) { const bool bOn = Lit.IsValidIndex(i); FireLights[i]->SetIntensity(bOn ? 3.2f * Lit[i].Key * Flicker : 0.f); if (bOn) FireLights[i]->SetRelativeLocation(Lit[i].Value); }
 	const Torch::Figure& F = Game.Hero(); const Torch::Quat H = F.Frame.Turn(); const Torch::Vec3 Grip = F.Frame.Pos + H.Rotate(F.Hold.Grip), Top = Grip + H.Rotate(F.Hold.Up) * .55f;
 	TorchMesh->SetRelativeTransform(FTransform(TorchToUnreal(H * Torch::Quat::FromTo(Torch::Vec3(0.f, 1.f, 0.f), F.Hold.Up)), TorchToUnreal(Grip)));
-	TorchLight->SetRelativeLocation(TorchToUnreal(Top)); TorchLight->SetIntensity((3.f + 9.f * Game.Flame) * Flicker * (Game.Now == Torch::State::Fallen ? .1f : 1.f));
+	TorchLight->SetRelativeLocation(TorchToUnreal(Top)); TorchLight->SetIntensity((1.f + 2.6f * Game.Flame) * Flicker * (Game.Now == Torch::State::Fallen ? .1f : 1.f));
 }
 
 void ALastTorchDirector::ShowFigures()
