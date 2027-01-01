@@ -230,14 +230,15 @@ def step_things():
     drum = lambda L, r, col: Mesh().lathe([(r * .55, -L / 2), (r * .98, -L / 2), (r, -L / 2 + .07), (r, L / 2 - .07), (r * .98, L / 2), (r * .55, L / 2)], 'Marble', col, 40, flutes=20, depth=.09, axis='x')
     def rubble(m, n, x0, x1, r, mat='Marble', col=MARBLE):
         for _ in range(n): s = rng.uniform(*r); c = Mesh().box((-s, -s * .7, -s * .8), (s, s * .7, s * .8), mat, col * rng.uniform(.8, 1.05), s * .3); m.put(c, (rng.uniform(x0, x1), s * .5, rng.uniform(-.7, .7)), rng.uniform(0, 6), pitch=rng.uniform(-.4, .4), roll=rng.uniform(-.4, .4))
-    crystal = lambda m, at, h, lean, tw, c=(.62, .36, 1.): m.put(Mesh().lathe([(h * .17, 0), (h * .20, h * .62), (.001, h)], 'Glass', c, 6), at, tw, roll=lean)
+    z = np.load(os.path.join(WORK, 'mesh_SM_Crystal.npz')); gem = Mesh().add(z['pos'], z['tri'], 'Crystal', uv=z['uv'])
+    crystal = lambda m, at, h, lean, tw: m.put(gem, (at[0], at[1] - h * .06, at[2]), tw, h, roll=lean)
     for skin, col in (('Cliffs', MARBLE), ('Ocean', np.array([.66, .84, .84])), ('Underworld', np.array([.46, .42, .60]))):
         # jump it: a fallen column right across the road
         m = Mesh(); x = -W
         for L in (2.9, 2.7, 2.8): m.put(drum(L - .05, .42 + rng.uniform(-.02, .02), col * rng.uniform(.94, 1.04)), (x + L / 2, .41, rng.uniform(-.06, .06)), rng.uniform(-.03, .03), pitch=rng.uniform(0, 3)); x += L
         rubble(m, 9, -W, W, (.07, .17), col=col)
         if skin == 'Ocean': [m.put(Mesh().lathe([(.05, 0), (.07, .25), (.13, .42), (.10, .5)], 'Glow', np.array(c), 8), (rng.uniform(-W, W), .68, rng.uniform(-.25, .25)), 0, rng.uniform(.5, 1.), roll=rng.uniform(-.6, .6)) for c in ((1, .35, .30), (1, .55, .25), (.95, .3, .6)) * 3]
-        if skin == 'Underworld': [crystal(m, (rng.uniform(-W, W), .3, rng.uniform(-.4, .4)), rng.uniform(.35, .68), rng.uniform(-.5, .5), rng.uniform(0, 6)) for _ in range(16)]
+        if skin == 'Underworld': [crystal(m, (rng.uniform(-W, W), .3, rng.uniform(-.4, .4)), rng.uniform(.5, .8), rng.uniform(-.4, .4), rng.uniform(0, 6)) for _ in range(7)]
         export(f'SM_Low_{skin}', m)
         # slide under it: a ruined gate whose beam is at head height
         m = Mesh(); [m.put(column(2.16, .34), (s * (W + .15), 0, 0), .0, tint=col / MARBLE) for s in (-1, 1)]; m.box((-W - .7, 1.52, -.38), (-.06, 2.18, .38), 'Marble', col, .06); m.box((.02, 1.50, -.36), (W + .7, 2.17, .40), 'Marble', col * .97, .06); m.box((-W - .85, 2.19, -.52), (W + .85, 2.38, .52), 'Marble', col * 1.03, .06)
@@ -247,7 +248,7 @@ def step_things():
         export(f'SM_High_{skin}', m)
         # go round it: what is left of a column and a broken statue block, one lane wide
         m = Mesh()
-        if skin == 'Underworld': [crystal(m, (x, 0, z), h, l, rng.uniform(0, 6)) for x, z, h, l in ((0, 0, 2.5, .05), (-.5, .15, 1.8, .32), (.52, .1, 1.9, -.30), (.2, -.4, 1.3, -.12), (-.35, -.42, 1.1, .24), (.75, -.3, .9, -.5), (-.8, -.2, .9, .5))]; rubble(m, 8, -.95, .95, (.14, .28), col=col)
+        if skin == 'Underworld': [crystal(m, (x, 0, zz), h, l, rng.uniform(0, 6)) for x, zz, h, l in ((0, .05, 2.3, .03), (-.52, -.12, 1.35, .22), (.55, -.1, 1.45, -.2))]; rubble(m, 8, -.95, .95, (.14, .28), col=col)
         else: m.box((-.92, 0, -.62), (.92, .78, .62), 'Marble', col, .08); m.box((-.80, .8, -.5), (.80, .98, .5), 'Marble', col * 1.04, .05); m.put(drum(1.05, .50, col), (-.22, 1.50, 0), 0, roll=1.5708); m.put(drum(.9, .34, col * .95), (.62, .34, -.84), .5); rubble(m, 8, -1., 1., (.10, .24), col=col); m.box((-.55, .25, -.66), (.55, .55, -.6), 'Gold' if skin == 'Cliffs' else 'Glow', GOLD if skin == 'Cliffs' else (.2, .9, .85), .02)
         export(f'SM_Block_{skin}', m)
     for i in range(3): s = (.34, .24, .17)[i]; m = Mesh().box((-s, -s * .8, -s * .9), (s, s * .7, s), 'Marble', MARBLE, s * .35); export(f'SM_Chunk{i}', m, 20)
