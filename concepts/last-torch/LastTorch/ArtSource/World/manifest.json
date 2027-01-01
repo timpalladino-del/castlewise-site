@@ -100,7 +100,7 @@
   "max": [
    960.0,
    960.0,
-   750.0
+   755.0
   ],
   "min": [
    -960.0,
@@ -109,9 +109,10 @@
   ],
   "slots": [
    "Marble",
-   "Bronze"
+   "Bronze",
+   "Gold"
   ],
-  "tris": 10608
+  "tris": 15776
  },
  "SM_Block_Cliffs": {
   "max": [

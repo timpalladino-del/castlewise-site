@@ -234,7 +234,12 @@ def step_props():
     # the beacon at the end of the road: steps, a ring of columns, and a bowl as wide as a house
     m = Mesh()
     for i in range(5): m.lathe([(9.6 - i * .9, .36 * i), (9.6 - i * .9, .36 * (i + 1)), (8.7 - i * .9, .36 * (i + 1))], 'Marble', MARBLE * (1 - .02 * i), 40)
-    m.lathe([(5.2, 1.8), (0.01, 1.8)], 'Marble', MARBLE, 40); m.lathe([(2.4, 1.8), (2.5, 2.1), (1.5, 2.5), (1.25, 4.6), (1.7, 5.1), (1.6, 5.3)], 'Marble', MARBLE, 32); m.lathe([(.9, 5.2), (1.6, 5.35), (3.1, 6.1), (3.75, 7.2), (3.95, 7.35), (3.8, 7.5), (3.4, 7.3), (2.6, 6.6), (.01, 6.3)], 'Bronze', BRONZE * 1.1, 40)
+    m.lathe([(5.2, 1.8), (0.01, 1.8)], 'Marble', MARBLE, 40); m.lathe([(2.4, 1.8), (2.5, 2.1), (1.5, 2.5), (1.25, 4.6), (1.7, 5.1), (1.6, 5.3)], 'Marble', MARBLE, 32); m.lathe([(.9, 5.2), (1.6, 5.35), (3.1, 6.1), (3.75, 7.2), (3.95, 7.35), (3.8, 7.5), (3.4, 7.3), (2.6, 6.6), (.01, 6.3)], 'Bronze', BRONZE * 1.1, 96, flutes=48, depth=.035)
+    for r, y, k in ((1.64, 5.37, .07), (3.16, 6.12, .09), (3.84, 7.16, .10), (4.02, 7.42, .13)): m.lathe([(r - .05, y - k), (r + k * .8, y - k * .5), (r + k, y), (r + k * .8, y + k * .5), (r - .05, y + k)], 'Gold', GOLD, 72)
+    for i in range(24):                                              # a band of sun rays and round shields under the rim
+        t = math.pi * 2 * (i + .5) / 24; r, y = 3.56, 6.66; at = (r * math.sin(t), y, r * math.cos(t))
+        if i % 2: m.put(Mesh().lathe([(.01, .12), (.10, .10), (.12, .05), (.25, .04), (.29, 0)], 'Gold', GOLD, 20), at, t, pitch=1.5708 + .55)
+        else: f = Mesh(); f.add(np.array([(-.17, -.36, 0), (.17, -.36, 0), (0, .40, 0), (0, -.1, .11)]), [(0, 1, 3), (1, 2, 3), (2, 0, 3), (1, 0, 2)], 'Gold', GOLD * .92); m.put(f, at, t, pitch=.55)
     for i in range(8): t = math.pi * 2 * (i + .5) / 8; m.put(column(6.4, .42), (4.6 * 1.62 * math.sin(t), 0, 4.6 * 1.62 * math.cos(t)), t)
     export('SM_Beacon', m)
 

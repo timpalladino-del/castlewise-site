@@ -146,7 +146,7 @@ def make_materials(tex):
         out[name] = finish(g, c, NORMAL=g.code(SIDES + BUMPY, F3, P=g.P, N=g.N, Bump=g.sheet('Bump', 'T_Cliff_Normal', 'NORMAL'), Size=k, Deep=g.scalar('Deep', .45 if 'Marble' in name else 1.)), ROUGHNESS=g.scalar('Rough', rough), SPECULAR=g.scalar('Shine', .4))
 
     for name, metal, rough in (('Gold', .75, .34), ('Gold_Near', .75, .34), ('Bronze', .55, .40), ('Bronze_Near', .55, .40), ('Wood', 0., .8)):
-        g = start('M_' + name, **near(name)); c = g.code('return ' + PAINT + ' * Tint;', F3, V=(g.V, ''), Tint=white(g)); out[name] = finish(g, c, lift=.16 if metal else .05, METALLIC=g.scalar('Metal', metal), ROUGHNESS=g.scalar('Rough', rough))
+        g = start('M_' + name, **near(name)); c = g.code(SIDES + 'float3 Grain = ' + ROCKY + '; return ' + PAINT + ' * lerp(float3(1, 1, 1), dot(Grain, 0.3333) * 2.4, Much) * Tint;', F3, P=g.P, N=g.N, V=(g.V, ''), Cliff=g.sheet('Cliff', 'T_Cliff'), Size=g.scalar('Size', 260.), Much=g.scalar('Much', .5 if 'Bronze' in name else .22), Tint=white(g)); out[name] = finish(g, c, lift=.16 if metal else .05, METALLIC=g.scalar('Metal', metal), ROUGHNESS=g.scalar('Rough', rough))
 
     for name, power in (('Glow', 3.2), ('Glow_Near', 3.2), ('Glass', 1.0), ('Glass_Near', 1.0), ('Leaf_Near', .12)):
         g = start('M_' + name, **near(name), **(dict(two_sided=True) if 'Leaf' in name else {})); c = g.code('return ' + PAINT + ' * Tint;', F3, V=(g.V, ''), Tint=white(g)); f = g.node(E.MaterialExpressionFresnel)

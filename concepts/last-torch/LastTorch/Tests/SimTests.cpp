@@ -20,11 +20,11 @@ static std::array<std::array<float, 128>, 2> Wide{};
 
 struct Player
 {
-	Game G; Effects Fx; Hud Pages; std::set<std::string> Sounds; std::vector<std::string> Told; float Time = 0.f, Fastest = 0.f; Vec3 LastEye, LastHer; bool bFirst = true; float EyeJump = 0.f, HerJump = 0.f; size_t MostFx = 0; int HitsBefore = 0;
+	Game G; Effects Fx; Hud Pages; std::set<std::string> Sounds; std::vector<std::string> Told; float Time = 0.f, Fastest = 0.f; Vec3 LastEye, LastHer; bool bFirst = true; float EyeJump = 0.f, HerJump = 0.f; size_t MostFx = 0; int HitsBefore = 0, Strikes = 0;
 	Player() { Pages.Measure = [](const std::string& S, Font F, float Size) { float X = 0.f; for (char c : S) X += Wide[static_cast<size_t>(F)][static_cast<size_t>(c) & 127u]; return X * Size; }; }
 	void Step(float Dt, bool bDraw = true)
 	{
-		G.Tick(Dt); Time += Dt; const std::vector<Event> E = G.TakeEvents(); for (const Event& V : E) { if (V.Type == EventType::Sound) Sounds.insert(V.Text); if (V.Type == EventType::Burst && V.Text == "crash" && G.Boss.IsOn() && !G.Boss.IsFinishing() && G.Tally.Hits == HitsBefore) CHECK(std::fabs(Dot(V.Pos - G.Under().Pos, G.Under().Right) - G.X.x) > 1.9f, "a head falls on her although she is in a safe lane"); }
+		G.Tick(Dt); Time += Dt; const std::vector<Event> E = G.TakeEvents(); for (const Event& V : E) { if (V.Type == EventType::Sound) Sounds.insert(V.Text); if (V.Type == EventType::Burst && V.Text == "crash" && G.Boss.IsOn() && !G.Boss.IsFinishing() && G.Tally.Hits == HitsBefore && (V.Pos - G.Under().Pos).Length() < 7.f) { ++Strikes; CHECK(std::fabs(Dot(V.Pos - G.Under().Pos, G.Under().Right) - G.X.x) > 1.9f, "a head falls on her although she is in a safe lane (%.2f m)", static_cast<double>(std::fabs(Dot(V.Pos - G.Under().Pos, G.Under().Right) - G.X.x))); } }
 		HitsBefore = G.Tally.Hits; Fx.Tick(G, E, Dt); Pages.Tick(G, E, Dt);
 		if (G.Told.IsOn() && (Told.empty() || Told.back() != G.Told.Big)) Told.push_back(G.Told.Big);
 		const Vec3 Eye = G.Camera().Pos, Her = G.Hero().Frame.Pos + G.Hero().Frame.Turn().Rotate(G.Hero().Body.At[0]); if (!bFirst) { EyeJump = std::max(EyeJump, (Eye - LastEye).Length() / Dt); HerJump = std::max(HerJump, (Her - LastHer).Length() / Dt); } LastEye = Eye; LastHer = Her; bFirst = false; Fastest = std::max(Fastest, G.Speed());
@@ -50,7 +50,7 @@ static void WholeRun(Road B, float Dt)
 	Player P; P.G.Begin(); AutoPilot A(B); int Frames = 0; while (P.G.Now != State::Won && P.G.Now != State::Fallen && P.Time < 220.f) { A.Drive(P.G, Dt); P.Step(Dt, ++Frames % 7 == 0); }
 	const char* N = B == Road::Ocean ? "ocean" : "underworld"; std::printf("%s at %.0f fps: %.1f s, %d embers, %d hits, flame %.2f, camera up to %.0f m/s, hero up to %.0f m/s, %zu effect corners\n", N, static_cast<double>(1.f / Dt), static_cast<double>(P.Time), P.G.Tally.Embers, P.G.Tally.Hits, static_cast<double>(P.G.Flame), static_cast<double>(P.EyeJump), static_cast<double>(P.HerJump), P.MostFx);
 	CHECK(P.G.Now == State::Won, "%s was not won", N); CHECK(P.G.Tally.Hits == 0, "%d hits", P.G.Tally.Hits); CHECK(P.G.Boss.HeadsLeft() == 0, "heads left"); CHECK(P.EyeJump < 75.f, "the camera jumps: %.0f m/s", static_cast<double>(P.EyeJump)); CHECK(P.HerJump < 75.f, "she jumps: %.0f m/s", static_cast<double>(P.HerJump)); CHECK(P.MostFx < 40000, "%zu", P.MostFx);
-	CHECK(P.Told.size() > 12, "only %zu directions", P.Told.size());
+	CHECK(P.Strikes >= 5, "only %d strikes were watched", P.Strikes); CHECK(P.Told.size() > 12, "only %zu directions", P.Told.size());
 	std::set<std::string> Have; for (const SoundClip& C : MakeSounds()) { Have.insert(C.Id); CHECK(C.Samples.size() > 1000, "%s is empty", C.Id); } for (const std::string& S : P.Sounds) CHECK(Have.count(S), "no sound called %s", S.c_str());
 	for (int i = 0; i < 640; ++i)
 	{

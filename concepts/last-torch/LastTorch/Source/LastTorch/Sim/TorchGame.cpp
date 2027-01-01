@@ -242,7 +242,7 @@ namespace Torch
 			if (P == Hydra::Phase::Stuck || P == Hydra::Phase::Prompt) { Back = 7.4f; High = 3.3f; LookHigh = 2.8f; Look = 15.f; Fov = 74.f; }
 			if (Boss.IsFinishing()) { Q = 8.f; Rise = Y * .88f; Look = 7.f; LookHigh = Y * .9f + 1.4f; Back = 7.8f; High = 2.5f; Across = X.x; Fov = 66.f; Turned = P == Hydra::Phase::Leap ? .25f : P == Hydra::Phase::Climb ? .55f : P == Hydra::Phase::Land ? .15f : .78f; }
 		}
-		if (Now == State::Title) { Turned = 2.55f + .12f * std::sin(Clock * .35f); Back = 4.3f; High = 1.25f; LookHigh = 1.28f; Fov = 50.f; Across = 0.f; Q = 3.f; }
+		if (Now == State::Title) { Turned = -2.55f + .10f * std::sin(Clock * .35f); Back = 4.3f; High = 1.25f; LookHigh = 1.28f; Fov = 50.f; Across = 0.f; Q = 3.f; }
 		if (Now == State::Running && StateFor < 1.6f && S < 60.f) Q = 3.2f;
 		if (Now == State::Won)
 		{	// low behind her so that the bowl towers over both, then up and back while the colour floods out, then down to her for the results
