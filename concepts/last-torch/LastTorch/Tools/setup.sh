@@ -24,7 +24,7 @@ grep -E "TorchContent:|LogPython: Error" "$here/Saved/Logs/content.log" || { ech
 grep -q "TorchContent: .* 0 problems" "$here/Saved/Logs/content.log" || { echo "Content import had problems, listed above." >&2; exit 1; }
 fi
 
-window=(-game -windowed -ResX=1080 -ResY=1920 -ForceRes -nosplash -NoLiveCoding)
+window=(-game -windowed -ResX=1080 -ResY=1920 -ForceRes -nosplash -NoLiveCoding "-ExecCmds=DisableAllScreenMessages")
 case "${1:-}" in
 	shots) rm -rf "$here/Saved/TorchShots"; "$editor" "$project" "${window[@]}" "-TorchShots=${2:-1.5+7+14}" "-TorchRoad=${3:-ocean}" "-TorchOut=$here/Saved/TorchShots" -unattended -nosound -stdout > "$here/Saved/Logs/shots.log" 2>&1 || true
 		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/shots.log" | tail -20; ls "$here/Saved/TorchShots" ;;

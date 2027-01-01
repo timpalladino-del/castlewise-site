@@ -109,9 +109,9 @@ float3 See = Eye - P; float Far = length(See); See /= Far; float Calm = 1 / (1 +
 float2 S = (N1.yx * 0.55 + N2.yx * 0.40) * lerp(0.25, 1, Calm) + N3.yx * 0.45; float3 N = normalize(float3(S * 0.34, 1));
 float3 D = reflect(-See, N); D.z = abs(D.z); ''' + SKYMAP + '''
 float3 Sky = lerp(Texture2DSampleLevel(Gold, GoldSampler, At, 3).rgb, Texture2DSampleLevel(Dusk, DuskSampler, At, 3).rgb, Storm) * Tint;
-float F = min(0.03 + 0.97 * pow(1 - saturate(dot(N, See)), 5), 0.42);
-float3 Light = Soft * 0.55 + Sun * 0.75; Light = lerp(Light, dot(Light, 0.3333), 0.75) * 1.25; float3 Water = lerp(Deep, Shallow, saturate(V.g * 1.1 + N3.x * 0.12 + 0.10)) * Light * (0.85 + 0.9 * saturate(N1.x * 0.5 + N2.x * 0.5));
-float3 C = lerp(Water, Sky, F) + Sun * (pow(saturate(dot(D, SunTo)), 260) * 7 + pow(saturate(dot(D, SunTo)), 24) * 0.25);
+float F = min(0.03 + 0.97 * pow(1 - saturate(dot(N, See)), 5), 0.24);
+float3 Light = Soft * 0.55 + Sun * 0.75; Light = lerp(Light, dot(Light, 0.3333), 0.75) * 1.25; float3 Water = lerp(Deep * 1.7, Shallow, saturate(V.g * 1.1 + N3.x * 0.12 + 0.10)) * Light * (0.85 + 0.9 * saturate(N1.x * 0.5 + N2.x * 0.5));
+float3 C = lerp(Water, Sky, F) + Sun * (pow(saturate(dot(D, SunTo)), 260) * 7 + pow(saturate(dot(D, SunTo)), 24) * 0.06);
 float Lace = Texture2DSample(Foam, FoamSampler, P.yx / 900 + N1.xy * 0.035 + T * float2(0.006, -0.01)).r, Cloud = Texture2DSample(Foam, FoamSampler, P.yx / 2600 - T * 0.008).g;
 float Edge = saturate(V.r * 1.25 - 0.10 + (Cloud - 0.5) * 0.5 * step(0.01, V.r)); float White = saturate(Edge * Edge * 1.5 * (0.25 + Lace) + Edge * Lace * 0.9) + Lace * Cloud * 0.10 * Calm;
 return lerp(C, float3(0.92, 0.97, 1.0) * (Soft * 0.5 + Sun * 0.8), saturate(White));'''
@@ -157,7 +157,7 @@ def make_materials(tex):
     blow = g.code('float K = saturate(1 - UV.y); float A = T * 1.7 + P.x * 0.006 + P.y * 0.004; return float3(sin(A) * 0.6 + sin(A * 2.7 + P.y * 0.02) * 0.3, cos(A * 0.8) * 0.5 + 0.4, -0.15 * abs(sin(A))) * K * Wind;', F3, UV=uv, P=g.P, T=g.node(E.MaterialExpressionTime), Wind=g.scalar('Wind', 9.))
     out['Leaf'] = finish(g, c, lift=.16, NORMAL=g.code('return N * S;', F3, N=g.N, S=g.node(E.MaterialExpressionTwoSidedSign)), ROUGHNESS=g.scalar('Rough', .75), SPECULAR=g.scalar('Shine', .2), WORLD_POSITION_OFFSET=blow)
 
-    g = start('M_Far', two_sided=True); out['Far'] = g.out(BASE_COLOR=g.code('return Tint * (0.7 + 0.5 * saturate(P.z / 50000));', F3, Tint=g.colour('Tint', (.17, .12, .26)), P=g.P), ROUGHNESS=g.scalar('Rough', 1.))
+    g = start('M_Far', two_sided=True); out['Far'] = g.out(BASE_COLOR=g.code('return Tint * (0.7 + 0.5 * saturate(P.z / 50000));', F3, Tint=g.colour('Tint', (.09, .07, .17)), P=g.P), ROUGHNESS=g.scalar('Rough', 1.))
 
     # the sea is painted rather than lit: its own colour, the painted sky mirrored in it, the sun's road, and foam where it is shallow
     g = start('M_Sea', shading_model=SM.MSM_UNLIT); eye = g.node(E.MaterialExpressionCameraPositionWS)

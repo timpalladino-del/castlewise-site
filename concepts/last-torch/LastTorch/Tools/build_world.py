@@ -252,7 +252,7 @@ def step_things():
         m = Mesh(); x = -W
         for j, L in enumerate((2.9, 2.7, 2.8)):
             for e, c in ((-L / 2 + .22, 'Gold'), (L / 2 - .22, 'Gold')): m.put(Mesh().lathe([(.40, -.07), (.455, -.05), (.455, .05), (.40, .07)], c, GOLD, 32, axis='x'), (x + L / 2 + e, .41, 0))
-            m.put(drum(L - .05, .42 + rng.uniform(-.02, .02), (paint if j != 1 else col) * rng.uniform(.94, 1.04)), (x + L / 2, .41, rng.uniform(-.06, .06)), rng.uniform(-.03, .03), pitch=rng.uniform(0, 3)); x += L
+            m.put(drum(L - .05, .42 + rng.uniform(-.02, .02), (paint if j != 1 else trim) * rng.uniform(.94, 1.04)), (x + L / 2, .41, rng.uniform(-.06, .06)), rng.uniform(-.03, .03), pitch=rng.uniform(0, 3)); x += L
         rubble(m, 9, -W, W, (.07, .17), col=col)
         if skin == 'Ocean': [m.put(Mesh().lathe([(.05, 0), (.07, .25), (.13, .42), (.10, .5)], 'Glow', np.array(c), 8), (rng.uniform(-W, W), .68, rng.uniform(-.25, .25)), 0, rng.uniform(.5, 1.), roll=rng.uniform(-.6, .6)) for c in ((1, .35, .30), (1, .55, .25), (.95, .3, .6)) * 3]
         if skin == 'Underworld': [crystal(m, (rng.uniform(-W, W), .3, rng.uniform(-.4, .4)), rng.uniform(.5, .8), rng.uniform(-.4, .4), rng.uniform(0, 6)) for _ in range(7)]
