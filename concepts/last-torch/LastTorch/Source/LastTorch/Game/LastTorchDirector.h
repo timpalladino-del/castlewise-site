@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "Containers/StaticArray.h"
 #include "GameFramework/Actor.h"
 #include "Sim/TorchAutoPilot.h"
 #include "Sim/TorchFx.h"
@@ -102,7 +103,8 @@ private:
 	Torch::Effects Fx;
 	Torch::FxLayer Layer;
 	std::vector<Torch::Event> Extra;                                          // splashes of the dolphins, which the rules know nothing about
-	struct FLeap { float T = -1.f, S = 0.f, X = 0.f; } Leaps[3];
+	struct FLeap { float T = -1.f, S = 0.f, X = 0.f; };
+	TStaticArray<FLeap, 3> Leaps;
 	TArray<int32> Capacity;
 	TSharedPtr<STorchPages> Widget;
 	FDelegateHandle ActivationHandle;
