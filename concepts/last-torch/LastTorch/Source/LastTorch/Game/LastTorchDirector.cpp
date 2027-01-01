@@ -360,7 +360,7 @@ void ALastTorchDirector::ShowItems()
 		else Size = FMath::Clamp((Game.S + 205.f - I.S) / 12.f, .05f, 1.f);      // far ones grow out of the ground instead of popping up
 		V->Meshes[0]->SetRelativeTransform(FTransform(Turn, TorchToUnreal(Here.Local(I.X, I.Y + Lift)), FVector(Size)));
 	}
-	TArray<TPair<float, FVector>, TInlineAllocator<8>> Lit;
+	TArray<TPair<float, FVector>, TInlineAllocator<8>> Lit; const float Blaze = FMath::Min(1.f, Game.Dawn * 8.f); if (Blaze > 0.f) Lit.Add({ 3.f * Blaze, TorchToUnreal(Game.World(0.f, 9.2f, Torch::Course::BeaconAt)) });
 	for (int32 k = 0; k < static_cast<int32>(Game.Braziers.size()); ++k)
 	{
 		const Torch::Brazier& B = Game.Braziers[static_cast<size_t>(k)]; const float Ahead = B.S - Game.S;
@@ -372,7 +372,7 @@ void ALastTorchDirector::ShowItems()
 	for (auto It = Items.CreateIterator(); It; ++It) if (It.Value().LastSeen != Frame) { GiveBack(It.Value()); It.RemoveCurrent(); }
 
 	const float Flicker = 1.f + .10f * FMath::Sin(Game.Clock * 23.f) + .07f * FMath::Sin(Game.Clock * 37.f + 1.f);
-	for (int32 i = 0; i < FireLights.Num(); ++i) { const bool bOn = Lit.IsValidIndex(i); FireLights[i]->SetIntensity(bOn ? 3.2f * Lit[i].Key * Flicker : 0.f); if (bOn) FireLights[i]->SetRelativeLocation(Lit[i].Value); }
+	for (int32 i = 0; i < FireLights.Num(); ++i) { const bool bOn = Lit.IsValidIndex(i); FireLights[i]->SetIntensity(bOn ? 3.2f * Lit[i].Key * Flicker : 0.f); if (bOn) FireLights[i]->SetRelativeLocation(Lit[i].Value); FireLights[i]->SetAttenuationRadius(i == 0 && Blaze > 0.f ? 3200.f : 900.f); }
 	const Torch::Figure& F = Game.Hero(); const Torch::Quat H = F.Frame.Turn(); const Torch::Vec3 Grip = F.Frame.Pos + H.Rotate(F.Hold.Grip), Top = Grip + H.Rotate(F.Hold.Up) * .55f;
 	TorchMesh->SetRelativeTransform(FTransform(TorchToUnreal(H * Torch::Quat::FromTo(Torch::Vec3(0.f, 1.f, 0.f), F.Hold.Up)), TorchToUnreal(Grip)));
 	TorchLight->SetRelativeLocation(TorchToUnreal(Top)); TorchLight->SetIntensity((1.f + 2.6f * Game.Flame) * Flicker * (Game.Now == Torch::State::Fallen ? .1f : 1.f));

@@ -20,11 +20,12 @@ static std::array<std::array<float, 128>, 2> Wide{};
 
 struct Player
 {
-	Game G; Effects Fx; Hud Pages; std::set<std::string> Sounds; std::vector<std::string> Told; float Time = 0.f, Fastest = 0.f; Vec3 LastEye, LastHer; bool bFirst = true; float EyeJump = 0.f, HerJump = 0.f; size_t MostFx = 0;
+	Game G; Effects Fx; Hud Pages; std::set<std::string> Sounds; std::vector<std::string> Told; float Time = 0.f, Fastest = 0.f; Vec3 LastEye, LastHer; bool bFirst = true; float EyeJump = 0.f, HerJump = 0.f; size_t MostFx = 0; int HitsBefore = 0;
 	Player() { Pages.Measure = [](const std::string& S, Font F, float Size) { float X = 0.f; for (char c : S) X += Wide[static_cast<size_t>(F)][static_cast<size_t>(c) & 127u]; return X * Size; }; }
 	void Step(float Dt, bool bDraw = true)
 	{
-		G.Tick(Dt); Time += Dt; const std::vector<Event> E = G.TakeEvents(); for (const Event& V : E) if (V.Type == EventType::Sound) Sounds.insert(V.Text); Fx.Tick(G, E, Dt); Pages.Tick(G, E, Dt);
+		G.Tick(Dt); Time += Dt; const std::vector<Event> E = G.TakeEvents(); for (const Event& V : E) { if (V.Type == EventType::Sound) Sounds.insert(V.Text); if (V.Type == EventType::Burst && V.Text == "crash" && G.Boss.IsOn() && !G.Boss.IsFinishing() && G.Tally.Hits == HitsBefore) CHECK(std::fabs(Dot(V.Pos - G.Under().Pos, G.Under().Right) - G.X.x) > 1.9f, "a head falls on her although she is in a safe lane"); }
+		HitsBefore = G.Tally.Hits; Fx.Tick(G, E, Dt); Pages.Tick(G, E, Dt);
 		if (G.Told.IsOn() && (Told.empty() || Told.back() != G.Told.Big)) Told.push_back(G.Told.Big);
 		const Vec3 Eye = G.Camera().Pos, Her = G.Hero().Frame.Pos + G.Hero().Frame.Turn().Rotate(G.Hero().Body.At[0]); if (!bFirst) { EyeJump = std::max(EyeJump, (Eye - LastEye).Length() / Dt); HerJump = std::max(HerJump, (Her - LastHer).Length() / Dt); } LastEye = Eye; LastHer = Her; bFirst = false; Fastest = std::max(Fastest, G.Speed());
 		if (!Sane(Eye) || !Sane(Her) || !(G.Camera().FovY > 20.f && G.Camera().FovY < 120.f)) { CHECK(false, "a number ran away at %.1f s", static_cast<double>(Time)); std::exit(1); }
@@ -51,7 +52,14 @@ static void WholeRun(Road B, float Dt)
 	CHECK(P.G.Now == State::Won, "%s was not won", N); CHECK(P.G.Tally.Hits == 0, "%d hits", P.G.Tally.Hits); CHECK(P.G.Boss.HeadsLeft() == 0, "heads left"); CHECK(P.EyeJump < 75.f, "the camera jumps: %.0f m/s", static_cast<double>(P.EyeJump)); CHECK(P.HerJump < 75.f, "she jumps: %.0f m/s", static_cast<double>(P.HerJump)); CHECK(P.MostFx < 40000, "%zu", P.MostFx);
 	CHECK(P.Told.size() > 12, "only %zu directions", P.Told.size());
 	std::set<std::string> Have; for (const SoundClip& C : MakeSounds()) { Have.insert(C.Id); CHECK(C.Samples.size() > 1000, "%s is empty", C.Id); } for (const std::string& S : P.Sounds) CHECK(Have.count(S), "no sound called %s", S.c_str());
-	for (int i = 0; i < 300; ++i) P.Step(1 / 60.f); CHECK(P.G.Dawn > .95f, "the colour did not come back: %.2f", static_cast<double>(P.G.Dawn));
+	for (int i = 0; i < 640; ++i)
+	{
+		P.Step(1 / 60.f); if (!P.G.IsHome() || P.G.StateFor < .5f) continue;      // she must be seen on the steps of the beacon, not in them or behind a column
+		const Vec3 Feet = P.G.Under().Pos, Eye = P.G.Camera().Pos, Chest = Feet + Vec3(0.f, 1.1f, 0.f), Mid = P.G.World(0.f, 0.f, Course::BeaconAt) ; CHECK(Feet.y - Course::Where(P.G.S, B).Pos.y > 1.75f, "she stands in the steps");
+		for (int c = 0; c < 8; ++c) { const float A = 6.2831853f * (static_cast<float>(c) + .5f) / 8.f; const Vec3 Col = Mid + Vec3(7.45f * std::sin(A), 0.f, 7.45f * std::cos(A)); float Near = 99.f; for (int k = 0; k <= 40; ++k) { const Vec3 Q = Lerp(Eye, Chest, static_cast<float>(k) / 40.f); Near = std::min(Near, std::hypot(Q.x - Col.x, Q.z - Col.z)); } CHECK(Near > .9f, "a column hides her in the last scene (%.2f m)", static_cast<double>(Near)); }
+		const Vec3 Ahead = Unit(P.G.Camera().LookAt - Eye), To = Unit(Chest - Eye); CHECK(Dot(Ahead, To) > .88f, "she is out of the picture in the last scene");
+	}
+	CHECK(P.G.Dawn > .95f, "the colour did not come back: %.2f", static_cast<double>(P.G.Dawn));
 }
 
 static void Falls() { Player P; P.G.Begin(); while (P.G.Now == State::Running && P.Time < 120.f) P.Step(1 / 60.f, false); CHECK(P.G.Now == State::Fallen, "doing nothing should end the run"); CHECK(P.Time > 8.f, "it ended after %.1f s", static_cast<double>(P.Time)); for (int i = 0; i < 90; ++i) P.Step(1 / 60.f); P.G.Retry(); CHECK(P.G.Now == State::Running && P.G.Flame > .5f, "retry"); }

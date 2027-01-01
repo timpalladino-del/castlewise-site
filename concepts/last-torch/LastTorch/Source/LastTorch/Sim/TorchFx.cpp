@@ -12,7 +12,7 @@ namespace Torch
 		Colour Mul(const Colour& A, const Colour& B) { return { A.r * B.r, A.g * B.g, A.b * B.b, A.a }; }
 	}
 
-	void Effects::Reset() { Path.clear(); Bits.clear(); Streaks.clear(); Rings.clear(); StreakDebt = FlameDebt = SlideDebt = WakeDebt = 0.f; }
+	void Effects::Reset() { Path.clear(); Bits.clear(); Streaks.clear(); Rings.clear(); StreakDebt = FlameDebt = SlideDebt = WakeDebt = BeaconDebt = 0.f; }
 
 	void Effects::Dust(const Vec3& At, int Count, float Big, const Vec3& Drift, const Colour& C)
 	{
@@ -77,6 +77,21 @@ namespace Torch
 			{
 				Bit B; B.P = Head + Vec3(Rng.Range(-.05f, .05f), Rng.Range(-.03f, .05f), Rng.Range(-.05f, .05f)) * Big; B.V = Ride * .93f + Way * 1.1f + Up * Rng.Range(.8f, 2.f) + Vec3(Rng.Range(-.3f, .3f), 0.f, Rng.Range(-.3f, .3f)); B.Life = Rng.Range(.16f, .36f) * (.7f + .5f * Big); B.Size = Rng.Range(.10f, .17f) * Big; B.Grow = -.11f * Big; B.Drag = .6f; B.A = Colour(1.f, .74f, .32f, .62f); B.B = Colour(1.f, .18f, .04f, 0.f); Bits.push_back(B);
 				if (Rng.Value() < .10f) { Bit K; K.P = Head; K.V = Ride * .7f + Vec3(Rng.Range(-1.f, 1.f), Rng.Range(1.f, 2.6f), Rng.Range(-1.f, 1.f)); K.Life = Rng.Range(.5f, 1.1f); K.Size = .022f; K.Fall = -1.f; K.Drag = 1.4f; K.Stretch = .02f; K.A = Gold; K.B = Orange.WithAlpha(0.f); Bits.push_back(K); }
+			}
+		}
+		// the last flame leaps from her torch into the beacon, and the beacon burns
+		if (G.Now == State::Won && G.IsHome())
+		{
+			const Vec3 Bowl = G.World(0.f, 7.3f, Course::BeaconAt);
+			if (G.StateFor < .62f)
+			{
+				const Figure& H = G.Hero(); const Vec3 From = H.Frame.Pos + H.Frame.Turn().Rotate(H.Hold.Grip + H.Hold.Up * .44f); const float K = Smooth01(G.StateFor / .6f);
+				for (int i = 0; i < 7; ++i) { const float T = Clamp01(K - .02f * static_cast<float>(i)); Bit B; B.P = Lerp(From, Bowl, T) + Up * (4.f * 1.6f * T * (1.f - T)); B.V = Vec3(Rng.Range(-.5f, .5f), Rng.Range(0.f, 1.f), Rng.Range(-.5f, .5f)); B.Life = Rng.Range(.25f, .5f); B.Size = Rng.Range(.18f, .36f); B.Grow = -.2f; B.A = Colour(1.f, .78f, .36f, .8f); B.B = Colour(1.f, .2f, .04f, 0.f); Bits.push_back(B); }
+			}
+			else for (BeaconDebt += 120.f * Dt; BeaconDebt >= 1.f; BeaconDebt -= 1.f)
+			{
+				const float A = Rng.Range(0.f, 2.f * Pi), R = 2.7f * std::sqrt(Rng.Value()); Bit B; B.P = Bowl + Vec3(std::cos(A) * R, 0.f, std::sin(A) * R); B.V = Vec3(-std::cos(A) * R * .7f, Rng.Range(3.5f, 7.5f), -std::sin(A) * R * .7f); B.Life = Rng.Range(.55f, 1.05f); B.Size = Rng.Range(.8f, 1.5f); B.Grow = -.8f; B.Drag = .3f; B.A = Colour(1.f, .66f, .24f, .42f); B.B = Colour(1.f, .16f, .03f, 0.f); Bits.push_back(B);
+				if (Rng.Value() < .3f) { Bit K; K.P = B.P + Up; K.V = Vec3(Rng.Range(-2.f, 2.f), Rng.Range(4.f, 9.f), Rng.Range(-2.f, 2.f)); K.Life = Rng.Range(1.2f, 2.4f); K.Size = .06f; K.Fall = -1.f; K.Drag = .6f; K.Stretch = .03f; K.A = Gold; K.B = Orange.WithAlpha(0.f); Bits.push_back(K); }
 			}
 		}
 		if (G.IsSliding() && G.Now == State::Running) for (SlideDebt += 60.f * Dt; SlideDebt >= 1.f; SlideDebt -= 1.f) { Dust(Hero + F.Ahead * .4f, 1, .9f, Ride * .25f, Stone); if (Rng.Value() < .4f) Sparks(Hero + F.Ahead * .5f, 1, 3.f, .035f, .3f, Gold, Orange, 5.f, Ride * .4f); }

@@ -5,7 +5,7 @@ namespace Torch
 {
 	namespace
 	{
-		constexpr float Pi = 3.14159265f, JumpHigh = 1.75f, JumpTime = .68f, SlideTime = .74f, Lane_ = Course::LaneWidth, BossAt = Course::MergeAt + 48.f, StopAt = Course::BeaconAt - 5.f;
+		constexpr float Pi = 3.14159265f, JumpHigh = 1.75f, JumpTime = .68f, SlideTime = .74f, Lane_ = Course::LaneWidth, BossAt = Course::MergeAt + 48.f, StopAt = Course::BeaconAt - 4.5f;
 		const Vec3 Up(0.f, 1.f, 0.f);
 	}
 
@@ -53,7 +53,7 @@ namespace Torch
 	{
 		const bool bTitle = Now == State::Title; const Road Keep = Branch;
 		Now = State::Running; StateFor = 0.f; S = FromS; Checkpoint = FromS; Flame = .85f; Dash = DashLeft = Dawn = 0.f; X.Reset(0.f); Lane = 0; Y = 0.f; bChosen = FromS >= Course::ForkAt; Branch = bChosen ? Keep : Road::Ocean;
-		Tally = Score(); Told = Notice(); Boss.Reset(); Doing = Move::Run; Did = 0.f; Takes = 1.f; Pace = 8.f; Slow = SlowTo = 1.f; SlowFor = Trauma = Safe = Staggered = 0.f; TorchUp = 1.f; bCarried = bDive = bArrived = false; Queued = Swipe::None; Rng.Reset(3);
+		Tally = Score(); Told = Notice(); Boss.Reset(); Doing = Move::Run; Did = 0.f; Takes = 1.f; Pace = 8.f; Slow = SlowTo = 1.f; SlowFor = Trauma = Safe = Staggered = 0.f; TorchUp = 1.f; bCarried = bDive = bArrived = bAblaze = false; Stand = 0.f; Queued = Swipe::None; Rng.Reset(3);
 		for (int& T : Taught) T = 0; bToldEmber = bToldFork = bToldRoad = false; Place(); for (Item& I : Items) if (I.S < S + 12.f) I.bGone = true; for (Brazier& B : Braziers) if (B.S < S) B.Lit = 1.f;
 		PetV = {}; Pet.Pos = World(-1.4f, 2.4f, S + 1.f); if (!bTitle) bCamSet = false;
 		if (FromS <= 0.f) Tell("CARRY THE LAST FLAME HOME", "Swipe left or right to change lane", 3.2f, Swipe::None, 2); Say("start");
@@ -194,8 +194,13 @@ namespace Torch
 		case State::Won:
 		{
 			const float Left = std::max(0.f, StopAt - S); Pace = std::min(Pace, Left * 2.2f + .4f); S += std::min(Left, Pace * Dt); X.To(0.f, 8.f, Dt); Dash = MoveTowards(Dash, 0.f, Dt * 1.5f); if (Doing != Move::Cheer) TickMoves(Dt); else Did += Dt;
-			if (Left < .25f && !bArrived) { bArrived = true; StateFor = 0.f; Act(Move::Cheer, 99.f); Y = 0.f; Say("clear"); Say("fire"); Burst("beacon", World(0.f, 3.f, Course::BeaconAt), 3.f); Tell("THE LIGHT COMES HOME", "", 3.5f, Swipe::None, 2); Kick(.5f); Events.push_back({ EventType::Save, "won", {}, 1.f }); }
-			if (bArrived) Dawn = Clamp01(Dawn + Dt / 3.2f); TickItems(Dt); break;
+			Stand = 1.8f * Clamp01((9.7f - (Course::BeaconAt - S)) / 4.6f);                            // up the beacon's steps
+			if (Left < .25f && !bArrived) { bArrived = true; StateFor = 0.f; Act(Move::Cheer, 99.f); Y = 0.f; Say("whoosh"); }
+			if (bArrived && !bAblaze && StateFor > .6f)
+			{	// the flame has leapt from her torch into the bowl
+				bAblaze = true; Say("clear"); Say("fire"); Burst("beacon", World(0.f, 7.8f, Course::BeaconAt), 3.f); Tell("THE LIGHT COMES HOME", "", 3.2f, Swipe::None, 2); Kick(.5f); Events.push_back({ EventType::Save, "won", {}, 1.f });
+			}
+			if (bAblaze) Dawn = Clamp01(Dawn + Dt / 3.2f); TickItems(Dt); break;
 		}
 		case State::Fallen: Pace = MoveTowards(Pace, 0.f, 22.f * Dt); S += Pace * Dt; Y = std::max(0.f, Y - 9.f * Dt); Did += Dt; break;
 		default: Did += Dt; break;
@@ -216,11 +221,11 @@ namespace Torch
 	void Game::TickGriffin(float Dt)
 	{
 		const Spot F = Under(); const float Side = (X.x < -1.f || (!bChosen && Lane < 0)) ? 1.f : -1.f; Vec3 To = F.Local(X.x + Side * 1.35f + .18f * std::sin(Clock * 1.7f), Y * .8f + 1.30f + .16f * std::sin(Clock * 2.3f), .1f + .8f * Dash);
-		if (Now == State::Title || Now == State::Won) To = F.Local(-1.1f, 1.75f + .12f * std::sin(Clock * 2.3f), .5f);
+		if (Now == State::Title) To = F.Local(-.12f, 1.80f + .10f * std::sin(Clock * 2.3f), -.93f); if (Now == State::Won) To = F.Local(-1.5f, 1.7f + .12f * std::sin(Clock * 2.3f), .2f);
 		if (Boss.IsOn()) { To = F.Local(X.x - 1.9f, Y + 2.5f, .8f); for (const Item& I : Items) if (I.What == Kind::Bolt && !I.bGone && I.S > S) To = World(I.X, I.Y + 1.1f, I.S); }
 		const Vec3 Ride = F.Ahead * Pace; const float K = 34.f, D = 9.5f; PetV = PetV + ((To - Pet.Pos) * K - (PetV - Ride) * D) * Dt; if (Dt > .5f) { Pet.Pos = To; PetV = Ride; } else Pet.Pos = Pet.Pos + PetV * Dt;
 		if ((Pet.Pos - To).Length() > 30.f) { Pet.Pos = To; PetV = Ride; }
-		const Vec3 V = PetV - Ride; const float Bank = Clamp(-Dot(V, F.Right) * .16f, -.7f, .7f), Nose = Clamp(-PetV.y * .05f - .08f - .25f * Dash, -.6f, .6f), Turned = F.Heading + Clamp(Dot(V, F.Right) * .06f, -.5f, .5f) + (Now == State::Title ? .35f : 0.f);
+		const Vec3 V = PetV - Ride; const float Bank = Clamp(-Dot(V, F.Right) * .16f, -.7f, .7f), Nose = Clamp(-PetV.y * .05f - .08f - .25f * Dash, -.6f, .6f), Turned = F.Heading + Clamp(Dot(V, F.Right) * .06f, -.5f, .5f) + (Now == State::Title ? -.45f : 0.f);
 		Pet.Turn = Quat::Axis(Up, Turned) * Quat::Axis(Vec3(1.f, 0.f, 0.f), Nose) * Quat::Axis(Vec3(0.f, 0.f, 1.f), Bank);
 		Pet.Flap += Dt * (Now == State::Title ? 8.f : 11.f + 5.f * Dash + Clamp(PetV.y, 0.f, 4.f)); const float A = .62f * std::sin(Pet.Flap) + .12f, B = .55f * std::sin(Pet.Flap - .9f) - .1f;
 		const std::array<Vec3, GriffinJoints>& R = GriffinBind(); const Vec3 Z(0.f, 0.f, 1.f); Pet.Bone[0] = Pet.Turn; Pet.At[0] = Pet.Pos;
@@ -239,10 +244,14 @@ namespace Torch
 		}
 		if (Now == State::Title) { Turned = 2.55f + .12f * std::sin(Clock * .35f); Back = 4.3f; High = 1.25f; LookHigh = 1.28f; Fov = 50.f; Across = 0.f; Q = 3.f; }
 		if (Now == State::Running && StateFor < 1.6f && S < 60.f) Q = 3.2f;
-		if (Now == State::Won && bArrived) { Turned = 2.5f - .12f * StateFor * .5f; Back = 5.6f; High = 1.5f; LookHigh = 1.7f; Fov = 58.f; Q = 1.9f; }
+		if (Now == State::Won)
+		{	// low behind her so that the bowl towers over both, then up and back while the colour floods out, then down to her for the results
+			const float K = bArrived ? Smooth01((StateFor - .8f) / 3.f) : 0.f, Page = bArrived ? Smooth01((StateFor - 3.9f) / 1.2f) : 0.f; Rise = 0.f; Across = 0.f; Q = bArrived ? 2.6f : 2.2f;
+			Back = 11.5f + 3.f * K; High = 2.3f + 1.6f * K + 2.4f * Page; Look = Course::BeaconAt - StopAt; LookHigh = 5.8f - 4.4f * Page; Fov = 64.f;
+		}
 		if (Now == State::Fallen) { Turned = .5f; Back = 4.6f; High = 2.2f; LookHigh = .5f; Look = 1.f; Fov = 54.f; Q = 2.5f; }
 		Glide* G[8] = { &CamX, &CamY, &CamBack, &CamUp, &CamFov, &CamTurn, &LookY, &LookAhead }; const float V[8] = { Across, Rise, Back, High, Fov, Turned, LookHigh, Look };
-		for (int i = 0; i < 8; ++i) { if (!bCamSet) G[i]->Reset(V[i]); else G[i]->To(V[i], i == 0 ? std::max(Q, 7.5f) : Q, Dt + (Real - Dt) * .5f); } bCamSet = true;
+		for (int i = 0; i < 8; ++i) { if (!bCamSet) G[i]->Reset(V[i]); else G[i]->To(V[i], i == 0 ? std::max(Q, Boss.IsFinishing() ? 15.f : 7.5f) : Q, Dt + (Real - Dt) * .5f); } bCamSet = true;
 		// Behind her on the road when running; swung round her when a page or a finishing move asks for it.
 		const Spot H = Under(); const float A = CamTurn.x, W = Smooth01(std::fabs(A) / .6f); const Vec3 Run = Course::Where(S - CamBack.x, Branch).Local(CamX.x, CamUp.x + CamY.x), Dir = (H.Ahead * -std::cos(A) + H.Right * std::sin(A)) * CamBack.x, Orbit = H.Local(CamX.x, CamUp.x + CamY.x) + Dir;
 		const Vec3 LookRun = Course::Where(S + LookAhead.x, Branch).Local(CamX.x * .55f, LookY.x), LookOrbit = H.Local(CamX.x, LookY.x) + H.Ahead * (Boss.IsFinishing() ? 2.2f : 0.f);
@@ -253,13 +262,13 @@ namespace Torch
 	Mood Game::Light() const
 	{
 		struct Look { Vec3 Sun; Colour SunC, Amb, Haze, Sky, Sea, Shallow; float P, A, H, Storm; };
-		static const Look Gold = { { -.30f, .36f, .88f }, { 1.f, .80f, .55f }, { .62f, .68f, .92f }, { .95f, .74f, .62f }, { 1.f, 1.f, 1.f }, { .05f, .34f, .46f }, { .22f, .78f, .76f }, 1.f, 1.f, 1.f, 0.f };
+		static const Look Gold = { { -.30f, .36f, .88f }, { 1.f, .86f, .68f }, { .62f, .68f, .92f }, { .95f, .74f, .62f }, { 1.f, 1.f, 1.f }, { .05f, .34f, .46f }, { .22f, .78f, .76f }, 1.f, 1.f, 1.f, 0.f };
 		static const Look Sea = { { -.42f, .50f, .75f }, { 1.f, .86f, .66f }, { .55f, .80f, .95f }, { .72f, .80f, .88f }, { .95f, 1.f, 1.05f }, { .03f, .40f, .52f }, { .25f, .92f, .86f }, 1.05f, 1.1f, .8f, .05f };
 		static const Look Deep = { { -.25f, .75f, .61f }, { .62f, .60f, 1.f }, { .70f, .62f, .84f }, { .36f, .27f, .48f }, { .62f, .50f, .80f }, { .08f, .16f, .30f }, { .22f, .50f, .66f }, .42f, 1.05f, 2.2f, .7f };
 		static const Look Night = { { .28f, .46f, .84f }, { .70f, .78f, 1.f }, { .42f, .52f, .80f }, { .26f, .32f, .48f }, { .80f, .86f, 1.f }, { .02f, .14f, .22f }, { .10f, .42f, .50f }, .62f, .95f, 1.15f, 1.f };
 		static const Look Morning = { { -.20f, .30f, -.93f }, { 1.f, .84f, .58f }, { .80f, .84f, 1.f }, { 1.f, .80f, .64f }, { 1.05f, 1.02f, 1.f }, { .05f, .40f, .52f }, { .30f, .90f, .84f }, 1.25f, 1.3f, .7f, 0.f };
 		auto Mix = [](const Look& A, const Look& B, float K) { Look M; M.Sun = Lerp(A.Sun, B.Sun, K); M.SunC = Lerp(A.SunC, B.SunC, K); M.Amb = Lerp(A.Amb, B.Amb, K); M.Haze = Lerp(A.Haze, B.Haze, K); M.Sky = Lerp(A.Sky, B.Sky, K); M.Sea = Lerp(A.Sea, B.Sea, K); M.Shallow = Lerp(A.Shallow, B.Shallow, K); M.P = Lerp(A.P, B.P, K); M.A = Lerp(A.A, B.A, K); M.H = Lerp(A.H, B.H, K); M.Storm = Lerp(A.Storm, B.Storm, K); return M; };
-		Look L = Mix(Gold, bChosen && Branch == Road::Underworld ? Deep : Sea, Smooth01((S - Course::ForkAt - 6.f) / 90.f)); L = Mix(L, Night, Smooth01((S - Course::MergeAt + 50.f) / 90.f)); L = Mix(L, Morning, Smooth01(Dawn));
+		Look L = Mix(Gold, bChosen && Branch == Road::Underworld ? Deep : Sea, Smooth01((S - Course::ForkAt - 6.f) / 90.f)); L = Mix(L, Night, Smooth01((S - Course::MergeAt + 50.f) / 90.f)); L = Mix(L, Morning, Smooth01(Dawn)); if (Now == State::Title) L.SunC = { 1.f, .95f, .88f };
 		Mood M; M.SunTo = Unit(L.Sun); M.Sun = L.SunC; M.Ambient = L.Amb; M.Haze = L.Haze; M.SkyTint = L.Sky; M.Sea = L.Sea; M.SeaShallow = L.Shallow; M.SunPower = L.P; M.AmbientPower = L.A; M.HazeThick = L.H; M.Storm = L.Storm;
 		M.Wake = (26.f + 34.f * Flame + 30.f * Dash) * (Now == State::Fallen ? std::max(.15f, 1.f - StateFor) : 1.f) + 1600.f * Dawn * Dawn; return M;
 	}

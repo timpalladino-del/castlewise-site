@@ -73,11 +73,12 @@ namespace Torch
 
 	void Hydra::Fight(Game& G, float Dt)
 	{
-		HydraHead& H = Heads[static_cast<size_t>(Round)]; const Step& P = Plan[Round][Move_]; AttackT += Dt; const float K = AttackT, Hit = P.Warn + Strike; const Vec3 Her(G.X.x, G.Y + 1.f, G.S); const bool bFire = P.What == Attack::LowFire || P.What == Attack::HighFire;
+		HydraHead& H = Heads[static_cast<size_t>(Round)]; Step P = Plan[Round][Move_]; AttackT += Dt; const float K = AttackT, Hit = P.Warn + Strike; const Vec3 Her(G.X.x, G.Y + 1.f, G.S); const bool bFire = P.What == Attack::LowFire || P.What == Attack::HighFire;
+		if (bNarrow && K - Dt > 0.f) P.What = Attack::Bite;                // two lanes at once only when she can step clear to one side: a head must never fall where it said she was safe
 		if (K - Dt <= 0.f)
 		{
-			bStruck = false; bLanded = false; Target = G.Lane; Warn = Warning();
-			if (P.What == Attack::Wide) { Safe = Target == 0 ? (G.Rng.Value() < .5f ? -1 : 1) : Target == -1 ? (G.Rng.Value() < .5f ? 0 : 1) : (G.Rng.Value() < .5f ? 0 : -1); }
+			bStruck = false; bLanded = false; Target = G.Lane; Warn = Warning(); bNarrow = P.What == Attack::Wide && Target != 0; if (bNarrow) P.What = Attack::Bite;
+			if (P.What == Attack::Wide) Safe = G.Rng.Value() < .5f ? -1 : 1;
 			const Swipe Show = P.What == Attack::LowFire ? Swipe::Up : P.What == Attack::HighFire ? Swipe::Down : P.What == Attack::Wide ? (Safe < Target ? Swipe::Left : Swipe::Right) : (Target > 0 ? Swipe::Left : Target < 0 ? Swipe::Right : Swipe::Left);
 			G.Tell(P.What == Attack::LowFire ? "FIRE! JUMP!" : P.What == Attack::HighFire ? "FIRE! SLIDE!" : P.What == Attack::Wide ? "GET TO THE SAFE LANE!" : "LEAVE THE RED LANE!", P.What == Attack::Wide ? "Gold is safe" : "", P.Warn + .1f, Show, 1); G.Say("warn", .8f);
 		}
@@ -91,7 +92,7 @@ namespace Torch
 			if (K > P.Warn + FireFlight + .55f) { ++Move_; AttackT = 0.f; }
 			return;
 		}
-		const float Goal = P.What == Attack::Wide ? -static_cast<float>(Safe) * (Safe == 0 ? 0.f : 1.1f) : static_cast<float>(Target) * Course::LaneWidth;
+		const float Goal = P.What == Attack::Wide ? -static_cast<float>(Safe) * 1.1f : static_cast<float>(Target) * Course::LaneWidth;
 		if (K < P.Warn)
 		{	// rears up over the lane, mouth opening, and holds still just before it falls
 			const float W = Clamp01(K / P.Warn), Hold = W > .75f ? 1.f : 0.f; const Vec3 At(Lerp(Side[Round] * 5.5f, Goal * 1.1f, W * 1.3f), 8.6f + 1.8f * W, G.S + 15.f - 2.f * W + Hold * .8f); Seek(H, At, Vec3(Goal, .8f, G.S + 1.f) - At, 7.f, Dt); H.Jaw = Lerp(H.Jaw, .35f + .65f * W, 8.f * Dt); H.Glow = W * .5f; H.Roll = MoveTowards(H.Roll, 0.f, 2.f * Dt);

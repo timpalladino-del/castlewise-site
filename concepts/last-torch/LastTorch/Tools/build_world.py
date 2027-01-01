@@ -273,7 +273,12 @@ def step_things():
         export(f'SM_Block_{skin}', m)
     for i in range(3): s = (.34, .24, .17)[i]; m = Mesh().box((-s, -s * .8, -s * .9), (s, s * .7, s), 'Marble', MARBLE, s * .35); export(f'SM_Chunk{i}', m, 20)
     m = Mesh(); m.lathe([(.44, 0), (.44, .12), (.32, .2), (.2, .3), (.16, .95), (.24, 1.05)], 'Marble', MARBLE, 20); m.lathe([(.12, 1.02), (.3, 1.1), (.52, 1.34), (.58, 1.46), (.6, 1.52), (.54, 1.52), (.42, 1.38), (.01, 1.3)], 'Bronze', BRONZE, 28); m.lathe([(.56, 1.44), (.64, 1.47), (.65, 1.53), (.57, 1.55), (.53, 1.52)], 'Gold', GOLD, 28); m.lathe([(.36, 1.14), (.42, 1.16), (.47, 1.23), (.44, 1.24)], 'Gold', GOLD, 28); export('SM_Brazier', m)
-    m = Mesh(); m.lathe([(.001, -.26), (.026, -.25), (.024, .1), (.03, .22)], 'Wood', (.34, .20, .11), 12); [m.lathe([(.031, y), (.036, y + .012), (.031, y + .025)], 'Gold', GOLD, 14) for y in (-.18, .05)]; m.lathe([(.03, .20), (.05, .235), (.046, .26), (.085, .35), (.098, .41), (.082, .415), (.05, .36), (.001, .34)], 'Gold', GOLD, 18); [m.put(Mesh().box((-.006, 0, -.012), (.006, .2, .012), 'Gold', GOLD, 0), (.075 * math.sin(t), .25, .075 * math.cos(t)), t, pitch=-.12) for t in np.arange(0, 6.28, 1.047)]; export('SM_Torch', m)
+    m = Mesh(); m.lathe([(.001, -.26), (.026, -.25), (.024, .1), (.03, .22)], 'Wood', (.34, .20, .11), 12); [m.lathe([(.031, y), (.036, y + .012), (.031, y + .025)], 'Gold', GOLD, 14) for y in (-.18, .05)]; m.lathe([(.03, .20), (.05, .235), (.046, .26), (.085, .35), (.098, .41), (.082, .415), (.05, .36), (.001, .34)], 'Gold', GOLD, 18); m.lathe([(.090, .345), (.103, .352), (.103, .366), (.092, .374)], 'Gold', GOLD * .8, 24); m.lathe([(.055, .245), (.064, .255), (.055, .268)], 'Gold', GOLD * .8, 20)
+    for y in np.linspace(-.15, .02, 7): m.lathe([(.027, y - .010), (.0325, y), (.027, y + .010)], 'Wood', np.array([.50, .24, .12]) * (1 if int(round(y * 1000)) % 2 else .8), 12)                       # leather wound round the grip
+    for t in np.arange(0, 6.28, .7854):                              # laurel leaves round the cup, curling out at the tip
+        v = np.linspace(0, 1, 7); w = .030 * np.sin(np.pi * np.clip(v * .92 + .06, 0, 1)) ** .8; rr = .052 + .052 * v + .035 * v ** 3; yy = .25 + .19 * v - .02 * v ** 4; L = np.array([[((r_ + .004 - abs(q) * .006) * math.sin(t) + q * w_ * math.cos(t), y_, (r_ + .004 - abs(q) * .006) * math.cos(t) - q * w_ * math.sin(t)) for q in (-1, 0, 1)] for r_, y_, w_ in zip(rr, yy, w)])
+        m.grid(L, 'Gold', GOLD, flip=False); m.grid(L - [0, .002, 0], 'Gold', GOLD * .6, flip=True)
+    export('SM_Torch', m)
     p = np.array([(.10, .95), (-.42, -.02), (-.04, .02), (-.30, -.95), (.44, .16), (.06, .12), (.42, .95)]) * .8; t = [(0, 1, 2), (0, 2, 5), (0, 5, 6), (2, 3, 4), (2, 4, 5)]; m = Mesh(); q = np.vstack([np.c_[p, np.full(7, -.09)], np.c_[p, np.full(7, .09)]]); m.add(q, t + [(c + 7, b + 7, a + 7) for a, b, c in t], 'Glow', (.45, .90, 1.)); [m.add(np.array([q[i], q[(i + 1) % 7], q[(i + 1) % 7 + 7], q[i + 7]]), [(0, 1, 2), (0, 2, 3), (2, 1, 0), (3, 2, 0)], 'Gold', GOLD) for i in range(7)]; export('SM_Bolt', m, 20)
     m = Mesh(); m.lathe([(.16, -.5), (.2, -.46), (.07, -.36), (.16, -.2), (.34, .12), (.36, .26), (.26, .42), (.12, .5), (.12, .62), (.2, .68), (.17, .7)], 'Gold', GOLD, 26); m.lathe([(.345, .10), (.372, .16), (.372, .22), (.36, .28)], 'Glow', (.1, .9, .8), 26)
     for s in (-1, 1): a = np.linspace(-.3, 2.5, 12); b = np.linspace(0, 6.283, 7); m.grid(np.array([[(s * (.16 + (.2 + .03 * math.cos(k)) * math.sin(t)), .42 + (.2 + .03 * math.cos(k)) * math.cos(t), .03 * math.sin(k)) for k in b] for t in a]), 'Gold', GOLD, flip=s > 0)
@@ -341,6 +346,12 @@ def step_scenery():
         for sg in (-1, 1):
             if rng.random() < .8: X, _, Z, hh = beside('Cliffs', s_ + rng.uniform(-2, 2), sg * 7.3); put('Column' if rng.random() < .6 else 'ColumnBroken', X, H(X, Z) - .05, Z, hh, rng.uniform(.9, 1.12), rng.uniform(-.03, .03), rng.uniform(-.03, .03))
     for X, Z, yaw, s_ in ((86, 205, -2.2, 1.), (64, 338, -2.5, .85), (-2, 312, 2.9, .5), (128, 440, -2.6, 1.3)): put('Temple', X, H(X, Z) - 1.2 * s_, Z, yaw, s_)
+    put('Temple', 25, H(25, -38) - .9, -38, -.59, .95)
+    for X, Z, k in ((3.9, -14.4, 1.), (11.6, -9.2, 1.), (8.2, -22.5, 1.05), (17.5, -16.2, 1.05)): put('Column', X, H(X, Z) - .1, Z, -.59, k)
+    for X, Z in ((1.5, -19), (20, -11), (9, -31), (33, -24)): put('Cypress', X, H(X, Z) - .1, Z, X, 1.3)
+    for X, Z in ((5.6, -12.2), (9.9, -9.4), (2.4, -11.5), (13.5, -13.5)): put('BushPink', X, H(X, Z) - .1, Z, X, .9)
+    n = 5200; x = rng.uniform(-9, 32, n); z = rng.uniform(-34, 2, n); h = land(x, z)[0]; d = near('Cliffs', x, z)[0]; kindp = noise(x, z, 9, 84); path = np.abs((x * .83 + z * .56)) < 1.5
+    for k in np.flatnonzero((d > 5.0) & (h > 20) & ~path)[:2600]: put(('Poppy' if kindp[k] > .2 else 'Daisy' if kindp[k] < -.2 else 'GrassA') if rng.random() < .5 else 'GrassB', x[k], h[k] - .02, z[k], rng.uniform(0, 6.28), rng.uniform(.85, 1.4))
     gx, gz = C['Cliffs']['pos'][-1, 0], C['Cliffs']['pos'][-1, 2] + 64; put('Goddess', gx, H(gx, gz) - .4, gz, math.pi, 1.35)
     put('Colossus', -150, 1, 520, math.pi - .35, 1.)
     for road, kind in (('Ocean', 'GateOcean'), ('Underworld', 'GateUnderworld')): X, Y, Z, hh = beside(road, 46, 0); put(kind, X, Y - .2, Z, hh)

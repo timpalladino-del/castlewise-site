@@ -35,6 +35,6 @@ namespace Torch
 		void Lane(const Game& G, std::vector<FxVertex>& O, float From, float To, float X, float Wide, const Colour& C) const;
 
 		std::vector<Past> Path; std::vector<Bit> Bits; std::vector<Streak> Streaks; std::vector<Ring> Rings;
-		float Clock = 0.f, StreakDebt = 0.f, FlameDebt = 0.f, SlideDebt = 0.f, WakeDebt = 0.f; Random Rng{ 5 };
+		float Clock = 0.f, StreakDebt = 0.f, FlameDebt = 0.f, SlideDebt = 0.f, WakeDebt = 0.f, BeaconDebt = 0.f; Random Rng{ 5 };
 	};
 }

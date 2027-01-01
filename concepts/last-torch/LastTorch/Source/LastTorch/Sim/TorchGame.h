@@ -64,7 +64,8 @@ namespace Torch
 		float ForkShown() const;                                           // 0..1 while the two roads are on offer
 		int ForkLean() const { return X.x < -.8f ? -1 : X.x > .8f ? 1 : 0; }
 		Road Here() const { return Course::At(S, Branch); }
-		Spot Under() const { return Course::Where(S, Branch); }
+		Spot Under() const { Spot P = Course::Where(S, Branch); P.Pos.y += Stand; return P; }
+		bool IsHome() const { return bArrived; }                            // she has reached the beacon
 		Vec3 World(float Across, float Up, float Along) const { return Course::Where(Along, Branch).Local(Across, Up); }
 		Spot SpotOf(const Item& I) const { return Course::On(I.On, I.S - Course::StartOf(I.On)); }
 		bool IsShown(const Item& I) const;
@@ -102,7 +103,7 @@ namespace Torch
 
 		BodyAnimator Body{ Heroine() }; Figure Shown; GriffinPose Pet; CameraView View; std::vector<Event> Events;
 		Move Doing = Move::Run; float Did = 0.f, Takes = 1.f, Pace = 0.f, Slow = 1.f, SlowTo = 1.f, SlowFor = 0.f, Trauma = 0.f, Safe = 0.f, Staggered = 0.f, TorchUp = 1.f; bool bCarried = false; Swipe Queued = Swipe::None; float QueuedFor = 0.f;
-		int Taught[3] = { 0, 0, 0 }; bool bToldEmber = false, bToldFork = false, bToldRoad = false, bArrived = false; uint32_t NextId = 1;
+		int Taught[3] = { 0, 0, 0 }; bool bToldEmber = false, bToldFork = false, bToldRoad = false, bArrived = false, bAblaze = false; float Stand = 0.f; uint32_t NextId = 1;
 		Vec3 PetV; Glide CamX, CamY, CamBack, CamUp, CamFov, CamTurn, LookY, LookAhead; bool bCamSet = false, bDive = false;
 	};
 }
