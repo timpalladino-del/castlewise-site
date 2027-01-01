@@ -224,6 +224,7 @@ void ALastTorchDirector::Step(float Seconds)
 	HandleEvents(Events);
 
 	const bool bPlays = Game.Now == Torch::State::Running || Game.Now == Torch::State::Won, bBoss = Game.Boss.IsOn(); const float Hush = Game.Now == Torch::State::Paused ? .25f : 1.f;
+	if (Pilot && Shots.Num() == 0 && bBoss != bWasBoss) { SoundLog += FString::Printf(TEXT("%.3f %s 1\n"), static_cast<double>(FilmFrame) / 30.0, bBoss ? TEXT("music_boss") : TEXT("music_run")); } bWasBoss = bBoss;
 	RunVolume = Torch::MoveTowards(RunVolume, bBoss ? 0.f : (bPlays ? .55f : .30f) * Hush, Seconds * .5f); BossVolume = Torch::MoveTowards(BossVolume, bBoss ? .62f * Hush : 0.f, Seconds * .5f);
 	if (RunMusic) RunMusic->SetVolumeMultiplier(FMath::Max(.001f, RunVolume));
 	if (BossMusic) BossMusic->SetVolumeMultiplier(FMath::Max(.001f, BossVolume));
@@ -396,7 +397,7 @@ void ALastTorchDirector::ShowDolphins()
 	{
 		const FLeap& L = Leaps[i]; const bool bUp = L.T >= 0.f; if (Dolphins[i]->IsVisible() != bUp) Dolphins[i]->SetVisibility(bUp); if (!bUp) continue;
 		const float K = L.T / 1.25f; const Torch::Spot Here = Torch::Course::Where(L.S, Game.Branch); Torch::Vec3 P = Seaside(L.S, L.X); P.y += 4.1f * FMath::Sin(K * UE_PI) - .7f;
-		Dolphins[i]->SetRelativeTransform(FTransform(TorchToUnreal(Here.Turn()) * FQuat(FVector::RightVector, -FMath::Cos(K * UE_PI) * .95f), TorchToUnreal(P), FVector(1.15f)));
+		Dolphins[i]->SetRelativeTransform(FTransform(TorchToUnreal(Here.Turn()) * FQuat(FVector::RightVector, -FMath::Cos(K * UE_PI) * .95f) * FQuat(FVector::UpVector, UE_HALF_PI), TorchToUnreal(P), FVector(1.15f)));
 	}
 }
 

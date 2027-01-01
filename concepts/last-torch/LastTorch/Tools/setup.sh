@@ -14,7 +14,9 @@ case "$(uname)" in Darwin) platform=Mac; editor="$ue/Engine/Binaries/Mac/UnrealE
 mkdir -p "$here/Saved/Logs"
 
 # NO_BUILD=1 or NO_ART=1 skips a step that has not changed.
-[ -n "${NO_BUILD:-}" ] || "$build" LastTorchEditor "$platform" Development "$project" -waitmutex -NoHotReload -NoHotReloadFromIDE
+if [ -z "${NO_BUILD:-}" ]; then
+"$build" LastTorchEditor "$platform" Development "$project" -waitmutex -NoHotReload -NoHotReloadFromIDE > "$here/Saved/Logs/build.log" 2>&1 || { grep -E "error|Error" "$here/Saved/Logs/build.log" | head -40; exit 1; }
+echo "built"; fi
 if [ -z "${NO_ART:-}" ]; then
 mkdir -p "$here/ArtSource/Audio" "$here/Intermediate"; c++ -std=c++17 -O2 "$here/Tools/make_audio.cpp" "$here/Source/LastTorch/Sim/TorchSynth.cpp" -o "$here/Intermediate/make_audio"; "$here/Intermediate/make_audio" "$here/ArtSource/Audio" > /dev/null
 "$editor" "$project" -run=pythonscript -script="$here/Content/Python/torch_build_content.py" -unattended -nosplash -AllowCommandletRendering -stdout -FullStdOutLogOutput > "$here/Saved/Logs/content.log" 2>&1 || true

@@ -108,7 +108,7 @@ private:
 	FDelegateHandle ActivationHandle;
 	uint32 Frame = 0;
 	int32 MissingAssets = 0;
-	float RunVolume = 0.f, BossVolume = 0.f;
+	float RunVolume = 0.f, BossVolume = 0.f; bool bWasBoss = false;
 
 	TUniquePtr<Torch::AutoPilot> Pilot;                                       // -TorchFilm=<seconds>: play itself and save every frame at 30 a second
 	TArray<float> Shots;                                                      // -TorchShots=1.5+7+14: play itself and save these moments only
