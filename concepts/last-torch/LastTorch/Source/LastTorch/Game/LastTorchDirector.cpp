@@ -142,7 +142,7 @@ void ALastTorchDirector::BuildWorld()
 		TArray<FString> W; if (L.ParseIntoArrayWS(W) != 8) continue;
 		auto N = [&W](int32 i) { return FCString::Atof(*W[i]); };
 		const FQuat Turn = FQuat(FVector::UpVector, FMath::DegreesToRadians(N(4))) * FQuat(FVector::RightVector, FMath::DegreesToRadians(N(5))) * FQuat(FVector::ForwardVector, FMath::DegreesToRadians(N(6)));
-		Kinds.FindOrAdd(W[0]).Add(FTransform(Turn, TorchToUnreal({ N(1), N(2), N(3) }), FVector(N(7))));
+		Kinds.FindOrAdd(W[0]).Add(FTransform(Turn, TorchToUnreal(Torch::Vec3(N(1), N(2), N(3))), FVector(N(7))));
 	}
 	int32 Total = 0;
 	for (const TPair<FString, TArray<FTransform>>& K : Kinds)
