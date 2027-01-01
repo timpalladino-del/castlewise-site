@@ -132,7 +132,8 @@ void ALastTorchDirector::BuildWorld()
 {
 	const FString Data = FPaths::ProjectContentDir() / TEXT("LastTorch/Data");
 	TArray<FString> Lines; FFileHelper::LoadFileToStringArray(Lines, *(Data / TEXT("World.txt")));
-	for (const FString& L : Lines) if (!L.IsEmpty()) { UStaticMeshComponent* C = NewMesh(L); if (L == TEXT("SM_Sky")) { Sky = C; Sky->TranslucencySortPriority = -10; } }
+	for (const FString& L : Lines) if (!L.IsEmpty()) { UStaticMeshComponent* C = NewMesh(L); if (L == TEXT("SM_Sky")) { Sky = C; Sky->TranslucencySortPriority = -10; } if (L == TEXT("SM_Road_Ocean_End")) RoadEnds[0] = C; if (L == TEXT("SM_Road_Underworld_End")) RoadEnds[1] = C; }
+	if (!RoadEnds[0] || !RoadEnds[1]) { MissingAssets++; UE_LOG(LogLastTorch, Error, TEXT("World.txt does not name the ends of the two roads")); }
 	if (!Sky) { MissingAssets++; UE_LOG(LogLastTorch, Error, TEXT("World.txt does not name the sky")); }
 
 	Lines.Reset(); FFileHelper::LoadFileToStringArray(Lines, *(Data / TEXT("Scenery.txt")));
@@ -360,6 +361,7 @@ void ALastTorchDirector::ShowItems()
 		else Size = FMath::Clamp((Game.S + 205.f - I.S) / 12.f, .05f, 1.f);      // far ones grow out of the ground instead of popping up
 		V->Meshes[0]->SetRelativeTransform(FTransform(Turn, TorchToUnreal(Here.Local(I.X, I.Y + Lift)), FVector(Size)));
 	}
+	for (int32 i = 0; i < 2; ++i) if (RoadEnds[i]) RoadEnds[i]->SetVisibility(!Game.bChosen || Game.Branch == (i ? Torch::Road::Underworld : Torch::Road::Ocean));      // where the roads grow together, only hers is there
 	TArray<TPair<float, FVector>, TInlineAllocator<8>> Lit; const float Blaze = FMath::Min(1.f, Game.Dawn * 8.f); if (Blaze > 0.f) Lit.Add({ 3.f * Blaze, TorchToUnreal(Game.World(0.f, 9.2f, Torch::Course::BeaconAt)) });
 	for (int32 k = 0; k < static_cast<int32>(Game.Braziers.size()); ++k)
 	{

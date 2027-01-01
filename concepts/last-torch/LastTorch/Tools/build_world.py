@@ -164,14 +164,17 @@ TINT = {'Cliffs': (1, 1, 1), 'Ocean': (.86, 1, 1), 'Underworld': (.50, .44, .66)
 def step_roads():
     for name in KEYS:
         c = C[name]; L = (len(c['pos']) - 1) * course.STEP; s = np.arange(0, L + .01, 1.); P = np.array([np.interp(s, np.arange(len(c['pos'])) * course.STEP, c['pos'][:, k]) for k in range(3)]).T; h = np.interp(s, np.arange(len(c['pos'])) * course.STEP, c['heading']); R = np.c_[np.cos(h), 0 * h, -np.sin(h)]; t = np.array(TINT[name]); rng = np.random.default_rng(5); m = Mesh()
-        prof = np.array([(-4.45, .02), (-3, .03), (-1.1, .05), (1.1, .05), (3, .03), (4.45, .02)]); G = P[:, None] + R[:, None] * prof[None, :, :1] + np.array([0, 1, 0]) * prof[None, :, 1:]; shade = .93 + .07 * noise(s[:, None] + 0 * prof[:, 0], prof[:, 0][None] * 3 + 0 * s[:, None], 9, 3); fade = sm(8, 60, s)[:, None, None] if name in ('Ocean', 'Underworld') else 1.; G[..., 1] -= (.02 * (1 - fade[..., 0]) if name == 'Underworld' else 0); m.grid(G, 'Road', shade[..., None] * (1 - fade + t * fade), np.stack([np.broadcast_to(prof[:, 0] / 6.6, G.shape[:2]), np.broadcast_to(s[:, None] / 6.6, G.shape[:2])], -1))
+        prof = np.array([(-4.45, .02), (-3, .03), (-1.1, .05), (1.1, .05), (3, .03), (4.45, .02)]); G = P[:, None] + R[:, None] * prof[None, :, :1] + np.array([0, 1, 0]) * prof[None, :, 1:]; shade = .93 + .07 * noise(s[:, None] + 0 * prof[:, 0], prof[:, 0][None] * 3 + 0 * s[:, None], 9, 3); fade = (sm(8, 60, s) * (1 - sm(L - 75, L - 8, s)))[:, None, None] if name in ('Ocean', 'Underworld') else 1.; both = {'Ocean': 'Underworld', 'Underworld': 'Ocean'}.get(name)
+        if name == 'Ocean': d_, y_, a_ = near(both, G[..., 0].ravel(), G[..., 2].ravel()); hi = (d_ < 4.6) & (a_ < 120) & (G[..., 1].ravel() > y_ + .04); G[..., 1] = np.where(hi, (G[..., 1].ravel() + y_) / 2 + .01, G[..., 1].ravel()).reshape(G.shape[:2])
+        cut = s[(s > L / 2) & (near(both, P[:, 0], P[:, 2])[0] < 10.)][0] if both else 1e9        # from here the two roads grow together; this piece is only shown to who came this way
+        G[..., 1] -= (.02 * (1 - fade[..., 0]) if name == 'Underworld' else 0); m.grid(G, 'Road', shade[..., None] * (1 - fade + t * fade + (np.array(TINT['Causeway']) - 1) * (sm(L - 75, L - 8, s)[:, None, None] if both else 0)), np.stack([np.broadcast_to(prof[:, 0] / 6.6, G.shape[:2]), np.broadcast_to(s[:, None] / 6.6, G.shape[:2])], -1))
         for sg in (-1, 1):                                          # kerb stones, each a little different, a few missing on the land roads
             a = 0.
             while a < L - 1.5:
                 n = rng.uniform(1.3, 2.3); b = min(L, a + n); mid = (a + b) / 2
                 kp = np.array([np.interp(mid, s, P[:, 0]) + math.cos(np.interp(mid, s, h)) * sg * 4.68, np.interp(mid, s, P[:, 2]) - math.sin(np.interp(mid, s, h)) * sg * 4.68]); other = min(TREE[q].query(kp)[0] for q in KEYS if q != name)
                 if other > 5.0 and (name in ('Ocean', 'Causeway') or rng.random() > .18):
-                    q = np.array([np.interp(mid, s, P[:, k]) for k in range(3)]); hh = np.interp(mid, s, h); st = Mesh().box((-.34, -.5, -n / 2 + .03), (.34, .24 + rng.uniform(-.06, .08), n / 2 - .03), 'Marble', np.array([.93, .89, .80]) * t * rng.uniform(.86, 1.05), .07); m.put(st, q + np.array([math.cos(hh), 0, -math.sin(hh)]) * sg * (4.68 + rng.uniform(-.04, .07)), hh + rng.uniform(-.03, .03), roll=rng.uniform(-.04, .04), pitch=-math.asin(np.clip(np.interp(mid, np.arange(len(c['slope'])) * course.STEP, c['slope']), -.6, .6)))
+                    q = np.array([np.interp(mid, s, P[:, k]) for k in range(3)]); hh = np.interp(mid, s, h); st = Mesh().box((-.34, -.5, -n / 2 + .03), (.34, .24 + rng.uniform(-.06, .08), n / 2 - .03), 'Marble', np.array([.93, .89, .80]) * (t + (np.array(TINT['Causeway']) - t) * (sm(L - 75, L - 8, mid) if both else 0)) * rng.uniform(.86, 1.05), .07); m.put(st, q + np.array([math.cos(hh), 0, -math.sin(hh)]) * sg * (4.68 + rng.uniform(-.04, .07)), hh + rng.uniform(-.03, .03), roll=rng.uniform(-.04, .04), pitch=-math.asin(np.clip(np.interp(mid, np.arange(len(c['slope'])) * course.STEP, c['slope']), -.6, .6)))
                 a = b
         if name in ('Ocean', 'Causeway'):                            # a stone viaduct with round arches, down into the sea
             span, pier, col = 14., 3.2, np.array([.92, .90, .84]) * t; a0 = 42. if name == 'Ocean' else 6.; end = L if name == 'Ocean' else L - 40
@@ -183,9 +186,9 @@ def step_roads():
                 lo = p - up * drop[:, None]; m.grid(np.stack([lo[seg] - r[seg] * 4.55, lo[seg] + r[seg] * 4.55]), 'Rock', col * .55, away=p.mean(0) + up * 20)
                 for i, f in ((0, 1), (1, 0)): e = p[i] - up * (.3 if i == 0 else drop[1]); w = np.array([e - r[i] * 4.55, e + r[i] * 4.55, (e + r[i] * 5.05) * [1, 0, 1] + [0, -9, 0], (e - r[i] * 5.05) * [1, 0, 1] + [0, -9, 0]]); m.add(w, [(0, 1, 2), (0, 2, 3)], 'Rock', col * .7, away=p[:2].mean(0) * [1, 0, 1])
         # long roads are cut into pieces so that what is behind is not drawn
-        V, T, U, K, M_, N = m.done(); z = V[T].mean(1)[:, 2]; z0 = P[0, 2]
-        for i in range(int((P[-1, 2] - z0) // 170) + 1):
-            o = Mesh(); on = (z >= z0 + 170 * i - (1e9 if i == 0 else 0)) & (z < z0 + 170 * (i + 1) + (1e9 if i == int((P[-1, 2] - z0) // 170) else 0))
+        V, T, U, K, M_, N = m.done(); mid_ = V[T].mean(1); z = mid_[:, 2]; z0 = P[0, 2]; end_ = TREE[name].query(mid_[:, [0, 2]])[1] * course.STEP * .1 >= cut
+        for i in list(range(int((P[-1, 2] - z0) // 170) + 1)) + (['End'] if both else []):
+            o = Mesh(); on = end_ if i == 'End' else ~end_ & (z >= z0 + 170 * i - (1e9 if i == 0 else 0)) & (z < z0 + 170 * (i + 1) + (1e9 if i == int((P[-1, 2] - z0) // 170) else 0))
             for j, mt in enumerate(m.mats):
                 tt = T[on & (M_ == j)]
                 if len(tt): u_, inv = np.unique(tt, return_inverse=True); o.add(V[u_], inv.reshape(-1, 3), mt, K[u_], U[u_])
@@ -368,7 +371,7 @@ def step_scenery():
         for _ in range(int(r / 2.4)): a, q = rng.uniform(0, 6.28), r * .62 * math.sqrt(rng.random()); X, Z = ix + q * math.cos(a), iz + q * math.sin(a); put(rng.choice(['Cypress', 'Olive', 'Cypress']), X, H(X, Z) - .3, Z, rng.uniform(0, 6.28), rng.uniform(1.2, 2.2))
         if r > 36: put('Temple', ix, H(ix, iz) - 1, iz, math.atan2(33 - ix, 1000 - iz), .7 + r / 110)
     # the sea road
-    for s_, k in ((118, 19.), (196, 21.), (266, 19.), (322, 20.)): X, Y, Z, hh = beside('Ocean', s_, 0); put('Coral', X, Y - 4.2, Z, hh, k)
+    for s_, k in ((118, 38.), (206, 42.), (296, 39.)): X, Y, Z, hh = beside('Ocean', s_, 0); put('Coral', X, Y - 4.6, Z, hh, k)       # Tools/check_world.py knows whether the camera fits through
     for _ in range(54): s_ = rng.uniform(70, 360); o = rng.uniform(9, 46) * rng.choice([-1, 1]); X, _, Z, hh = beside('Ocean', s_, o); h = H(X, Z); put('Coral' if rng.random() < .45 else 'Boulder', X, -2.2, Z, rng.uniform(0, 6.28), rng.uniform(4, 11)) if h < -3 else None
     # the underworld: crystals along the foot of the walls, bigger ones high up, and bridges of rock overhead
     for _ in range(190): s_ = rng.uniform(40, 366); o = (7.2 + abs(rng.normal()) * 3.4) * rng.choice([-1, 1]); X, Y, Z, hh = beside('Underworld', s_, o); put('Crystal', X, min(H(X, Z), Y + 3) - .15, Z, rng.uniform(0, 6.28), rng.uniform(.8, 3.1), 0, -np.sign(o) * rng.uniform(-.1, .35))

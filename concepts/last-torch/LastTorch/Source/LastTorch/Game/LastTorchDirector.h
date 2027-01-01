@@ -86,6 +86,7 @@ private:
 	UPROPERTY() TObjectPtr<UPointLightComponent> TorchLight;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> FireLights;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Sky;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> RoadEnds[2];
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> TorchMesh;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> FxMesh;
 	UPROPERTY() TObjectPtr<UTorchFigure> Hero;

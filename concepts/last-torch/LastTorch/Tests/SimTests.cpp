@@ -93,8 +93,15 @@ static void Soak(int From, int To)
 	}
 }
 
+/// Where the eye and the runner go, for Tools/check_world.py
+static void PrintPath(Road B)
+{
+	Game G; G.Begin(); AutoPilot A(B); for (int i = 0; i < 60 * 220 && !(G.Now == State::Won && G.StateFor > 6.f && G.IsHome()) && G.Now != State::Fallen; ++i) { A.Drive(G, 1 / 60.f); G.Tick(1 / 60.f); G.TakeEvents(); const Vec3 E = G.Camera().Pos; const Spot U = G.Under(); if (i % 3 == 0) std::printf("%.2f %.3f %.3f %.3f %.3f %.3f %.3f %.4f %.4f\n", static_cast<double>(G.S), static_cast<double>(E.x), static_cast<double>(E.y), static_cast<double>(E.z), static_cast<double>(U.Pos.x), static_cast<double>(U.Pos.y), static_cast<double>(U.Pos.z), static_cast<double>(U.Right.x), static_cast<double>(U.Right.z)); }
+}
+
 int main(int N, char** V)
 {
+	if (N == 3 && !std::strcmp(V[1], "path")) { PrintPath(std::strcmp(V[2], "ocean") ? Road::Underworld : Road::Ocean); return 0; }
 	{ std::ifstream F("Tools/advances.txt"); int f, c, M = 0; float w; while (F >> f >> c >> w) { Wide[static_cast<size_t>(f)][static_cast<size_t>(c)] = w; ++M; } CHECK(M > 150, "letter widths are missing"); }
 	if (N == 4 && !std::strcmp(V[1], "soak")) Soak(std::atoi(V[2]), std::atoi(V[3]));
 	else if (N == 2 && !std::strcmp(V[1], "ocean")) { WholeRun(Road::Ocean, 1 / 60.f); WholeRun(Road::Ocean, 1 / 30.f); }

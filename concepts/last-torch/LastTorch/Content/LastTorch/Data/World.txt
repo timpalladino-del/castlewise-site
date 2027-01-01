@@ -30,7 +30,9 @@ SM_Road_Cliffs_1
 SM_Road_Cliffs_2
 SM_Road_Ocean_0
 SM_Road_Ocean_1
+SM_Road_Ocean_End
 SM_Road_Underworld_0
 SM_Road_Underworld_1
+SM_Road_Underworld_End
 SM_Sea
 SM_Sky

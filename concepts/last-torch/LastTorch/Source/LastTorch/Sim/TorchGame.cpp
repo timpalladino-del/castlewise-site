@@ -194,7 +194,7 @@ namespace Torch
 		case State::Won:
 		{
 			const float Left = std::max(0.f, StopAt - S); Pace = std::min(Pace, Left * 2.2f + .4f); S += std::min(Left, Pace * Dt); X.To(0.f, 8.f, Dt); Dash = MoveTowards(Dash, 0.f, Dt * 1.5f); if (Doing != Move::Cheer) TickMoves(Dt); else Did += Dt;
-			Stand = 1.8f * Clamp01((9.7f - (Course::BeaconAt - S)) / 4.6f);                            // up the beacon's steps
+			Stand = 1.8f * Clamp01((10.5f - (Course::BeaconAt - S)) / 4.5f);                            // up the beacon's steps
 			if (Left < .25f && !bArrived) { bArrived = true; StateFor = 0.f; Act(Move::Cheer, 99.f); Y = 0.f; Say("whoosh"); }
 			if (bArrived && !bAblaze && StateFor > .6f)
 			{	// the flame has leapt from her torch into the bowl
@@ -266,7 +266,7 @@ namespace Torch
 		static const Look Sea = { { -.42f, .50f, .75f }, { 1.f, .86f, .66f }, { .55f, .80f, .95f }, { .72f, .80f, .88f }, { .95f, 1.f, 1.05f }, { .03f, .40f, .52f }, { .25f, .92f, .86f }, 1.05f, 1.1f, .8f, .05f };
 		static const Look Deep = { { -.25f, .75f, .61f }, { .62f, .60f, 1.f }, { .70f, .62f, .84f }, { .36f, .27f, .48f }, { .62f, .50f, .80f }, { .08f, .16f, .30f }, { .22f, .50f, .66f }, .42f, 1.05f, 2.2f, .7f };
 		static const Look Night = { { .28f, .46f, .84f }, { .70f, .78f, 1.f }, { .42f, .52f, .80f }, { .26f, .32f, .48f }, { .80f, .86f, 1.f }, { .02f, .14f, .22f }, { .10f, .42f, .50f }, .62f, .95f, 1.15f, 1.f };
-		static const Look Morning = { { -.20f, .30f, -.93f }, { 1.f, .84f, .58f }, { .80f, .84f, 1.f }, { 1.f, .80f, .64f }, { 1.05f, 1.02f, 1.f }, { .05f, .40f, .52f }, { .30f, .90f, .84f }, 1.25f, 1.3f, .7f, 0.f };
+		static const Look Morning = { { -.20f, .30f, -.93f }, { 1.f, .84f, .58f }, { .80f, .84f, 1.f }, { 1.f, .80f, .64f }, { 1.05f, 1.02f, 1.f }, { .05f, .40f, .52f }, { .30f, .90f, .84f }, .82f, 1.0f, .7f, 0.f };
 		auto Mix = [](const Look& A, const Look& B, float K) { Look M; M.Sun = Lerp(A.Sun, B.Sun, K); M.SunC = Lerp(A.SunC, B.SunC, K); M.Amb = Lerp(A.Amb, B.Amb, K); M.Haze = Lerp(A.Haze, B.Haze, K); M.Sky = Lerp(A.Sky, B.Sky, K); M.Sea = Lerp(A.Sea, B.Sea, K); M.Shallow = Lerp(A.Shallow, B.Shallow, K); M.P = Lerp(A.P, B.P, K); M.A = Lerp(A.A, B.A, K); M.H = Lerp(A.H, B.H, K); M.Storm = Lerp(A.Storm, B.Storm, K); return M; };
 		Look L = Mix(Gold, bChosen && Branch == Road::Underworld ? Deep : Sea, Smooth01((S - Course::ForkAt - 6.f) / 90.f)); L = Mix(L, Night, Smooth01((S - Course::MergeAt + 50.f) / 90.f)); L = Mix(L, Morning, Smooth01(Dawn)); if (Now == State::Title) L.SunC = { 1.f, .95f, .88f };
 		Mood M; M.SunTo = Unit(L.Sun); M.Sun = L.SunC; M.Ambient = L.Amb; M.Haze = L.Haze; M.SkyTint = L.Sky; M.Sea = L.Sea; M.SeaShallow = L.Shallow; M.SunPower = L.P; M.AmbientPower = L.A; M.HazeThick = L.H; M.Storm = L.Storm;
