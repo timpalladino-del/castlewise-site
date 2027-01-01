@@ -19,7 +19,7 @@ namespace Torch
 		for (int i = 0; i < Count; ++i)
 		{
 			Bit B; B.bGlow = false; B.P = At + Vec3(Rng.Range(-.15f, .15f), .05f, Rng.Range(-.15f, .15f)) * std::sqrt(Big); B.V = Drift + Vec3(Rng.Range(-1.8f, 1.8f), Rng.Range(.3f, 1.5f), Rng.Range(-1.8f, 1.8f)) * Big;
-			B.Life = Rng.Range(.38f, .65f) * std::pow(Big, .35f); B.Size = Rng.Range(.05f, .10f) * Big; B.Grow = Rng.Range(.30f, .60f) * Big; B.Drag = 3.f; B.A = C.WithAlpha(Rng.Range(.22f, .42f)); B.B = C.WithAlpha(0.f); Bits.push_back(B);
+			B.Life = Rng.Range(.38f, .65f) * std::pow(Big, .35f); B.Size = Rng.Range(.05f, .10f) * Big; B.Grow = Rng.Range(.30f, .60f) * Big; B.Drag = 3.f; B.A = C.WithAlpha(Rng.Range(.12f, .26f)); B.B = C.WithAlpha(0.f); Bits.push_back(B);
 		}
 	}
 
@@ -59,7 +59,7 @@ namespace Torch
 			if (N == "ember") { Sparks(E.Pos, 9, 3.2f, .05f, .38f, Gold, Orange, -2.f, Ride * .75f); }
 			else if (N == "step") Dust(E.Pos, V > .8f ? 4 : 2, .5f * V + .2f, F.Ahead * -1.f, Stone);
 			else if (N == "land") { Dust(E.Pos, static_cast<int>(16 * V), 1.3f * V, Ride * .2f, Stone); Rings.push_back({ E.Pos + Up * .05f, 0.f, .4f, 1.9f * V, Gold.WithAlpha(.4f), true }); }
-			else if (N == "break") { Dust(E.Pos, 18, 2.1f * V, Ride * .5f, Stone); Sparks(E.Pos, 26, 10.f * V, .08f, .5f, G.IsDashing() ? White : Gold, G.IsDashing() ? Cyan : Orange, 9.f, Ride * .6f); if (G.IsDashing()) Rings.push_back({ E.Pos, 0.f, .35f, 3.2f, Cyan.WithAlpha(.9f), false }); }
+			else if (N == "break") { Dust(E.Pos, G.IsDashing() ? 7 : 14, 1.7f * V, Ride * .5f, Stone); Sparks(E.Pos, 26, 10.f * V, .08f, .5f, G.IsDashing() ? White : Gold, G.IsDashing() ? Cyan : Orange, 9.f, Ride * .6f); if (G.IsDashing()) Rings.push_back({ E.Pos, 0.f, .35f, 3.2f, Cyan.WithAlpha(.9f), false }); }
 			else if (N == "crash") { Dust(E.Pos, 34, 2.6f * V, Vec3(), Stone); Sparks(E.Pos, 30, 11.f, .09f, .6f, Gold, Orange, 14.f, Vec3()); Rings.push_back({ E.Pos + Up * .1f, 0.f, .6f, 5.f * V, Stone.WithAlpha(.55f), true }); }
 			else if (N == "splash") Splash(E.Pos, V);
 			else if (N == "bolt") { Sparks(E.Pos, 40, 11.f, .09f, .5f, White, Cyan, 0.f, Ride * .8f); Rings.push_back({ E.Pos, 0.f, .45f, 4.2f, Cyan, false }); Rings.push_back({ E.Pos, -.06f, .5f, 2.8f, Gold, false }); }

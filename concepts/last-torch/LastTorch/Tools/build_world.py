@@ -121,7 +121,7 @@ def outwards(P, T, N, M, slots):
 PAINTED = ('Goddess', 'Colossus', 'Temple', 'Olive', 'Boulder', 'Coral', 'Dolphin')
 
 def export(name, m, smooth=42, weld=True):
-    P, T, U, K, M, N = m.done(); T = outwards(P, T, N, M, m.mats) if name != 'SM_Crystal' else T; slots = list(m.mats); scene(); me = bpy.data.meshes.new(name)
+    P, T, U, K, M, N = m.done(); T = outwards(P, T, N, M, m.mats) if name != 'SM_Crystal' else T; slots = [x + '_Near' if x in ('Marble', 'Bronze', 'Gold', 'Glow', 'Glass', 'Leaf') and name.startswith(('SM_Low', 'SM_High', 'SM_Block', 'SM_Gate')) else x for x in m.mats]; scene(); me = bpy.data.meshes.new(name)
     if weld and np.isnan(N).all():                                   # join what touches, so light runs smoothly over it
         key = np.round(np.c_[P, U, K] / [2e-3] * 3 + [1e-4] * 5 + [1e-2] * 3).astype(np.int64) if False else np.round(np.c_[P / 1e-3, U / 1e-3, K / .01]).astype(np.int64); _, i, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); P, U, K, N, T = P[i], U[i], K[i], N[i], inv[T]
     ok = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2]); T, M = T[ok], M[ok]; np.savez(os.path.join(WORK, 'mesh_' + name + '.npz'), pos=P.astype(np.float32), tri=T.astype(np.int32), uv=U.astype(np.float32), col=K.astype(np.float32), mat=M.astype(np.int8), slots=slots)
@@ -247,26 +247,32 @@ def step_things():
     z = np.load(os.path.join(WORK, 'mesh_SM_Crystal.npz')); gem = Mesh().add(z['pos'], z['tri'], 'Crystal', uv=z['uv'])
     crystal = lambda m, at, h, lean, tw: m.put(gem, (at[0], at[1] - h * .06, at[2]), tw, h, roll=lean)
     for skin, col in (('Cliffs', MARBLE), ('Ocean', np.array([.66, .84, .84])), ('Underworld', np.array([.46, .42, .60]))):
-        # jump it: a fallen column right across the road
+        paint, trim = {'Cliffs': (np.array([.74, .22, .13]), np.array([.13, .30, .52])), 'Ocean': (np.array([.07, .40, .52]), np.array([.98, .46, .32])), 'Underworld': (np.array([.30, .20, .46]), np.array([.72, .40, .96]))}[skin]
+        # jump it: a fallen painted column right across the road
         m = Mesh(); x = -W
-        for L in (2.9, 2.7, 2.8): m.put(drum(L - .05, .42 + rng.uniform(-.02, .02), col * rng.uniform(.94, 1.04)), (x + L / 2, .41, rng.uniform(-.06, .06)), rng.uniform(-.03, .03), pitch=rng.uniform(0, 3)); x += L
+        for j, L in enumerate((2.9, 2.7, 2.8)):
+            for e, c in ((-L / 2 + .22, 'Gold'), (L / 2 - .22, 'Gold')): m.put(Mesh().lathe([(.40, -.07), (.455, -.05), (.455, .05), (.40, .07)], c, GOLD, 32, axis='x'), (x + L / 2 + e, .41, 0))
+            m.put(drum(L - .05, .42 + rng.uniform(-.02, .02), (paint if j != 1 else col) * rng.uniform(.94, 1.04)), (x + L / 2, .41, rng.uniform(-.06, .06)), rng.uniform(-.03, .03), pitch=rng.uniform(0, 3)); x += L
         rubble(m, 9, -W, W, (.07, .17), col=col)
         if skin == 'Ocean': [m.put(Mesh().lathe([(.05, 0), (.07, .25), (.13, .42), (.10, .5)], 'Glow', np.array(c), 8), (rng.uniform(-W, W), .68, rng.uniform(-.25, .25)), 0, rng.uniform(.5, 1.), roll=rng.uniform(-.6, .6)) for c in ((1, .35, .30), (1, .55, .25), (.95, .3, .6)) * 3]
         if skin == 'Underworld': [crystal(m, (rng.uniform(-W, W), .3, rng.uniform(-.4, .4)), rng.uniform(.5, .8), rng.uniform(-.4, .4), rng.uniform(0, 6)) for _ in range(7)]
         export(f'SM_Low_{skin}', m)
         # slide under it: a ruined gate whose beam is at head height
-        m = Mesh(); [m.put(column(2.16, .34), (s * (W + .15), 0, 0), .0, tint=col / MARBLE) for s in (-1, 1)]; m.box((-W - .7, 1.52, -.38), (-.06, 2.18, .38), 'Marble', col, .06); m.box((.02, 1.50, -.36), (W + .7, 2.17, .40), 'Marble', col * .97, .06); m.box((-W - .85, 2.19, -.52), (W + .85, 2.38, .52), 'Marble', col * 1.03, .06)
-        for i in range(13): x = -W + .2 + i * (2 * W - .4) / 12; m.box((x - .11, 1.62, -.44), (x + .11, 2.14, -.36), 'Marble', col * .86, .02)
+        m = Mesh(); [m.put(column(2.16, .34), (s * (W + .15), 0, 0), .0, tint=col / MARBLE) for s in (-1, 1)]; m.box((-W - .7, 1.52, -.38), (-.06, 2.18, .38), 'Marble', paint * .96, .06); m.box((.02, 1.50, -.36), (W + .7, 2.17, .40), 'Marble', paint, .06); m.box((-W - .85, 2.19, -.52), (W + .85, 2.38, .52), 'Marble', col * 1.03, .06)
+        for i in range(13): x = -W + .2 + i * (2 * W - .4) / 12; m.box((x - .11, 1.62, -.44), (x + .11, 2.14, -.36), 'Gold' if i % 2 == 0 else 'Marble', GOLD if i % 2 == 0 else trim, .02)
         if skin != 'Cliffs': c = {'Ocean': (.2, .95, .9), 'Underworld': (.66, .36, 1.)}[skin]; [(m.box((x - .025, 1.5 - d, -.03), (x + .025, 1.55, .03), 'Bronze', BRONZE * .7, 0), m.put(Mesh().lathe([(.02, -.14), (.11, 0), (.02, .14)], 'Glow', c, 6), (x, 1.44 - d, -.3))) for x, d in ((-3.2, .05), (-1.6, .0), (0, .07), (1.6, .0), (3.2, .05))]
         else: [leaves(m, np.array([(x + rng.uniform(-.25, .25), 2.34 - abs(rng.normal()) * .30, -.42 + rng.uniform(-.06, .03)) for _ in range(34)]), np.tile([0, .3, -1.], (34, 1)), .16, [np.array([.22, .46, .14]) * rng.uniform(.7, 1.3) for _ in range(34)], rng) for x in (-3.4, -1.2, 2.6)]
         export(f'SM_High_{skin}', m)
         # go round it: what is left of a column and a broken statue block, one lane wide
         m = Mesh()
         if skin == 'Underworld': [crystal(m, (x, 0, zz), h, l, rng.uniform(0, 6)) for x, zz, h, l in ((0, .05, 2.3, .03), (-.52, -.12, 1.35, .22), (.55, -.1, 1.45, -.2))]; rubble(m, 8, -.95, .95, (.14, .28), col=col)
-        else: m.box((-.92, 0, -.62), (.92, .78, .62), 'Marble', col, .08); m.box((-.80, .8, -.5), (.80, .98, .5), 'Marble', col * 1.04, .05); m.put(drum(1.05, .50, col), (-.22, 1.50, 0), 0, roll=1.5708); m.put(drum(.9, .34, col * .95), (.62, .34, -.84), .5); rubble(m, 8, -1., 1., (.10, .24), col=col); m.box((-.55, .25, -.66), (.55, .55, -.6), 'Gold' if skin == 'Cliffs' else 'Glow', GOLD if skin == 'Cliffs' else (.2, .9, .85), .02)
+        else:
+            m.box((-.92, 0, -.62), (.92, .78, .62), 'Marble', paint, .08); m.box((-.97, .10, -.67), (.97, .18, .67), 'Gold', GOLD, .02); m.box((-.97, .66, -.67), (.97, .74, .67), 'Gold', GOLD, .02); m.box((-.80, .8, -.5), (.80, .98, .5), 'Marble', col * 1.04, .05)
+            m.put(drum(1.05, .50, col), (-.22, 1.50, 0), 0, roll=1.5708); m.put(drum(.9, .34, trim), (.62, .34, -.84), .5); rubble(m, 8, -1., 1., (.10, .24), col=col)
+            face = Mesh().lathe([(.02, .10), (.12, .09), (.14, .04), (.30, .03), (.31, .06), (.36, .05), (.38, 0)], 'Gold', GOLD, 28); [face.put(Mesh().box((-.018, 0, .14), (.018, .07, .29), 'Gold', GOLD, 0), (0, 0, 0), t) for t in np.arange(0, 6.28, .5236)]; m.put(face, (0, .42, -.62), 0, pitch=-1.5708)          # a bronze shield leaning on it
         export(f'SM_Block_{skin}', m)
     for i in range(3): s = (.34, .24, .17)[i]; m = Mesh().box((-s, -s * .8, -s * .9), (s, s * .7, s), 'Marble', MARBLE, s * .35); export(f'SM_Chunk{i}', m, 20)
-    m = Mesh(); m.lathe([(.44, 0), (.44, .12), (.32, .2), (.2, .3), (.16, .95), (.24, 1.05)], 'Marble', MARBLE, 20); m.lathe([(.12, 1.02), (.3, 1.1), (.52, 1.34), (.58, 1.46), (.6, 1.52), (.54, 1.52), (.42, 1.38), (.01, 1.3)], 'Bronze', BRONZE, 24); export('SM_Brazier', m)
+    m = Mesh(); m.lathe([(.44, 0), (.44, .12), (.32, .2), (.2, .3), (.16, .95), (.24, 1.05)], 'Marble', MARBLE, 20); m.lathe([(.12, 1.02), (.3, 1.1), (.52, 1.34), (.58, 1.46), (.6, 1.52), (.54, 1.52), (.42, 1.38), (.01, 1.3)], 'Bronze', BRONZE, 28); m.lathe([(.56, 1.44), (.64, 1.47), (.65, 1.53), (.57, 1.55), (.53, 1.52)], 'Gold', GOLD, 28); m.lathe([(.36, 1.14), (.42, 1.16), (.47, 1.23), (.44, 1.24)], 'Gold', GOLD, 28); export('SM_Brazier', m)
     m = Mesh(); m.lathe([(.001, -.26), (.026, -.25), (.024, .1), (.03, .22)], 'Wood', (.34, .20, .11), 12); [m.lathe([(.031, y), (.036, y + .012), (.031, y + .025)], 'Gold', GOLD, 14) for y in (-.18, .05)]; m.lathe([(.03, .20), (.05, .235), (.046, .26), (.085, .35), (.098, .41), (.082, .415), (.05, .36), (.001, .34)], 'Gold', GOLD, 18); [m.put(Mesh().box((-.006, 0, -.012), (.006, .2, .012), 'Gold', GOLD, 0), (.075 * math.sin(t), .25, .075 * math.cos(t)), t, pitch=-.12) for t in np.arange(0, 6.28, 1.047)]; export('SM_Torch', m)
     p = np.array([(.10, .95), (-.42, -.02), (-.04, .02), (-.30, -.95), (.44, .16), (.06, .12), (.42, .95)]) * .8; t = [(0, 1, 2), (0, 2, 5), (0, 5, 6), (2, 3, 4), (2, 4, 5)]; m = Mesh(); q = np.vstack([np.c_[p, np.full(7, -.09)], np.c_[p, np.full(7, .09)]]); m.add(q, t + [(c + 7, b + 7, a + 7) for a, b, c in t], 'Glow', (.45, .90, 1.)); [m.add(np.array([q[i], q[(i + 1) % 7], q[(i + 1) % 7 + 7], q[i + 7]]), [(0, 1, 2), (0, 2, 3), (2, 1, 0), (3, 2, 0)], 'Gold', GOLD) for i in range(7)]; export('SM_Bolt', m, 20)
     m = Mesh(); m.lathe([(.16, -.5), (.2, -.46), (.07, -.36), (.16, -.2), (.34, .12), (.36, .26), (.26, .42), (.12, .5), (.12, .62), (.2, .68), (.17, .7)], 'Gold', GOLD, 26); m.lathe([(.345, .10), (.372, .16), (.372, .22), (.36, .28)], 'Glow', (.1, .9, .8), 26)

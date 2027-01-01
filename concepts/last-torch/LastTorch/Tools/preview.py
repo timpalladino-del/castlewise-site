@@ -36,6 +36,7 @@ def mixc(n, a, b, f, mode='MIX'):
     return x.outputs[2]
 def boxmap(n, f, size): i = image(n, f); i.projection = 'BOX'; i.projection_blend = .3; g = n.nodes.new('ShaderNodeNewGeometry'); v = n.nodes.new('ShaderNodeVectorMath'); v.operation = 'SCALE'; v.inputs[3].default_value = 1 / size; n.links.new(g.outputs['Position'], v.inputs[0]); n.links.new(v.outputs[0], i.inputs[0]); return i.outputs[0]
 def material(k, mood):
+    k = k.replace('_Near', '')
     if k in PBR: m, n, p, l = nodes(k); l(image(n, f'T_{k}_Color.jpg').outputs[0], p.inputs['Base Color']); p.inputs['Roughness'].default_value = .8; nm = n.nodes.new('ShaderNodeNormalMap'); l(image(n, f'T_{k}_Normal.jpg', True).outputs[0], nm.inputs[1]); l(nm.outputs[0], p.inputs['Normal']); [(l(image(n, f'T_{k}_Color.jpg').outputs[0], p.inputs['Emission Color']), setattr(p.inputs['Emission Strength'], 'default_value', .9)) for _ in range(k == 'Crystal')]; return m
     m, n, p, l = nodes(k); v = n.nodes.new('ShaderNodeVertexColor'); v.layer_name = 'Col'; c = v.outputs[0]; p.inputs['Roughness'].default_value = .85
     if k == 'Land': s = n.nodes.new('ShaderNodeSeparateColor'); l(c, s.inputs[0]); r = mixc(n, boxmap(n, 'T_Cliff.jpg', 9), (.40, .34, .62, 1), s.outputs[1], 'MULTIPLY'); g = mixc(n, r, boxmap(n, 'T_Grass.jpg', 7), s.outputs[0]); l(mixc(n, g, s.outputs[2], .6, 'MULTIPLY'), p.inputs[0])

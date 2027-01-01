@@ -212,10 +212,10 @@ namespace Torch
 		if (Now == State::Running && Doing == Move::Run && !bCarried) for (int s = 0; s < 2; ++s) if (Body.FootLanded(s)) { Say("step", .28f); Burst("step", World(X.x + (s ? .1f : -.1f), .03f, S), Dash > .3f ? 1.f : .5f); }
 	}
 
-	/// The baby griffin flies just ahead of her shoulder and is always a little late, which is what makes him feel alive.
+	/// The baby griffin flies just off her shoulder, where he never hides the road, and is always a little late, which is what makes him feel alive.
 	void Game::TickGriffin(float Dt)
 	{
-		const Spot F = Under(); const float Side = (X.x < -1.f || (!bChosen && Lane < 0)) ? 1.f : -1.f; Vec3 To = F.Local(X.x + Side * 1.55f + .25f * std::sin(Clock * 1.7f), Y * .7f + 2.15f + .22f * std::sin(Clock * 2.3f), 1.6f + 1.2f * Dash);
+		const Spot F = Under(); const float Side = (X.x < -1.f || (!bChosen && Lane < 0)) ? 1.f : -1.f; Vec3 To = F.Local(X.x + Side * 1.35f + .18f * std::sin(Clock * 1.7f), Y * .8f + 1.30f + .16f * std::sin(Clock * 2.3f), .1f + .8f * Dash);
 		if (Now == State::Title || Now == State::Won) To = F.Local(-1.1f, 1.75f + .12f * std::sin(Clock * 2.3f), .5f);
 		if (Boss.IsOn()) { To = F.Local(X.x - 1.9f, Y + 2.5f, .8f); for (const Item& I : Items) if (I.What == Kind::Bolt && !I.bGone && I.S > S) To = World(I.X, I.Y + 1.1f, I.S); }
 		const Vec3 Ride = F.Ahead * Pace; const float K = 34.f, D = 9.5f; PetV = PetV + ((To - Pet.Pos) * K - (PetV - Ride) * D) * Dt; if (Dt > .5f) { Pet.Pos = To; PetV = Ride; } else Pet.Pos = Pet.Pos + PetV * Dt;
@@ -255,7 +255,7 @@ namespace Torch
 		struct Look { Vec3 Sun; Colour SunC, Amb, Haze, Sky, Sea, Shallow; float P, A, H, Storm; };
 		static const Look Gold = { { -.30f, .36f, .88f }, { 1.f, .80f, .55f }, { .62f, .68f, .92f }, { .95f, .74f, .62f }, { 1.f, 1.f, 1.f }, { .05f, .34f, .46f }, { .22f, .78f, .76f }, 1.f, 1.f, 1.f, 0.f };
 		static const Look Sea = { { -.42f, .50f, .75f }, { 1.f, .86f, .66f }, { .55f, .80f, .95f }, { .72f, .80f, .88f }, { .95f, 1.f, 1.05f }, { .03f, .40f, .52f }, { .25f, .92f, .86f }, 1.05f, 1.1f, .8f, .05f };
-		static const Look Deep = { { -.25f, .75f, .61f }, { .62f, .60f, 1.f }, { .50f, .42f, .82f }, { .30f, .20f, .46f }, { .55f, .45f, .80f }, { .08f, .16f, .30f }, { .22f, .50f, .66f }, .42f, 1.05f, 2.2f, .7f };
+		static const Look Deep = { { -.25f, .75f, .61f }, { .62f, .60f, 1.f }, { .70f, .62f, .84f }, { .36f, .27f, .48f }, { .62f, .50f, .80f }, { .08f, .16f, .30f }, { .22f, .50f, .66f }, .42f, 1.05f, 2.2f, .7f };
 		static const Look Night = { { .28f, .46f, .84f }, { .70f, .78f, 1.f }, { .42f, .52f, .80f }, { .26f, .32f, .48f }, { .80f, .86f, 1.f }, { .02f, .14f, .22f }, { .10f, .42f, .50f }, .62f, .95f, 1.15f, 1.f };
 		static const Look Morning = { { -.20f, .30f, -.93f }, { 1.f, .84f, .58f }, { .80f, .84f, 1.f }, { 1.f, .80f, .64f }, { 1.05f, 1.02f, 1.f }, { .05f, .40f, .52f }, { .30f, .90f, .84f }, 1.25f, 1.3f, .7f, 0.f };
 		auto Mix = [](const Look& A, const Look& B, float K) { Look M; M.Sun = Lerp(A.Sun, B.Sun, K); M.SunC = Lerp(A.SunC, B.SunC, K); M.Amb = Lerp(A.Amb, B.Amb, K); M.Haze = Lerp(A.Haze, B.Haze, K); M.Sky = Lerp(A.Sky, B.Sky, K); M.Sea = Lerp(A.Sea, B.Sea, K); M.Shallow = Lerp(A.Shallow, B.Shallow, K); M.P = Lerp(A.P, B.P, K); M.A = Lerp(A.A, B.A, K); M.H = Lerp(A.H, B.H, K); M.Storm = Lerp(A.Storm, B.Storm, K); return M; };

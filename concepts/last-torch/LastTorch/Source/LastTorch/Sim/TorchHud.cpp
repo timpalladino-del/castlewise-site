@@ -201,7 +201,7 @@ namespace Torch
 		const float K = G.ForkShown(); if (K <= 0.f) return; const int Lean = G.ForkLean(); const float Y = C.SafeTop + 452.f;
 		for (int s = -1; s <= 1; s += 2)
 		{
-			const bool bOn = Lean == s; const float W = C.W * .5f - 44.f, X = C.W * .5f + static_cast<float>(s) * (C.W * .25f - 2.f + (1.f - Pop(K)) * 620.f), B = bOn ? 1.04f : .95f; const Colour Col = s < 0 ? Teal : Violet; Card(X, Y, W * B, 196.f * B, 36.f, (bOn ? Tint(Col, .08f) : Shade(Col, .62f)).WithAlpha(.94f), bOn ? 9.f : 6.f); if (bOn) Round(X, Y - 82.f * B, W * B - 40.f, 10.f, 5.f, White.WithAlpha(.6f));
+			const bool bOn = Lean == s; const float W = C.W * .5f - 62.f, X = C.W * .5f + static_cast<float>(s) * (C.W * .25f - 2.f + (1.f - Pop(K)) * 620.f), B = bOn ? 1.04f : .95f; const Colour Col = s < 0 ? Teal : Violet; Card(X, Y, W * B, 196.f * B, 36.f, (bOn ? Tint(Col, .08f) : Shade(Col, .62f)).WithAlpha(.94f), bOn ? 9.f : 6.f); if (bOn) Round(X, Y - 82.f * B, W * B - 40.f, 10.f, 5.f, White.WithAlpha(.6f));
 			Title(s < 0 ? "OCEAN" : "UNDERWORLD", X, Y - 34.f, 66.f, White, 0.f, W - 60.f); Line(s < 0 ? "Calm, lots of embers" : "Risky, hides a relic", X, Y + 34.f, Style(Font::Hand, 44.f, Cream)); Arrow(X + static_cast<float>(s) * (8.f * std::sin(Clock * 7.f)), Y + 148.f, static_cast<float>(s), 0.f, 92.f, bOn ? Gold : White, 1.f);
 		}
 	}

@@ -125,10 +125,10 @@
    -11.5
   ],
   "slots": [
-   "Marble",
-   "Gold"
+   "Marble_Near",
+   "Gold_Near"
   ],
-  "tris": 1284
+  "tris": 1808
  },
  "SM_Block_Ocean": {
   "max": [
@@ -142,10 +142,10 @@
    -11.6
   ],
   "slots": [
-   "Marble",
-   "Glow"
+   "Marble_Near",
+   "Gold_Near"
   ],
-  "tris": 1284
+  "tris": 1808
  },
  "SM_Block_Underworld": {
   "max": [
@@ -160,7 +160,7 @@
   ],
   "slots": [
    "Crystal",
-   "Marble"
+   "Marble_Near"
   ],
   "tris": 9352
  },
@@ -199,20 +199,21 @@
  },
  "SM_Brazier": {
   "max": [
-   60.0,
-   60.0,
-   152.0
+   65.0,
+   65.0,
+   155.0
   ],
   "min": [
-   -60.0,
-   -60.0,
+   -65.0,
+   -65.0,
    0.0
   ],
   "slots": [
    "Marble",
-   "Bronze"
+   "Bronze",
+   "Gold"
   ],
-  "tris": 536
+  "tris": 984
  },
  "SM_Bridge": {
   "max": [
@@ -450,8 +451,8 @@
    0.0
   ],
   "slots": [
-   "Marble",
-   "Glow"
+   "Marble_Near",
+   "Glow_Near"
   ],
   "tris": 2740
  },
@@ -467,8 +468,8 @@
    0.0
   ],
   "slots": [
-   "Marble",
-   "Glass"
+   "Marble_Near",
+   "Glass_Near"
   ],
   "tris": 2740
  },
@@ -532,8 +533,9 @@
    0.0
   ],
   "slots": [
-   "Marble",
-   "Leaf"
+   "Marble_Near",
+   "Gold_Near",
+   "Leaf_Near"
   ],
   "tris": 3100
  },
@@ -549,9 +551,10 @@
    0.0
   ],
   "slots": [
-   "Marble",
-   "Bronze",
-   "Glow"
+   "Marble_Near",
+   "Gold_Near",
+   "Bronze_Near",
+   "Glow_Near"
   ],
   "tris": 3076
  },
@@ -567,9 +570,10 @@
    0.0
   ],
   "slots": [
-   "Marble",
-   "Bronze",
-   "Glow"
+   "Marble_Near",
+   "Gold_Near",
+   "Bronze_Near",
+   "Glow_Near"
   ],
   "tris": 3076
  },
@@ -913,7 +917,7 @@
   "max": [
    79.8,
    418.2,
-   84.9
+   86.5
   ],
   "min": [
    -73.0,
@@ -921,9 +925,10 @@
    -6.5
   ],
   "slots": [
-   "Marble"
+   "Gold_Near",
+   "Marble_Near"
   ],
-  "tris": 1596
+  "tris": 2748
  },
  "SM_Low_Ocean": {
   "max": [
@@ -937,10 +942,11 @@
    -8.0
   ],
   "slots": [
-   "Marble",
-   "Glow"
+   "Gold_Near",
+   "Marble_Near",
+   "Glow_Near"
   ],
-  "tris": 2028
+  "tris": 3180
  },
  "SM_Low_Underworld": {
   "max": [
@@ -954,10 +960,11 @@
    -7.4
   ],
   "slots": [
-   "Marble",
+   "Gold_Near",
+   "Marble_Near",
    "Crystal"
   ],
-  "tris": 22596
+  "tris": 23748
  },
  "SM_Mountains": {
   "max": [

@@ -164,7 +164,7 @@ void ALastTorchDirector::BeginPlay()
 {
 	Super::BeginPlay();
 	if (UTextureCube* Cube = LoadObject<UTextureCube>(nullptr, TEXT("/Game/LastTorch/Textures/T_Ambient.T_Ambient"))) SkyLight->SetCubemap(Cube); else MissingAssets++;
-	Haze->SetFogHeightFalloff(.02f); Haze->SetStartDistance(3500.f); Haze->SetFogMaxOpacity(.92f); Haze->SetDirectionalInscatteringColor(FLinearColor::Black);
+	Haze->SetFogHeightFalloff(.02f); Haze->SetStartDistance(3500.f); Haze->SetFogMaxOpacity(.80f); Haze->SetFogCutoffDistance(780000.f); Haze->SetDirectionalInscatteringColor(FLinearColor::Black);
 	BuildWorld();
 	Hero = NewFigure(TEXT("SK_Hero"), Torch::JointName.data(), static_cast<int32>(Torch::JointCount), 2.f);
 	Griffin = NewFigure(TEXT("SK_Griffin"), Torch::GriffinJointName.data(), static_cast<int32>(Torch::GriffinJoints), 2.f);
