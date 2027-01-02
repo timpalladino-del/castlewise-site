@@ -191,7 +191,7 @@ void ALastTorchDirector::BeginPlay()
 		Pilot = MakeUnique<Torch::AutoPilot>(Way == TEXT("underworld") ? Torch::Road::Underworld : Torch::Road::Ocean); FilmFrames = FMath::RoundToInt(FilmSeconds * 30.f); FilmHold = 120;
 		bFilmLearns = FParse::Param(Line, TEXT("TorchLearn")); FParse::Value(Line, TEXT("TorchPage="), FilmPage);
 		if (bFilmLearns) Pilot->Press = [this](Torch::Swipe S) { TapKey(S == Torch::Swipe::Left ? EKeys::Left : S == Torch::Swipe::Right ? EKeys::Right : S == Torch::Swipe::Up ? EKeys::Up : EKeys::Down); };
-		if (FilmFrom > 0.f) { Game.Begin(); while (FilmTime < FilmFrom) Step(1.f / 60.f); SoundLog.Reset(); }
+		if (FilmFrom > 0.f) { Game.Begin(0.f, bFilmLearns); const auto Keyed = Pilot->Press; Pilot->Press = nullptr; while (FilmTime < FilmFrom) Step(1.f / 60.f); Pilot->Press = Keyed; SoundLog.Reset(); }
 	}
 
 	Pages.bKeys = Pages.bDesktop = PLATFORM_DESKTOP != 0; if (FParse::Param(Line, TEXT("TorchTouch"))) Pages.bKeys = Pages.bDesktop = false;
@@ -324,7 +324,7 @@ void ALastTorchDirector::TickFilm()
 		}
 		FScreenshotRequest::RequestScreenshot(FilmFolder / FString::Printf(TEXT("shot%06.2f.png"), Shots[FilmFrame]), true, false); FilmFrame++; FilmHold = 3; return;
 	}
-	if (bFilmLearns) { if (FilmFrame == 75 || FilmFrame == 75 + 205 || FilmFrame == 75 + 205 + 120) TapKey(EKeys::Enter); }      // title, story, moves, and off she goes
+	if (bFilmLearns && FilmFrom <= 0.f) { if (FilmFrame == 75 || FilmFrame == 75 + 205 || FilmFrame == 75 + 205 + 120) TapKey(EKeys::Enter); }      // title, story, moves, and off she goes
 	else if (FilmFrom <= 0.f && FilmFrame == 60) Game.Begin();              // two seconds of the title page first
 	if (FilmFrom <= 0.f && !bFilmLearns && FilmFrame < 60) { for (int32 i = 0; i < 2; ++i) { Game.Tick(1.f / 60.f); const std::vector<Torch::Event> E = Game.TakeEvents(); Fx.Tick(Game, E, 1.f / 60.f); Pages.Tick(Game, E, 1.f / 60.f); } }
 	else for (int32 i = 0; i < 2; ++i) Step(1.f / 60.f);
