@@ -114,6 +114,10 @@ namespace Torch
 		Add("rumble", Layers(2.4f, { { Hiss(2.3f, 90.f, 60.f, .4f, .4f, .9f, 26), { 0.f, 2.f } }, { Tone(2.2f, 46.f, 34.f, .3f, .8f, .6f, .1f), { 0.f, 1.f } } }), .7f);
 		Add("roar", Layers(1.9f, { { Tone(1.7f, 170.f, 62.f, .09f, .55f, 1.5f, .30f), { 0.f, 1.f } }, { Tone(1.6f, 121.f, 47.f, .12f, .5f, 1.5f, .24f), { .03f, .9f } }, { Hiss(1.6f, 900.f, 320.f, .5f, .1f, .45f, 27), { 0.f, 1.1f } } }), .9f);
 		Add("warn", Layers(.5f, { { Tone(.2f, 620.f, 620.f, .004f, .06f, .7f), { 0.f, 1.f } }, { Tone(.25f, 620.f, 620.f, .004f, .07f, .7f), { .16f, 1.f } } }), .38f);
+		// the gods, the chain of points and the two of them: recordings take the place of most of these (ArtSource/Sound)
+		Add("chain", Chime({ 19, 24, 31 }, .05f, .6f, .7f), .42f); Add("charge", Layers(1.2f, { { Tone(1.1f, 110.f, 760.f, .3f, 1.f, .7f, .04f), { 0.f, .6f } }, { Hiss(1.1f, 900.f, 5200.f, .6f, .4f, .8f, 31), { 0.f, .5f } } }), .42f);
+		Add("thunder", Layers(2.2f, { { Hiss(.3f, 7000.f, 1200.f, .7f, .0005f, .06f, 32), { 0.f, 1.3f } }, { Hiss(2.1f, 260.f, 70.f, .4f, .01f, .6f, 33), { .03f, 1.8f } } }), .85f); Add("wave", Hiss(1.9f, 300.f, 1700.f, .5f, .5f, .6f, 34), .6f);
+		Add("effort", Hiss(.2f, 1100.f, 800.f, .3f, .01f, .05f, 35), .2f); Add("ouch", Tone(.25f, 520.f, 330.f, .01f, .08f, .7f), .3f); Add("yell", Tone(.45f, 420.f, 640.f, .03f, .2f, .9f, .01f), .4f); Add("screech", Tone(.8f, 2100.f, 1500.f, .02f, .3f, .8f, .08f), .4f); Add("chirp", Tone(.2f, 2300.f, 3100.f, .01f, .05f, .2f), .25f);
 		S.push_back(Done("music_run", Music(false), .62f, true)); S.push_back(Done("music_boss", Music(true), .66f, true));
 		return S;
 	}

@@ -173,14 +173,9 @@ void ALastTorchDirector::BeginPlay()
 	Griffin = NewFigure(TEXT("SK_Griffin"), Torch::GriffinJointName.data(), static_cast<int32>(Torch::GriffinJoints), 2.f);
 	for (int32 i = 0; i < 3; ++i) { Hydra.Add(NewFigure(TEXT("SK_Hydra"), Torch::HydraJointName.data(), static_cast<int32>(Torch::HydraJoints), 4.f)); Dolphins.Add(NewMesh(TEXT("SM_Dolphin"))); Dolphins[i]->SetVisibility(false); }
 	TorchMesh = NewMesh(TEXT("SM_Torch"));
-	for (const TCHAR* Id : { TEXT("step"), TEXT("jump"), TEXT("land"), TEXT("slide"), TEXT("swish"), TEXT("whoosh"), TEXT("ember"), TEXT("relic"), TEXT("chosen"), TEXT("fork"), TEXT("start"), TEXT("clear"), TEXT("dash"), TEXT("smash"), TEXT("hit"), TEXT("hurt"), TEXT("out"), TEXT("light"), TEXT("fire"), TEXT("splash"), TEXT("rumble"), TEXT("roar"), TEXT("warn"), TEXT("music_run"), TEXT("music_boss") })
-	{
-		USoundBase* S = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/LastTorch/Audio/S_%s.S_%s"), Id, Id));
-		if (!S) { MissingAssets++; UE_LOG(LogLastTorch, Warning, TEXT("Missing sound S_%s"), Id); }
-		Sounds.Add(Id, S);
-	}
-	for (auto& [Name, Into] : { TPair<const TCHAR*, TObjectPtr<UAudioComponent>*>(TEXT("music_run"), &RunMusic), TPair<const TCHAR*, TObjectPtr<UAudioComponent>*>(TEXT("music_boss"), &BossMusic) })
-		if (USoundBase* S = Sounds[Name]) { *Into = UGameplayStatics::CreateSound2D(this, S, .001f, 1.f, 0.f, nullptr, false, false); if (*Into) (*Into)->Play(); }
+	for (const char* Id : Torch::EffectIds) for (int32 i = 0; i < Torch::TakesOf(Id); ++i) Sound(FString(Id) + (i ? FString::FromInt(i) : FString()));
+	for (const Torch::VoiceLine& V : Torch::Voices()) Sound(V.Id);
+	for (const Torch::TrackInfo& T : Torch::Tracks) Loops.Add(UGameplayStatics::CreateSound2D(this, Sound(T.Id), 1.f, 1.f, 0.f, nullptr, false, false));
 
 	const TCHAR* Line = FCommandLine::Get(); float FilmSeconds = 0.f; FString Names;
 	if (FParse::Value(Line, TEXT("TorchFilm="), FilmSeconds) || FParse::Value(Line, TEXT("TorchShots="), Names))
@@ -191,7 +186,7 @@ void ALastTorchDirector::BeginPlay()
 		Pilot = MakeUnique<Torch::AutoPilot>(Way == TEXT("underworld") ? Torch::Road::Underworld : Torch::Road::Ocean); FilmFrames = FMath::RoundToInt(FilmSeconds * 30.f); FilmHold = 120;
 		bTimed = FParse::Param(Line, TEXT("TorchTimed")); bFilmLearns = FParse::Param(Line, TEXT("TorchLearn")); FParse::Value(Line, TEXT("TorchPage="), FilmPage);
 		if (bFilmLearns) Pilot->Press = [this](Torch::Swipe S) { TapKey(S == Torch::Swipe::Left ? EKeys::Left : S == Torch::Swipe::Right ? EKeys::Right : S == Torch::Swipe::Up ? EKeys::Up : EKeys::Down); };
-		if (FilmFrom > 0.f) { Game.Begin(0.f, bFilmLearns); const auto Keyed = Pilot->Press; Pilot->Press = nullptr; while (FilmTime < FilmFrom) Step(1.f / 60.f); Pilot->Press = Keyed; SoundLog.Reset(); }
+		if (FilmFrom > 0.f) { Game.Journey(bFilmLearns); const auto Keyed = Pilot->Press; Pilot->Press = nullptr; while (FilmTime < FilmFrom) Step(1.f / 60.f); Pilot->Press = Keyed; SoundLog.Reset(); Logged.fill(-1.f); }
 	}
 
 	Pages.bKeys = Pages.bDesktop = PLATFORM_DESKTOP != 0; if (FParse::Param(Line, TEXT("TorchTouch"))) Pages.bKeys = Pages.bDesktop = false;
@@ -213,7 +208,7 @@ void ALastTorchDirector::BeginPlay()
 	if (!Pilot && FParse::Value(Line, TEXT("TorchKeys="), Names)) Names.ParseIntoArray(Keys, TEXT("+"));
 	if (!Pilot) FitIn = 5;                                                  // the engine still sets its own size during the first frames
 	ShowAll();
-	UE_LOG(LogLastTorch, Display, TEXT("The Last Torch ready, %d missing assets"), MissingAssets);
+	UE_LOG(LogLastTorch, Display, TEXT("Ember Thief ready, %d missing assets"), MissingAssets);
 }
 
 void ALastTorchDirector::EndPlay(const EEndPlayReason::Type Reason)
@@ -230,7 +225,9 @@ FString ALastTorchDirector::KeptAt() const { return FPaths::ConvertRelativePathT
 void ALastTorchDirector::Asked(const char* What)
 {
 	const FString W = UTF8_TO_TCHAR(What);
-	if (W == TEXT("save")) { if (!Pilot) FFileHelper::SaveStringToFile(UTF8_TO_TCHAR(Pages.Chosen.Write().c_str()), *KeptAt()); }
+	if (W.StartsWith(TEXT("say:"))) Speak(W.Mid(4));
+	else if (W == TEXT("hush")) Quiet();
+	else if (W == TEXT("save")) { if (!Pilot) FFileHelper::SaveStringToFile(UTF8_TO_TCHAR(Pages.Chosen.Write().c_str()), *KeptAt()); }
 	else if (W == TEXT("quit")) FPlatformMisc::RequestExit(false);
 	else if (W == TEXT("fullscreen") && !Pilot) { if (Pages.bFullscreen) { FDisplayMetrics M; FSlateApplication::Get().GetDisplayMetrics(M); FSystemResolution::RequestResolutionChange(M.PrimaryDisplayWidth, M.PrimaryDisplayHeight, EWindowMode::WindowedFullscreen); } else FitWindow(); }
 }
@@ -259,11 +256,7 @@ void ALastTorchDirector::Step(float Seconds)
 	Fx.Tick(Game, Events, Seconds); Pages.Tick(Game, Events, Seconds);
 	HandleEvents(Events);
 
-	const bool bPlays = Game.Now == Torch::State::Running || Game.Now == Torch::State::Won, bBoss = Game.Boss.IsOn(); const float Hush = Game.Now == Torch::State::Paused ? .25f : 1.f;
-	if (Pilot && Shots.Num() == 0 && bBoss != bWasBoss) { SoundLog += FString::Printf(TEXT("%.3f %s 1\n"), static_cast<double>(FilmFrame) / 30.0, bBoss ? TEXT("music_boss") : TEXT("music_run")); } bWasBoss = bBoss;
-	RunVolume = Torch::MoveTowards(RunVolume, bBoss ? 0.f : (bPlays ? .55f : .30f) * Hush, Seconds * .5f); BossVolume = Torch::MoveTowards(BossVolume, bBoss ? .62f * Hush : 0.f, Seconds * .5f);
-	if (RunMusic) RunMusic->SetVolumeMultiplier(FMath::Max(.001f, RunVolume * static_cast<float>(Pages.Chosen.Music) / 7.f));
-	if (BossMusic) BossMusic->SetVolumeMultiplier(FMath::Max(.001f, BossVolume * static_cast<float>(Pages.Chosen.Music) / 7.f));
+	TickTracks(Seconds);
 
 	// dolphins race her along the sea road
 	const bool bSea = Game.bChosen && Game.Branch == Torch::Road::Ocean && Game.S > 455.f && Game.S < 690.f && Game.Now == Torch::State::Running;
@@ -307,7 +300,7 @@ void ALastTorchDirector::TickFilm()
 	if (FilmHold > 0) { FilmHold--; return; }                               // time for shaders and textures to arrive
 	if (bTimed)
 	{
-		const float Dt = GetWorld()->GetDeltaSeconds(); if (Game.Now == Torch::State::Title) Game.Begin(); if (FilmFrame++ > 30) Times.Add(Dt); Step(FMath::Min(Dt, .1f)); if (FilmTime - FilmFrom < static_cast<float>(FilmFrames) / 30.f) return;
+		const float Dt = GetWorld()->GetDeltaSeconds(); if (Game.Now == Torch::State::Title) Game.Journey(false); if (FilmFrame++ > 30) Times.Add(Dt); Step(FMath::Min(Dt, .1f)); if (FilmTime - FilmFrom < static_cast<float>(FilmFrames) / 30.f) return;
 		Times.Sort(); float All = 0.f; for (float T : Times) All += T; const int32 N = Times.Num();
 		UE_LOG(LogLastTorch, Display, TEXT("Timed: %d frames, %.1f a second, middle %.1f ms, slowest in a hundred %.1f ms, slowest %.1f ms"), N, static_cast<float>(N) / All, Times[N / 2] * 1000.f, Times[N * 99 / 100] * 1000.f, Times.Last() * 1000.f); FPlatformMisc::RequestExit(false); FilmHold = MAX_int32; return;
 	}
@@ -320,31 +313,74 @@ void ALastTorchDirector::TickFilm()
 	if (bStills)
 	{
 		// the last seconds before each picture are drawn as usual so that everything in it has arrived
-		if (Game.Now == Torch::State::Title && Shots[FilmFrame] > 0.f && FilmTime <= 0.f) Game.Begin();
+		if (Game.Now == Torch::State::Title && Shots[FilmFrame] > 0.f && FilmTime <= 0.f) Game.Journey(false);
 		while (FilmTime < Shots[FilmFrame] - .2f) Step(1.f / 60.f);
 		if (FilmTime < Shots[FilmFrame]) { Step(1.f / 60.f); return; }
 		if (!FilmPage.IsEmpty())
-		{	// -TorchPage=howto|settings|story|moves|pause: that page, a moment after it opened
-			if (FilmPage == TEXT("pause")) Game.Pause(); else { Pages.Show(FilmPage == TEXT("howto") ? Torch::Page::HowTo : FilmPage == TEXT("settings") ? Torch::Page::Settings : FilmPage == TEXT("story") ? Torch::Page::Story : Torch::Page::Moves); }
-			FilmPage.Reset(); for (int32 i = 0; i < 480; ++i) { Game.Tick(1.f / 60.f); const std::vector<Torch::Event> E = Game.TakeEvents(); Fx.Tick(Game, E, 1.f / 60.f); Pages.Tick(Game, E, 1.f / 60.f); } FilmHold = 5; return;
+		{	// -TorchPage=<name>: that page, a moment after it opened
+			static const TMap<FString, Torch::Page> Names = { { TEXT("story"), Torch::Page::Story }, { TEXT("lesson"), Torch::Page::Lesson }, { TEXT("moves"), Torch::Page::Moves }, { TEXT("howto"), Torch::Page::HowTo }, { TEXT("settings"), Torch::Page::Settings }, { TEXT("map"), Torch::Page::Map }, { TEXT("scores"), Torch::Page::Scores } };
+			if (FilmPage == TEXT("map") || FilmPage == TEXT("scores")) { Pages.Chosen.Enter(Torch::LevelTheft, 63662, 3); Pages.Chosen.Enter(Torch::LevelTheft, 48210, 2); Pages.Chosen.Enter(Torch::LevelTheft, 31870, 1); }
+			if (FilmPage == TEXT("pause")) Game.Pause(); else if (const Torch::Page* P = Names.Find(FilmPage)) Pages.Show(*P);
+			const int32 Wait = FilmPage == TEXT("story") ? 660 : 480; FilmPage.Reset(); for (int32 i = 0; i < Wait; ++i) TickPages(1.f / 60.f); FilmHold = 5; return;
 		}
 		FScreenshotRequest::RequestScreenshot(FilmFolder / FString::Printf(TEXT("shot%06.2f.png"), Shots[FilmFrame]), true, false); FilmFrame++; FilmHold = 3; return;
 	}
-	if (bFilmLearns && FilmFrom <= 0.f) { if (FilmFrame == 75 || FilmFrame == 75 + 205 || FilmFrame == 75 + 205 + 120) TapKey(EKeys::Enter); }      // title, story, moves, and off she goes
-	else if (FilmFrom <= 0.f && FilmFrame == 60) Game.Begin();              // two seconds of the title page first
-	if (FilmFrom <= 0.f && !bFilmLearns && FilmFrame < 60) { for (int32 i = 0; i < 2; ++i) { Game.Tick(1.f / 60.f); const std::vector<Torch::Event> E = Game.TakeEvents(); Fx.Tick(Game, E, 1.f / 60.f); Pages.Tick(Game, E, 1.f / 60.f); } }
+	if (bFilmLearns && FilmFrom <= 0.f) { for (int32 At : { 90, 90 + 630, 90 + 630 + 135, 90 + 630 + 135 + 120 }) if (FilmFrame == At) TapKey(EKeys::Enter); }      // title, story, "first time?", moves, and off she goes
+	else if (FilmFrom <= 0.f && FilmFrame == 75) Game.Journey(false);       // two and a half seconds of the title page first
+	if (FilmFrom <= 0.f && !bFilmLearns && FilmFrame < 75) { for (int32 i = 0; i < 2; ++i) TickPages(1.f / 60.f); }
 	else for (int32 i = 0; i < 2; ++i) Step(1.f / 60.f);
 	FScreenshotRequest::RequestScreenshot(FilmFolder / FString::Printf(TEXT("%05d.png"), FilmFrame++), true, false);
 }
 
+void ALastTorchDirector::TickPages(float Seconds)
+{
+	Game.Tick(Seconds); const std::vector<Torch::Event> E = Game.TakeEvents(); Fx.Tick(Game, E, Seconds); Pages.Tick(Game, E, Seconds); TickTracks(Seconds);
+}
+
+// ---- sound ----
+
+USoundBase* ALastTorchDirector::Sound(const FString& Id)
+{
+	if (const TObjectPtr<USoundBase>* Known = Sounds.Find(FName(*Id))) return *Known;
+	USoundBase* S = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/LastTorch/Audio/S_%s.S_%s"), *Id, *Id));
+	if (!S) { MissingAssets++; UE_LOG(LogLastTorch, Warning, TEXT("Missing sound S_%s"), *Id); }
+	return Sounds.Add(FName(*Id), S);
+}
+
+void ALastTorchDirector::Play(const FString& Id, float Volume)
+{
+	FString Take = Id; if (const int32 N = Torch::TakesOf(TCHAR_TO_UTF8(*Id)); N > 1) { int32& Was = LastTake.FindOrAdd(FName(*Id)); Was = (Was + FMath::RandRange(1, N - 1)) % N; if (Was) Take += FString::FromInt(Was); }
+	if (Pilot) { if (Shots.Num() == 0) SoundLog += FString::Printf(TEXT("%.3f %s %.2f\n"), static_cast<double>(FilmFrame) / 30.0, *Take, static_cast<double>(Volume)); return; }
+	if (USoundBase* S = Sound(Take)) UGameplayStatics::PlaySound2D(this, S, Volume * static_cast<float>(Pages.Chosen.Sound) / 8.f, FMath::FRandRange(.96f, 1.04f));
+}
+
+void ALastTorchDirector::Speak(const FString& Id)
+{
+	const Torch::VoiceLine* V = Torch::FindVoice(TCHAR_TO_UTF8(*Id)); if (!V) return;
+	Quiet(); VoiceLeft = V->Seconds; if (Pilot) { if (Shots.Num() == 0) SoundLog += FString::Printf(TEXT("%.3f %s 1.00\n"), static_cast<double>(FilmFrame) / 30.0, *Id); return; }
+	if (USoundBase* S = Sound(Id)) Voice = UGameplayStatics::SpawnSound2D(this, S, FMath::Max(.001f, static_cast<float>(Pages.Chosen.Sound) / 8.f));
+}
+
+void ALastTorchDirector::Quiet() { if (Voice) Voice->FadeOut(.15f, 0.f); Voice = nullptr; VoiceLeft = 0.f; }
+
+/// Music and air glide to where the core wants them. A track starts when it is first needed and stops when it has faded.
+void ALastTorchDirector::TickTracks(float Seconds)
+{
+	VoiceLeft = FMath::Max(0.f, VoiceLeft - Seconds); if (Voice) Voice->SetPaused(Game.Now == Torch::State::Paused);
+	const Torch::Levels Want = Torch::Mix(Game, Pages.Open, VoiceLeft > .25f);
+	for (int32 i = 0; i < Torch::TrackCount; ++i)
+	{
+		const size_t k = static_cast<size_t>(i); const float Was = Loud[k], Now = Torch::MoveTowards(Was, Want[k], Seconds * (Want[k] > Was ? .45f : .60f)); Loud[k] = Now;
+		if (Pilot) { if (Shots.Num() == 0 && Now != Logged[k] && (FMath::Abs(Now - Logged[k]) > .03f || Now == Want[k])) { Logged[k] = Now; SoundLog += FString::Printf(TEXT("%.3f ~%s %.3f\n"), static_cast<double>(FilmFrame) / 30.0, UTF8_TO_TCHAR(Torch::Tracks[i].Id), static_cast<double>(Now)); } continue; }
+		UAudioComponent* C = Loops.IsValidIndex(i) ? Loops[i].Get() : nullptr; if (!C) continue;
+		if (Now > 0.f && !C->IsPlaying()) C->Play(Torch::Tracks[i].From); else if (Now <= 0.f && C->IsPlaying()) { C->Stop(); continue; }
+		if (Now > 0.f) C->SetVolumeMultiplier(FMath::Max(.001f, Now * static_cast<float>(Torch::Tracks[i].bMusic ? Pages.Chosen.Music : Pages.Chosen.Sound) / (Torch::Tracks[i].bMusic ? 7.f : 8.f)));
+	}
+}
+
 void ALastTorchDirector::HandleEvents(const std::vector<Torch::Event>& Events)
 {
-	for (const Torch::Event& E : Events)
-	{
-		if (E.Type != Torch::EventType::Sound) continue;
-		if (Pilot) { if (Shots.Num() == 0) SoundLog += FString::Printf(TEXT("%.3f %s %.2f\n"), static_cast<double>(FilmFrame) / 30.0, UTF8_TO_TCHAR(E.Text.c_str()), static_cast<double>(E.Value)); continue; }
-		if (const TObjectPtr<USoundBase>* S = Sounds.Find(FName(UTF8_TO_TCHAR(E.Text.c_str())))) { if (*S) UGameplayStatics::PlaySound2D(this, *S, E.Value * static_cast<float>(Pages.Chosen.Sound) / 8.f, E.Text == "step" ? FMath::FRandRange(.92f, 1.08f) : 1.f); }
-	}
+	for (const Torch::Event& E : Events) if (E.Type == Torch::EventType::Sound) { const FString Id = UTF8_TO_TCHAR(E.Text.c_str()); if (Id.StartsWith(TEXT("vo_"))) Speak(Id); else Play(Id, E.Value); }
 }
 
 // ---- showing the core's state ----
@@ -401,7 +437,7 @@ void ALastTorchDirector::ShowItems()
 	auto Seen = [this](uint32 Id, bool& bNew) { FTorchVisual* V = Items.Find(Id); bNew = !V; if (!V) V = &Items.Add(Id); V->LastSeen = Frame; return V; };
 	for (const Torch::Item& I : Game.Items)
 	{
-		if (!Game.IsShown(I) || I.What == Torch::Kind::Ember) continue;
+		if (!Game.IsShown(I) || I.What == Torch::Kind::Ember || I.By != Torch::Magic::None) continue;      // what a god sends is only light
 		const Torch::Spot Here = Game.SpotOf(I); bool bNew = false;
 		if (I.bBroken)
 		{

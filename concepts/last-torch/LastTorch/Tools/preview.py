@@ -83,15 +83,33 @@ def fx(k, a, hide):
     if k == 'glow': l(op('MULTIPLY', al, 2.2), e.inputs[1]); x = n.nodes.new('ShaderNodeAddShader'); l(t.outputs[0], x.inputs[0]); l(e.outputs[0], x.inputs[1]); l(x.outputs[0], o_)
     else: x = n.nodes.new('ShaderNodeMixShader'); l(al, x.inputs[0]); l(t.outputs[0], x.inputs[1]); l(e.outputs[0], x.inputs[2]); l(x.outputs[0], o_)
     me.materials.append(m); o = bpy.data.objects.new(k, me); bpy.context.scene.collection.objects.link(o); o.visible_shadow = o.visible_diffuse = o.visible_glossy = False
+PICS = {}
 def hud(im, f):
+    """Draws a page list: V a triangle with a colour at each corner, P part of a painted picture, T a line of text."""
     from PIL import Image, ImageDraw, ImageFont
-    w, h = im.size; k = w * 2 / 1080; lay = Image.new('RGBA', (w * 2, h * 2), (0, 0, 0, 0)); F = [os.path.join(ROOT, 'Content/LastTorch/Fonts', n) for n in ('CinzelDecorative-Black.ttf', 'AlegreyaSans-ExtraBold.ttf')]; c = lambda v: tuple(int(max(0, min(1, x)) * 255) for x in v)
+    w, h = im.size; k = w * 2 / 1080; L = np.asarray(im.convert('RGB').resize((w * 2, h * 2), Image.BILINEAR), np.float32).copy(); F = [os.path.join(ROOT, 'Content/LastTorch/Fonts', n) for n in ('CinzelDecorative-Black.ttf', 'AlegreyaSans-ExtraBold.ttf')]
+    def over(x, y, rgba):      # colours 0..255, alpha 0..1, clipped to the page
+        m, n = rgba.shape[:2]; x0, y0, x1, y1 = max(0, x), max(0, y), min(w * 2, x + n), min(h * 2, y + m)
+        if x1 > x0 and y1 > y0: q = rgba[y0 - y:y1 - y, x0 - x:x1 - x]; a = q[..., 3:]; d = L[y0:y1, x0:x1]; d += (q[..., :3] - d) * a
     for line in open(f):
-        t = Image.new('RGBA', lay.size, (0, 0, 0, 0)) if line[0] == 'T' or max(map(float, line.split()[6::6])) < .999 else None; d = ImageDraw.Draw(t or lay); a = line.rstrip('\n').split(' ')
-        if line[0] == 'V': v = np.array(a[1:], float).reshape(3, 6); q = v[:, 2:].mean(0); d.polygon([(x * k, y * k) for x, y in v[:, :2]], fill=c(q))
-        else: v = list(map(float, a[1:13])); d.text((v[0] * k, v[1] * k), ' '.join(a[13:]), font=ImageFont.truetype(F[int(v[2])], max(4, v[3] * k * .98)), fill=c(v[4:8]), anchor='mm', stroke_width=round(v[8] * k), stroke_fill=c((*v[9:12], v[7])))
-        if t: lay = Image.alpha_composite(lay, t)
-    return Image.alpha_composite(im.convert('RGBA'), lay.resize((w, h), Image.LANCZOS)).convert('RGB')
+        a = line.rstrip('\n').split(' ')
+        if a[0] == 'V':
+            v = np.array(a[1:], np.float32).reshape(3, 6); p = v[:, :2] * k; c = v[:, 2:]; x0, y0 = np.maximum(0, np.floor(p.min(0))).astype(int); x1, y1 = np.minimum((w * 2, h * 2), np.ceil(p.max(0))).astype(int)
+            e = (p[1, 0] - p[0, 0]) * (p[2, 1] - p[0, 1]) - (p[2, 0] - p[0, 0]) * (p[1, 1] - p[0, 1])
+            if x1 <= x0 or y1 <= y0 or abs(e) < 1e-4 or c[:, 3].max() <= .002: continue
+            X = np.arange(x0, x1, dtype=np.float32)[None] + .5; Y = np.arange(y0, y1, dtype=np.float32)[:, None] + .5; q = lambda i, j: ((p[i, 0] - X) * (p[j, 1] - Y) - (p[j, 0] - X) * (p[i, 1] - Y)) / e
+            A, B = q(1, 2), q(2, 0); C = 1 - A - B; t = A[..., None] * c[0] + B[..., None] * c[1] + C[..., None] * c[2]; t[..., :3] *= 255; t[..., 3] *= (A >= 0) & (B >= 0) & (C > 0); over(x0, y0, t.clip(0, 255))
+        elif a[0] == 'P':
+            if a[1] not in PICS: PICS[a[1]] = Image.open(next(q for q in (os.path.join(ROOT, 'ArtSource/UI', f'UI_{a[1]}.{e}') for e in ('png', 'jpg')) if os.path.exists(q))).convert('RGBA')
+            pic = PICS[a[1]]; W, H = pic.size; v = np.array(a[2:], float); x0, y0, x1, y1 = [round(q * k) for q in v[:4]]; n, m = x1 - x0, y1 - y0
+            if n < 1 or m < 1: continue
+            bx = (max(0, v[4] * W), max(0, v[5] * H), min(W, v[6] * W), min(H, v[7] * H)); t = np.asarray(pic.resize((n, m), Image.BILINEAR, box=bx, reducing_gap=2), np.float32) / (1, 1, 1, 255); C = v[8:].reshape(4, 4); s = np.linspace(0, 1, n)[None, :, None]; r = np.linspace(0, 1, m)[:, None, None]
+            over(x0, y0, (t * ((C[0] * (1 - s) + C[1] * s) * (1 - r) + (C[3] * (1 - s) + C[2] * s) * r)).clip(0, 255).astype(np.float32))
+        else:
+            v = list(map(float, a[1:13])); S = ' '.join(a[13:]); font = ImageFont.truetype(F[int(v[2])], max(4, v[3] * k * .98)); st = round(v[8] * k); n = int(font.getlength(S)) + st * 2 + 24; m = int(v[3] * k * 1.7) + st * 2 + 8
+            for fill, sw, al in ((v[9:12], st, v[7] ** 3), (v[4:7], 0, v[7])):
+                if al > 0 and (sw or fill is not v[9:12]): t = Image.new('L', (n, m), 0); ImageDraw.Draw(t).text((n / 2, m / 2), S, font=font, fill=255, anchor='mm', stroke_width=sw); t = np.asarray(t, np.float32)[..., None] / 255 * al; over(round(v[0] * k - n / 2), round(v[1] * k - m / 2), np.concatenate([np.broadcast_to(np.array(fill, np.float32) * 255, t.shape[:2] + (3,)), t], 2).clip(0, 255))
+    return Image.fromarray(L.clip(0, 255).astype(np.uint8)).resize((w, h), Image.LANCZOS)
 
 def frame(path, out, w=540, h=960, samples=24):
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; L = [l.split() for l in open(path)]; g = {l[0]: l[1:] for l in L}; f3 = lambda k: np.array(g[k][:3], float)
@@ -122,7 +140,7 @@ def frame(path, out, w=540, h=960, samples=24):
     c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); s.collection.objects.link(c); s.camera = c; eye, look = B(f3('cam'))[0], B(f3('look'))[0]; c.data.sensor_fit = 'VERTICAL'; c.data.angle = math.radians(float(g['fov'][0])); c.data.clip_end = 20000; c.matrix_world = Matrix.Translation(eye) @ Vector(look - eye).to_track_quat('-Z', 'Y').to_matrix().to_4x4() @ Matrix.Rotation(-float(g['roll'][0]), 4, 'Z')
     sc = np.array(g['suncol'], float); l = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); l.data.energy = 3.4 * sc[3]; l.data.color = sc[:3]; l.data.angle = .02; s.collection.objects.link(l); l.rotation_mode = 'QUATERNION'; l.rotation_quaternion = Vector(B(f3('sun'))[0]).to_track_quat('Z', 'Y')
     w_ = bpy.data.worlds.new('w'); s.world = w_; w_.use_nodes = True; hz = np.array(g['haze'], float); w_.node_tree.nodes['Background'].inputs[0].default_value = (*((hz[:3] ** 2.2 * .5 + .22) if WORLD else (hz[:3] ** 2.2 * .6 + .15)), 1)
-    s.render.engine = 'CYCLES'; s.cycles.samples = samples; s.cycles.use_denoising = False; s.cycles.max_bounces = 3; s.cycles.transparent_max_bounces = 64; s.cycles.use_fast_gi = True; s.render.resolution_x, s.render.resolution_y = w, h; s.view_settings.view_transform = 'Standard' if WORLD else 'AgX'; s.render.filepath = out; bpy.ops.render.render(write_still=True)
+    s.render.engine = 'CYCLES'; s.cycles.samples = samples; s.cycles.use_denoising = False; s.cycles.max_bounces = 3; s.cycles.transparent_max_bounces = 256; s.cycles.use_fast_gi = True; s.render.resolution_x, s.render.resolution_y = w, h; s.view_settings.view_transform = 'Standard' if WORLD else 'AgX'; s.render.filepath = out; bpy.ops.render.render(write_still=True)
 
 def cyl(q, r, d, m, up): bpy.ops.mesh.primitive_cone_add(radius1=r * .7, radius2=r, depth=d); o = bpy.context.object; place(o, q, up, m)
 def box(q, half, m, up): bpy.ops.mesh.primitive_cube_add(size=2); o = bpy.context.object; o.scale = (half[2], half[0], half[1]); place(o, q, up, m)

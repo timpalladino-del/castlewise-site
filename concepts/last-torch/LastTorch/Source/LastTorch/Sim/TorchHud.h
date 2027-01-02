@@ -9,7 +9,7 @@ namespace Torch
 {
 	enum class Font : uint8_t { Display, Hand };         // Cinzel Decorative for headings and buttons, Alegreya Sans for sentences
 
-	struct Vertex { float x, y; Colour C; };
+	struct Vertex { float x, y; Colour C; float u = 0.f, v = 0.f; };      // u, v: where in the picture
 
 	struct TextStyle
 	{
@@ -25,6 +25,7 @@ namespace Torch
 	{
 		bool bText = false;
 		std::vector<Vertex> Verts;                         // triangles, three vertices each
+		std::string Pic;                                   // the painted picture they show (ArtSource/UI/UI_<name>), or nothing for plain colour
 		std::string Text;                                  // one line, centred on (x, y)
 		float x = 0.f, y = 0.f;
 		TextStyle Style;
@@ -39,12 +40,20 @@ namespace Torch
 	/// What the player has chosen and done. The host keeps it between visits.
 	struct Prefs
 	{
-		int Music = 7, Sound = 8; bool bEasy = false, bHints = true, bLearned = false; int BestEmbers = 0, BestFlames = 0;
+		int Music = 7, Sound = 8; bool bEasy = false, bHints = true, bLearned = false, bStory = false, bGuide = true; int BestEmbers = 0, BestFlames = 0;      // bStory: has heard how it begins. bGuide: wants to be shown things
+		struct Entry { int Points = 0, Flames = 0; };
+		static constexpr int Places = 10; std::array<std::array<Entry, Places>, LevelCount> Board{};      // the best scores of every level, best first
+		int Best(int L) const { return Board[static_cast<size_t>(L)][0].Points; }
+		int Flames(int L) const { int N = 0; for (const Entry& E : Board[static_cast<size_t>(L)]) N = std::max(N, E.Flames); return N; }
+		bool IsOpen(int L) const { return L == LevelTheft || BestFlames > 0 || Best(L) > 0 || (L == LevelHydra ? Best(LevelSea) > 0 || Best(LevelDead) > 0 : Best(LevelTheft) > 0); }
+		int Total() const { int N = 0; for (int L = 0; L < LevelCount; ++L) N += Best(L); return N; }
+		/// Puts a score on the board. Which place it took, from 0, or -1.
+		int Enter(int L, int Points, int Flames);
 		std::string Write() const;
 		void Read(const std::string& From);
 	};
 
-	enum class Page : uint8_t { None, Story, Moves, HowTo, Settings };    // pages that lie on top of the title or the pause page
+	enum class Page : uint8_t { None, Story, Lesson, Moves, HowTo, Settings, Map, Scores };    // pages that lie on top of the title or the pause page
 
 	class Hud
 	{
@@ -53,10 +62,10 @@ namespace Torch
 		const std::vector<Button>& Laid() const { return Buttons; }
 		MeasureText Measure;
 		Prefs Chosen;
-		std::function<void(const char*)> Host;             // "save", "quit", "fullscreen"
+		std::function<void(const char*)> Host;             // "save", "quit", "fullscreen", "hush", "say:<voice>"
 		bool bKeys = false, bDesktop = false, bFullscreen = false;     // which controls to picture: keys or a finger
 		Page Open = Page::None;
-		void Show(Page P) { Open = P; PageFor = 0.f; Focus.clear(); }
+		void Show(Page P);
 		const std::string& Focused() const { return Focus; }
 		/// An arrow key on a page.
 		void Navigate(Game& G, Swipe W);
@@ -83,7 +92,23 @@ namespace Torch
 		// primitives
 		void Tri(const Vertex& A, const Vertex& B, const Vertex& C);
 		void Quad(float Cx, float Cy, float W, float H, Colour Col, float Degrees = 0.f);
-		void Round(float Cx, float Cy, float W, float H, float R, Colour Fill, float Degrees = 0.f);
+		void Round(float Cx, float Cy, float W, float H, float R, Colour Fill, float Degrees = 0.f, float Soft = 1.6f);
+		/// Part of a painted picture in a rectangle, tinted at its four corners (clockwise from the top left).
+		void Image(const char* Pic, float X0, float Y0, float X1, float Y1, float U0, float V0, float U1, float V1, Colour A, Colour B, Colour D, Colour E);
+		/// A painted picture over the whole page, seen closer by Zoom around (U, V). What is drawn after it glides in.
+		void Backdrop(const char* Pic, float Zoom, float U, float V, float A = 1.f);
+		/// Everything from here on glides in.
+		void Mark() { Out->push_back(DrawCmd()); From = Out->size() - 1; }
+		void Glide(float T);
+		/// A dark veil from one height to another.
+		void Fade(float Y0, float Y1, float A0, float A1);
+		void Soft(float X, float Y, float R, Colour Q);
+		void Embers(int N, float A);
+		/// The painted land of a level in a gilded frame.
+		void Scene(int L, float X, float Y, float W, float H, bool bLit = true);
+		void Head(const std::string& S);
+		void RoundButton(const char* Id, float X, float Y, float R, int Icon);
+		void Thread(float Y, float W, float A);
 		/// The same with the light falling from above: one colour at the top, another at the foot.
 		void Lit(float Cx, float Cy, float W, float H, float R, Colour Top, Colour Foot);
 		/// A gilded rim: dark edge, bright gold over old bronze, dark line inside. What goes in it is drawn on top.
@@ -129,12 +154,18 @@ namespace Torch
 		void DrawAsk(const Game& G);
 		void DrawReady(const Game& G);
 		void DrawKeys(const Game& G);
-		static int FlamesFor(const Game& G) { return 1 + (G.Tally.Hits <= 3 ? 1 : 0) + (G.Tally.Perfect >= 3 ? 1 : 0); }
+		void DrawLesson();
+		void DrawMap();
+		void DrawScores();
+		void DrawChapter(const Game& G);
+		void DrawCaption(const Notice& N, float Y);
+		void DrawDone(const Game& G, float T);
+		void Flames(float X, float Y, float R, float Gap, int Have, float A = 1.f);
+		static int FlamesFor(const Game& G) { return 1 + (G.Tally.Hits <= 1 ? 1 : 0) + (G.Tally.Total() >= Level(G.Id).Target ? 1 : 0); }
 		const char* Name(const char* Keys, const char* Touch) const { return bKeys ? Keys : Touch; }
 		void DrawFallen(const Game& G);
-		void DrawWon(const Game& G);
 		void Press(Game& G, const std::string& Id);
 
-		DrawList* Out = nullptr; Canvas C; std::vector<Button> Buttons; std::string Pressed, Focus; int Fell = 0; bool bBest = false; float PageFor = 0.f; bool bTracking = false; float StartX = 0.f, StartY = 0.f, Clock = 0.f, Punch = 0.f, Flash = 0.f, Shown = .85f, Veil = 0.f;
+		DrawList* Out = nullptr; Canvas C; std::vector<Button> Buttons; std::string Pressed, Focus; int Fell = 0, Place = -1, BoardOf = 0, Said = 0, Sel = 0; size_t From = 0; float SelFor = 0.f, MapU = .6f, MapV = .1f; Page CameFrom = Page::None; float PageFor = 0.f; bool bTracking = false; float StartX = 0.f, StartY = 0.f, Clock = 0.f, Punch = 0.f, Flash = 0.f, Shown = .85f, Veil = 0.f;
 	};
 }

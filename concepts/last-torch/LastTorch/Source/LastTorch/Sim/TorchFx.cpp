@@ -12,7 +12,7 @@ namespace Torch
 		Colour Mul(const Colour& A, const Colour& B) { return { A.r * B.r, A.g * B.g, A.b * B.b, A.a }; }
 	}
 
-	void Effects::Reset() { Path.clear(); Bits.clear(); Streaks.clear(); Rings.clear(); StreakDebt = FlameDebt = SlideDebt = WakeDebt = BeaconDebt = 0.f; }
+	void Effects::Reset() { Path.clear(); Bits.clear(); Streaks.clear(); Rings.clear(); Rocks.clear(); Strikes.clear(); StreakDebt = FlameDebt = SlideDebt = WakeDebt = BeaconDebt = 0.f; }
 
 	void Effects::Dust(const Vec3& At, int Count, float Big, const Vec3& Drift, const Colour& C)
 	{
@@ -39,7 +39,7 @@ namespace Torch
 			const float A = Rng.Range(0.f, 2.f * Pi), S = Rng.Range(1.5f, 6.5f) * std::sqrt(Big); Bit B; B.bGlow = false; B.P = At + Vec3(std::cos(A), 0.f, std::sin(A)) * Rng.Range(.2f, 1.5f); B.V = Vec3(std::cos(A) * S, Rng.Range(4.f, 15.f) * std::sqrt(Big), std::sin(A) * S);
 			B.Life = Rng.Range(.7f, 1.35f); B.Size = Rng.Range(.10f, .34f) * Big; B.Grow = Rng.Range(.3f, 1.f) * Big; B.Fall = 17.f; B.Drag = .8f; B.A = Foam.WithAlpha(Rng.Range(.35f, .75f)); B.B = Foam.WithAlpha(0.f); Bits.push_back(B);
 		}
-		for (int i = 0; i < 3; ++i) Rings.push_back({ Vec3(At.x, .18f, At.z), -.12f * static_cast<float>(i), 1.1f, 7.f * Big, Foam.WithAlpha(.75f), true });
+		for (int i = 0; i < 3; ++i) Rings.push_back({ Vec3(At.x, At.y + .18f, At.z), -.12f * static_cast<float>(i), 1.1f, 7.f * std::min(2.f, Big), Foam.WithAlpha(.75f), true });
 	}
 
 	void Effects::Tick(const Game& G, const std::vector<Event>& Events, float Real)
@@ -49,9 +49,10 @@ namespace Torch
 		Clock += Dt; const Spot F = G.Under(); const Vec3 Hero = F.Local(G.X.x, G.Y), Ride = F.Ahead * G.Speed(); const float Dash = G.Dash;
 		Path.push_back({ Clock, G.S, G.X.x, G.Y }); while (Path.size() > 2 && Path[1].Time < Clock - .5f) Path.erase(Path.begin());
 		for (Bit& B : Bits) { B.Age += Dt; B.V.y -= B.Fall * Dt; B.V = B.V * std::exp(-B.Drag * Dt); B.P = B.P + B.V * Dt; if (B.bRide) B.P = B.P - Ride * (.93f * (1.f - Going) * Dt); }
-		for (Streak& S : Streaks) S.Age += Dt; for (Ring& R : Rings) R.Age += Dt;
+		for (Streak& S : Streaks) S.Age += Dt; for (Ring& R : Rings) R.Age += Dt; for (Strike& S : Strikes) S.Age += Dt;
+		for (Rock& R : Rocks) { R.Age += Dt; R.V.y -= 22.f * Dt; R.P = R.P + R.V * Dt; if (R.P.y < Hero.y - G.Y + .1f && R.V.y < 0.f && std::fabs(Dot(R.P - F.Pos, F.Right)) < Course::HalfRoad) { R.P.y = Hero.y - G.Y + .1f; R.V = Vec3(R.V.x * .6f, -R.V.y * .35f, R.V.z * .6f); } }
 		const auto Old = [](const auto& P) { return P.Age >= P.Life; };
-		Bits.erase(std::remove_if(Bits.begin(), Bits.end(), Old), Bits.end()); Streaks.erase(std::remove_if(Streaks.begin(), Streaks.end(), Old), Streaks.end()); Rings.erase(std::remove_if(Rings.begin(), Rings.end(), Old), Rings.end());
+		Bits.erase(std::remove_if(Bits.begin(), Bits.end(), Old), Bits.end()); Streaks.erase(std::remove_if(Streaks.begin(), Streaks.end(), Old), Streaks.end()); Rings.erase(std::remove_if(Rings.begin(), Rings.end(), Old), Rings.end()); Rocks.erase(std::remove_if(Rocks.begin(), Rocks.end(), Old), Rocks.end()); Strikes.erase(std::remove_if(Strikes.begin(), Strikes.end(), Old), Strikes.end());
 
 		for (const Event& E : Events)
 		{
@@ -62,6 +63,19 @@ namespace Torch
 			else if (N == "break") { Dust(E.Pos, G.IsDashing() ? 7 : 14, 1.7f * V, Ride * .5f, Stone); Sparks(E.Pos, 26, 10.f * V, .08f, .5f, G.IsDashing() ? White : Gold, G.IsDashing() ? Cyan : Orange, 9.f, Ride * .6f); if (G.IsDashing()) Rings.push_back({ E.Pos, 0.f, .35f, 3.2f, Cyan.WithAlpha(.9f), false }); }
 			else if (N == "crash") { Dust(E.Pos, 34, 2.6f * V, Vec3(), Stone); Sparks(E.Pos, 30, 11.f, .09f, .6f, Gold, Orange, 14.f, Vec3()); Rings.push_back({ E.Pos + Up * .1f, 0.f, .6f, 5.f * V, Stone.WithAlpha(.55f), true }); }
 			else if (N == "splash") Splash(E.Pos, V);
+			else if (N == "geyser")
+			{	// a wall of water going straight up, with the heavy drops falling out of it
+				Splash(E.Pos, V); for (int i = 0; i < static_cast<int>(70 * V); ++i) { const float A = Rng.Range(0.f, 2.f * Pi), Q = Rng.Range(0.f, 1.7f) * std::sqrt(V); Bit B; B.bGlow = false; B.P = E.Pos + Vec3(std::cos(A) * Q, Rng.Range(0.f, 1.5f), std::sin(A) * Q); B.V = Vec3(std::cos(A) * 2.6f, Rng.Range(11.f, 27.f) * std::sqrt(V * .5f), std::sin(A) * 2.6f); B.Life = Rng.Range(.9f, 2.1f); B.Size = Rng.Range(.22f, .75f) * std::sqrt(V); B.Grow = Rng.Range(.8f, 2.2f); B.Fall = 16.f; B.Drag = .35f; B.A = Foam.WithAlpha(Rng.Range(.30f, .66f)); B.B = Foam.WithAlpha(0.f); Bits.push_back(B); }
+				Sparks(E.Pos + Up * 2.f, static_cast<int>(26 * V), 15.f, .06f, 1.1f, White, Cyan, 15.f, Up * 9.f);
+			}
+			else if (N == "roar") { for (int i = 0; i < 2; ++i) Rings.push_back({ E.Pos, -.16f * static_cast<float>(i), .7f, 4.2f * V, White.WithAlpha(.28f), false, false }); Sparks(E.Pos, static_cast<int>(22 * V), 13.f, .05f, .7f, White, Foam, 12.f, F.Ahead * -12.f); }
+			else if (N == "shatter" || N == "strike")
+			{
+				const bool bBolt = N == "strike"; for (int i = 0; i < static_cast<int>((bBolt ? 9 : 15) * V); ++i) { const float A = Rng.Range(0.f, 2.f * Pi), Q = Rng.Range(1.5f, 6.5f); Rocks.push_back({ E.Pos + Vec3(std::cos(A), .2f, std::sin(A)) * Rng.Range(.1f, .9f), Ride * Rng.Range(.35f, 1.f) + Vec3(std::cos(A) * Q, Rng.Range(4.f, 11.5f), std::sin(A) * Q), Vec3(Rng.Range(-9.f, 9.f), Rng.Range(-9.f, 9.f), Rng.Range(0.f, 6.f)), 0.f, Rng.Range(.8f, 1.5f), Rng.Range(.07f, .30f) * (i % 5 ? .7f : 1.35f) * std::sqrt(V), Lerp(Stone, Colour(.45f, .42f, .46f), Rng.Value()) }); }
+				if (bBolt) { Strikes.push_back({ E.Pos + Vec3(Rng.Range(-7.f, 7.f), 46.f, 0.f) + F.Ahead * Rng.Range(4.f, 14.f), E.Pos, 0.f, .42f, Cyan, static_cast<uint32_t>(Rng.Next()) }); Sparks(E.Pos + Up * .3f, 34, 12.f, .08f, .6f, White, Cyan, 9.f, Ride * .4f); Rings.push_back({ E.Pos + Up * .1f, 0.f, .5f, 4.5f, Foam.WithAlpha(.8f), true }); Dust(E.Pos, 12, 2.f, Vec3(), Stone); }
+			}
+			else if (N == "surge") Splash(E.Pos, .9f);
+			else if (N == "shade") Sparks(E.Pos + Up * 1.9f, 30, 6.f, .06f, .8f, Violet, Cyan, -1.f, Ride * .5f);
 			else if (N == "bolt") { Sparks(E.Pos, 40, 11.f, .09f, .5f, White, Cyan, 0.f, Ride * .8f); Rings.push_back({ E.Pos, 0.f, .45f, 4.2f, Cyan, false }); Rings.push_back({ E.Pos, -.06f, .5f, 2.8f, Gold, false }); }
 			else if (N == "hurt") { Sparks(E.Pos + Up * .6f, 34, 7.f, .07f, .7f, Gold, Red, 7.f, Ride * .5f); Dust(E.Pos, 10, 1.4f, Ride * .3f, Stone); }
 			else if (N == "spark") Sparks(E.Pos, 16, 6.f, .06f, .35f, White, Gold, 6.f, Vec3());
@@ -102,6 +116,8 @@ namespace Torch
 		}
 		// white water where the necks break the surface
 		for (const HydraHead& D : G.Boss.Heads) if (D.bShown && D.Bind <= 0.f) { WakeDebt += 24.f * Dt; while (WakeDebt >= 1.f) { WakeDebt -= 1.f; size_t i = 0; while (i + 2 < HydraJoints && D.At[i + 1].y < .2f) ++i; const Vec3 W = D.At[i]; Bit B; B.bGlow = false; const float A = Rng.Range(0.f, 2.f * Pi); B.P = Vec3(W.x + 1.5f * std::cos(A), .2f, W.z + 1.5f * std::sin(A)); B.V = Ride * .25f + Vec3(std::cos(A) * 1.2f, Rng.Range(.6f, 2.8f), std::sin(A) * 1.2f); B.Life = Rng.Range(.5f, .9f); B.Size = Rng.Range(.2f, .45f); B.Grow = .7f; B.Fall = 5.f; B.Drag = 1.2f; B.A = Foam.WithAlpha(.42f); B.B = Foam.WithAlpha(0.f); Bits.push_back(B); } }
+		// and where its back rises and sinks as it circles
+		for (const HydraHead& D : G.Boss.Heads) if (D.bShown && D.Bind > 0.f) for (size_t i = 1; i + 1 < HydraJoints; ++i) if ((D.At[i].y > .1f) != (D.At[i - 1].y > .1f) && Rng.Value() < 40.f * Dt) for (int k = 0; k < 3; ++k) { Bit B; B.bGlow = false; const float A = Rng.Range(0.f, 2.f * Pi); B.P = Vec3(D.At[i].x + std::cos(A) * .9f, .15f, D.At[i].z + std::sin(A) * .9f); B.V = Ride * .6f + Vec3(std::cos(A) * 1.6f, Rng.Range(1.5f, 5.f), std::sin(A) * 1.6f); B.Life = Rng.Range(.5f, 1.f); B.Size = Rng.Range(.25f, .5f); B.Grow = .9f; B.Fall = 8.f; B.Drag = 1.f; B.A = Foam.WithAlpha(.55f); B.B = Foam.WithAlpha(0.f); Bits.push_back(B); }
 		if (Bits.size() > 2600) Bits.erase(Bits.begin(), Bits.begin() + static_cast<std::ptrdiff_t>(Bits.size() - 2600));
 	}
 
@@ -196,6 +212,47 @@ namespace Torch
 		}
 	}
 
+	/// What the gods throw at her: a ring on the road and then lightning, a wave that runs up across the road, shades that come in at head height.
+	void Effects::Gods(const Game& G, FxLayer& O, const Vec3& X, const Vec3& Y, const Colour& Lit) const
+	{
+		const Vec3 Eye = G.Camera().Pos;
+		for (const Item& I : G.Items)
+		{
+			const float D = I.S - G.S; if (I.By == Magic::None || !G.IsShown(I) || I.bBroken || I.Heat <= 0.f || D < -9.f) continue; const Spot P = G.SpotOf(I); const float K = I.Heat, In = Smooth01(K * 4.f); const uint32_t Seed = I.Id * 53u;
+			if (I.By == Magic::Zeus)
+			{
+				const Vec3 At = P.Local(I.X, .09f);
+				if (!I.bStruck)
+				{
+					const float Beat = .6f + .4f * std::sin(Clock * (10.f + 22.f * K)), Rad = 1.15f; std::vector<Vec3> R, S; std::vector<float> W, B, W2; for (int i = 0; i <= 24; ++i) { const float A = 2.f * Pi * static_cast<float>(i) / 24.f + Clock * 1.5f; const Vec3 V = P.Right * std::cos(A) + P.Ahead * std::sin(A); R.push_back(At + V * Rad); S.push_back(At + V * (Rad * K)); W.push_back(.13f); W2.push_back(.07f); B.push_back(In * Beat); }
+					Ribbon(O.Glow, At + Up * 50.f, R, W, B, Cyan); Ribbon(O.Glow, At + Up * 50.f, S, W2, B, White); Sprite(O.Glow, P.Right * 1.5f, P.Ahead * 1.5f, At, 1.f, Cyan.WithAlpha(.55f * In * (.3f + .7f * K)));
+					Ribbon(O.Glow, Eye, { At, At + Up * 7.f, At + Up * 22.f }, { .55f, .40f, .25f }, { .34f * K, .22f * K, 0.f }, Cyan); if (K > .25f) for (int i = 0; i < 3; ++i) { const float A = Hash(Seed + static_cast<uint32_t>(Clock * 9.f) * 7u + static_cast<uint32_t>(i)) * 2.f * Pi; Arc(O.Glow, Eye, At + P.Right * (std::cos(A) * Rad) + P.Ahead * (std::sin(A) * Rad), At + Up * (1.f + 2.4f * K), .35f, .05f, K, Cyan, Seed + static_cast<uint32_t>(i) * 19u); }
+				}
+				else { const float A = Clamp01(1.3f - I.Spin * .25f); Sprite(O.Dust, P.Right * 1.25f, P.Ahead * 1.1f, At + Up * .02f, 1.f, Colour(.03f, .03f, .06f, .85f * A)); for (int i = -1; i <= 1; ++i) Fire(O, X, Y, P.Local(I.X + .52f * static_cast<float>(i), .1f, .2f * static_cast<float>(i)), i ? .42f : .62f, A, static_cast<float>(I.Id % 17u) + static_cast<float>(i)); for (int i = 0; i < 3; ++i) { const float An = Hash(Seed + static_cast<uint32_t>(i)) * 2.f * Pi; Arc(O.Glow, Eye, At + P.Right * std::cos(An) + P.Ahead * std::sin(An), P.Local(I.X, 1.5f), .30f, .045f, .8f * A, Cyan, Seed + static_cast<uint32_t>(i) * 31u); } }
+			}
+			else if (I.By == Magic::Poseidon)
+			{	// it climbs over the left edge, runs across and breaks on the right
+				constexpr int N = 13; const float Front = -5.6f + 12.2f * Smooth01(K * 1.02f), Side = I.Id % 2u ? 1.f : -1.f;
+				for (int i = 0; i < N; ++i)
+				{
+					const float A0 = -5.4f + 10.8f * static_cast<float>(i) / N, A1 = A0 + 10.8f / N; auto High = [&](float a) { return .95f * Clamp01((Front - a) / 2.2f) * (.82f + .18f * std::sin(a * 1.9f + Clock * 6.f)); }; const float H0 = High(A0), H1 = High(A1); if (H0 + H1 < .02f) continue;
+					const Colour Deep = Mul(Colour(.02f, .42f, .52f), Lerp(Lit, White, .35f)).WithAlpha(.92f), Thin = Mul(Colour(.20f, .86f, .84f), Lerp(Lit, White, .45f)).WithAlpha(.90f); const float x0 = A0 * Side, x1 = A1 * Side;
+					const FxVertex a{ P.Local(x0, .02f, -.95f), Deep, .5f, .5f }, b{ P.Local(x1, .02f, -.95f), Deep, .5f, .5f }, c{ P.Local(x1, H1, -.15f), Thin, .5f, .5f }, d{ P.Local(x0, H0, -.15f), Thin, .5f, .5f }, e{ P.Local(x1, .02f, 1.2f), Deep, .5f, .5f }, f{ P.Local(x0, .02f, 1.2f), Deep, .5f, .5f }; for (const FxVertex& V : { d, c, e, d, e, f, a, b, c, a, c, d }) O.Dust.push_back(V);
+					for (int k = 0; k < 2; ++k) { const float a_ = Lerp(A0, A1, .25f + .5f * static_cast<float>(k)), Hk = High(a_); if (Hk < .05f) continue; const float Q = std::sin(Clock * 9.f + a_ * 5.f); Sprite(O.Dust, X, Y, P.Local(a_ * Side, Hk + .06f * Q, -.22f), .26f + .10f * Hk, Mul(Foam, Lerp(Lit, White, .5f)).WithAlpha(.95f), 1 + (i * 2 + k) % 6); if (k) Sprite(O.Dust, X, Y, P.Local(a_ * Side, .08f, -1.1f), .30f, Mul(Foam, Lerp(Lit, White, .5f)).WithAlpha(.7f), 1 + i % 6); }
+				}
+				if (K < 1.f) Sprite(O.Dust, X, Y, P.Local(Front * Side, .55f, -.1f), .9f, Foam.WithAlpha(.8f * In), 3); Lane(G, O.Glow, I.S - 6.f, I.S, 0.f, 4.3f, Teal.WithAlpha(.30f * In));
+			}
+			else for (int i = -1; i <= 1; ++i)
+			{	// three of the dead, arms out, side by side between the two edges
+				const float n = static_cast<float>(i), From = (I.Id + static_cast<uint32_t>(i + 1)) % 2u ? 1.f : -1.f, Xx = Lerp(From * 9.f, n * 2.3f, Smooth01(K * 1.25f)) + .18f * std::sin(Clock * 2.3f + n * 2.f), Yy = 2.05f + .13f * std::sin(Clock * 3.1f + n); const Vec3 C = P.Local(Xx, Yy); const float A = In;
+				Sprite(O.Dust, X, Y, C, .78f, Colour(.05f, .02f, .12f, .92f * A)); Sprite(O.Glow, X, Y, C, 1.5f, Violet.WithAlpha(.42f * A)); Sprite(O.Dust, X, Y, C + Y * .42f, .42f, Colour(.03f, .01f, .08f, .95f * A));
+				for (float s : { -1.f, 1.f }) { Sprite(O.Glow, X, Y, C + Y * .46f + X * (.13f * s), .085f, White.WithAlpha(A)); Sprite(O.Glow, X, Y, C + Y * .46f + X * (.13f * s), .22f, Cyan.WithAlpha(.9f * A)); std::vector<Vec3> T; std::vector<float> W, B; for (int k = 0; k < 7; ++k) { const float q = static_cast<float>(k) / 6.f; T.push_back(C + X * (s * (.25f + .85f * q)) + Y * (.10f + .30f * std::sin(q * 3.f) + .10f * std::sin(Clock * 6.f + q * 5.f + n))); W.push_back(.16f * (1.f - q) + .03f); B.push_back(.75f * A); } Ribbon(O.Glow, Eye, T, W, B, Violet); }
+				for (int k = 0; k < 4; ++k) { std::vector<Vec3> T; std::vector<float> W, B; const float o = (static_cast<float>(k) - 1.5f) * .22f; for (int j = 0; j < 7; ++j) { const float q = static_cast<float>(j) / 6.f; T.push_back(C + X * (o * (1.f - .4f * q) + .22f * q * std::sin(Clock * 5.f + q * 6.f + o * 9.f)) - Y * (.25f + .62f * q) + P.Ahead * (q * 1.3f)); W.push_back(.13f * (1.f - q) + .01f); B.push_back(.65f * A * (1.f - q)); } Ribbon(O.Glow, Eye, T, W, B, k % 2 ? Violet : Cyan); }
+				if (!i) Lane(G, O.Glow, I.S - 6.f, I.S, 0.f, 4.3f, Violet.WithAlpha(.32f * In));
+			}
+		}
+	}
+
 	void Effects::Lane(const Game& G, std::vector<FxVertex>& O, float From, float To, float X, float Wide, const Colour& C) const
 	{
 		const float Step = 2.f; for (float s = From; s < To; s += Step)
@@ -215,7 +272,7 @@ namespace Torch
 		{
 			const float High = Clamp01(1.f - G.Y / 2.6f); Shade(F, G.X.x, 0.f, .62f * (1.3f - .3f * High), .50f * (1.3f - .3f * High), .62f * High * High); Shade(F, G.X.x, 0.f, .34f, .28f, .40f * High * High);
 			const Vec3 Gr = G.Griffin().Pos, To = Gr - F.Pos; const float Gx = Dot(To, F.Right), Gz = Dot(To, F.Ahead), Gh = Gr.y - F.Pos.y; if (std::fabs(Gz) < 12.f && std::fabs(Gx) < 4.2f) Shade(Course::Where(G.S + Gz, G.Branch), Gx, 0.f, .62f, .45f, .34f * Clamp01(1.f - Gh / 4.5f));
-			for (const Item& I : G.Items) { const float D = I.S - G.S; if (!G.IsShown(I) || I.bBroken || D < -6.f || D > 110.f) continue; const float Far = Clamp01((110.f - D) / 30.f); if (!IsObstacle(I.What)) { Shade(G.SpotOf(I), I.X, 0.f, .42f, .36f, .36f * Far); continue; } const float Wide = I.What == Kind::Block ? 1.35f : 4.5f; Shade(G.SpotOf(I), I.X, 0.f, Wide, I.What == Kind::Low ? .95f : 1.15f, (I.What == Kind::High ? .34f : .70f) * Far); }
+			for (const Item& I : G.Items) { const float D = I.S - G.S; if (!G.IsShown(I) || I.bBroken || I.By != Magic::None || D < -6.f || D > 110.f) continue; const float Far = Clamp01((110.f - D) / 30.f); if (!IsObstacle(I.What)) { Shade(G.SpotOf(I), I.X, 0.f, .42f, .36f, .36f * Far); continue; } const float Wide = I.What == Kind::Block ? 1.35f : 4.5f; Shade(G.SpotOf(I), I.X, 0.f, Wide, I.What == Kind::Low ? .95f : 1.15f, (I.What == Kind::High ? .34f : .70f) * Far); }
 		}
 		for (const Bit& B : Bits)
 		{
@@ -223,12 +280,23 @@ namespace Torch
 			if (B.Stretch > 0.f) { const Vec3 Tail = B.P - B.V * B.Stretch; Ribbon(Out.Glow, Eye, { Tail, Lerp(Tail, B.P, .6f), B.P }, { B.Size * .15f, B.Size * .6f, B.Size * .4f }, { 0.f, C.a, C.a }, C); }
 			else Sprite(B.bGlow ? Out.Glow : Out.Dust, X, Y, B.P, std::max(.01f, B.Size + B.Grow * std::sqrt(K)), B.bGlow ? C : Mul(C.WithAlpha(std::min(1.f, C.a * 1.9f)), Lit), B.bGlow ? 0 : 1 + static_cast<int>(static_cast<uint32_t>(B.Life * 9973.f) % 7u));
 		}
+		for (const Rock& R : Rocks)
+		{	// six flat sides; only those that face the eye, each lit by the sun
+			const Quat T = Quat::Axis(Vec3(1.f, 0.f, 0.f), R.Spin.x * R.Age) * Quat::Axis(Vec3(0.f, 0.f, 1.f), R.Spin.y * R.Age + R.Spin.z); const Vec3 A[3] = { T.Rotate(Vec3(R.Size * 1.5f, 0.f, 0.f)), T.Rotate(Vec3(0.f, R.Size * .6f, 0.f)), T.Rotate(Vec3(0.f, 0.f, R.Size)) }; const float Fade = Clamp01((R.Life - R.Age) * 5.f);
+			for (int f = 0; f < 6; ++f) { const Vec3 Nn = A[f / 2] * (f % 2 ? 1.f : -1.f), U = A[(f / 2 + 1) % 3], V = A[(f / 2 + 2) % 3], Mid = R.P + Nn; if (Dot(Nn, Eye - Mid) <= 0.f) continue; const float Sun = .42f + .75f * std::max(0.f, Dot(Unit(Nn), M.SunTo)); const Colour C(R.C.r * Lit.r * Sun, R.C.g * Lit.g * Sun, R.C.b * Lit.b * Sun, Fade); const FxVertex a{ Mid - U - V, C, .5f, .5f }, b{ Mid + U * .8f - V, C, .5f, .5f }, c_{ Mid + U + V * .85f, C, .5f, .5f }, d{ Mid - U * .9f + V, C, .5f, .5f }; for (const FxVertex& W : { a, b, c_, a, c_, d }) Out.Dust.push_back(W); }
+		}
+		for (const Strike& S : Strikes)
+		{	// the bolt itself, twice over, then the light it leaves
+			const float K = S.Age / S.Life, B = (1.f - K) * (.6f + .4f * std::sin(S.Age * 90.f)); Arc(Out.Glow, Eye, S.From, S.To, 2.2f, .55f * (1.f - .6f * K), B, S.C, S.Seed); Arc(Out.Glow, Eye, Lerp(S.From, S.To, .45f) + X * 4.f, S.To, 1.6f, .25f, B * .8f, White, S.Seed + 77u);
+			Sprite(Out.Glow, X, Y, S.To + Up * .6f, 3.4f * (1.f - .4f * K), S.C.WithAlpha(.75f * (1.f - K))); Sprite(Out.Glow, X, Y, S.To + Up * 6.f, 13.f, S.C.WithAlpha(.22f * (1.f - K)));
+		}
+		Gods(G, Out, X, Y, Lit);
 		Life(G, Out, X, Y, Lit);
 		for (const Ring& R : Rings)
 		{
 			if (R.Age < 0.f) continue; const float K = R.Age / R.Life, Rad = R.Size * (1.f - (1.f - K) * (1.f - K)); const Vec3 A = R.bFlat ? Vec3(1.f, 0.f, 0.f) : X, B = R.bFlat ? Vec3(0.f, 0.f, 1.f) : Y; std::vector<Vec3> P; std::vector<float> W, Br;
 			for (int i = 0; i <= 28; ++i) { const float An = 2.f * Pi * static_cast<float>(i) / 28.f; P.push_back(R.P + A * (std::cos(An) * Rad) + B * (std::sin(An) * Rad)); W.push_back(R.bFlat ? R.Size * .10f * (1.f - K) + .02f : R.Size * (1.f - K) * (.014f + .026f * std::pow(std::fabs(std::sin(An * 1.5f + R.Size * 2.3f)), 3.f)) + .008f); Br.push_back(R.C.a * (1.f - K)); }
-			Ribbon(R.bFlat ? Out.Dust : Out.Glow, Eye, P, W, Br, R.bFlat ? Mul(R.C, Lit) : R.C); if (R.bFlat) continue;
+			Ribbon(R.bFlat ? Out.Dust : Out.Glow, Eye, P, W, Br, R.bFlat ? Mul(R.C, Lit) : R.C); if (R.bFlat || !R.bStar) continue;
 			for (int i = 0; i < 18; ++i)
 			{	// a star of brush strokes flying out of the blow, long and short, thick in the middle and sharp at both ends
 				const float H0 = std::fabs(std::sin(static_cast<float>(i) * 12.9898f + R.Size * 7.1f)), H1 = std::fabs(std::sin(static_cast<float>(i) * 78.233f + R.Size * 3.3f)), An = 2.f * Pi * (static_cast<float>(i) + .7f * H0) / 18.f, In = Rad * (.62f + .5f * K), Far = In + R.Size * (.16f + .42f * H1 * H1) * (1.f - K); const Vec3 D = A * std::cos(An) + B * std::sin(An);
@@ -271,11 +339,20 @@ namespace Torch
 		// what the Hydra is about to do
 		const Hydra& B = G.Boss;
 		if (B.Warn.bOn) { const float Beat = .55f + .45f * std::sin(Clock * (9.f + 12.f * B.Warn.Heat)); for (int l = -1; l <= 1; ++l) { const bool bBad = B.Warn.Lane[l + 1]; if (!bBad && !(B.Warn.Lane[0] && B.Warn.Lane[2]) && !(B.Warn.Lane[1] && (B.Warn.Lane[0] || B.Warn.Lane[2]))) continue; const float Lx = static_cast<float>(l) * Course::LaneWidth; const Colour C = bBad ? Red.WithAlpha((.35f + .5f * B.Warn.Heat) * (.65f + .35f * Beat)) : Gold.WithAlpha(.55f); Lane(G, Out.Glow, G.S - 2.5f, G.S + 20.f, Lx, 1.28f, C); for (int i = 0; i < 4; ++i) { const float T = Clock * (bBad ? -.9f : .9f) + static_cast<float>(i) * .25f, K = T - std::floor(T); const Spot P = Course::Where(G.S + 2.f + 15.f * K, G.Branch); const float A = std::sin(Pi * K), D = bBad ? -1.f : 1.f; Ribbon(Out.Glow, Eye + Up * 60.f, { P.Local(Lx - .7f, .1f, -.5f * D), P.Local(Lx, .1f, .5f * D), P.Local(Lx + .7f, .1f, -.5f * D) }, { .12f, .15f, .12f }, { A, A, A }, bBad ? Orange : White); } } }
+		if (B.SlideIn < 2.5f)
+		{	// jaws right across the road: a red line at the height of her head, and arrows that point under it
+			const Hydra& Hy = B; const float Beat = .55f + .45f * std::sin(Clock * (9.f + 14.f * Hy.Warn.Heat)), A = (.3f + .6f * Hy.Warn.Heat) * (.6f + .4f * Beat); const Spot P = Course::Where(G.S + 3.4f, G.Branch); for (float y : { 1.55f, 2.05f }) Ribbon(Out.Glow, Eye, { P.Local(-5.f, y), P.Local(0.f, y), P.Local(5.f, y) }, { .05f, .12f, .05f }, { 0.f, A, 0.f }, Red); Sprite(Out.Glow, P.Right * 5.f, Up * .55f, P.Local(0.f, 1.8f), 1.f, Red.WithAlpha(.55f * A));
+			for (int l = -1; l <= 1; ++l) { const float T = Clock * 1.6f + .2f * static_cast<float>(l), K = T - std::floor(T), y = 1.5f - .9f * K, x = static_cast<float>(l) * Course::LaneWidth, a = std::sin(Pi * K); Ribbon(Out.Glow, Eye, { P.Local(x - .45f, y + .34f), P.Local(x, y), P.Local(x + .45f, y + .34f) }, { .07f, .10f, .07f }, { a, a, a }, Gold); }
+		}
 		if (B.Fire.bOn)
 		{
 			const Spot P = Course::Where(B.Fire.S, G.Branch); const float In = Smooth01(B.Fire.Age * 5.f), Base = B.Fire.bHigh ? 1.55f : .05f, S = B.Fire.bHigh ? .80f : .66f;
 			for (int i = 0; i < 12; ++i) { const float U = static_cast<float>(i) / 11.f; Fire(Out, X, Y, P.Local((U * 2.f - 1.f) * 4.2f, Base + .1f * std::sin(Clock * 13.f + U * 9.f)), S, In, U * 5.3f); if (B.Fire.bHigh) Sprite(Out.Glow, X, Y, P.Local((U * 2.f - 1.f) * 4.2f, 2.5f), .7f, Orange.WithAlpha(.5f * In)); }
 			Lane(G, Out.Glow, B.Fire.S - 7.f, B.Fire.S + 2.f, 0.f, 4.3f, Orange.WithAlpha(.5f * In));
+		}
+		for (const HydraHead& D : B.Heads) if (D.bShown && !D.bLimp && D.Bind <= 0.f) for (float s : { -1.f, 1.f })
+		{	// its eyes burn, and burn brighter before it strikes
+			const Vec3 E = D.At[HydraJoints - 2] + D.Turn[HydraJoints - 2].Rotate(Vec3(.68f * s, -.15f, 2.22f)) * D.Size[HydraJoints - 2], Out_ = D.Turn[HydraJoints - 2].Rotate(Vec3(s, .1f, .55f)); const float See = Clamp01(Dot(Unit(Out_), Unit(Eye - E)) * 2.2f); if (See <= 0.f) continue; Sprite(Out.Glow, X, Y, E, .16f + .10f * D.Glow, Colour(1.f, .92f, .55f, See)); Sprite(Out.Glow, X, Y, E, .55f + .8f * D.Glow, Orange.WithAlpha((.30f + .5f * D.Glow) * See));
 		}
 		for (const HydraHead& D : B.Heads) if (D.bShown && D.Glow > .03f) { const Quat T = D.Turn[HydraJoints - 2]; const Vec3 J = D.At[HydraJoints - 1], Mouth = J + T.Rotate(Vec3(0.f, -.1f, 1.3f)); Sprite(Out.Glow, X, Y, Mouth, .9f + 1.3f * D.Glow, Orange.WithAlpha(.6f * D.Glow)); if (D.Glow > .55f) for (int i = 0; i < 9; ++i) { const float A = Clock * 3.f + static_cast<float>(i) / 9.f, K = A - std::floor(A); Sprite(Out.Glow, X, Y, Mouth + T.Rotate(Vec3(.5f * std::sin(static_cast<float>(i) * 7.f + Clock * 9.f) * K, -.2f * K, 7.f * K)), .35f + 1.5f * K, Lerp(Colour(1.f, .8f, .4f), Red, K).WithAlpha(D.Glow * .8f * (1.f - K))); } }
 

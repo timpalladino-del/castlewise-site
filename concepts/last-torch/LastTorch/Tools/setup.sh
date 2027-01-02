@@ -19,13 +19,15 @@ if [ -z "${NO_BUILD:-}" ]; then
 echo "built"; fi
 if [ -z "${NO_ART:-}" ]; then
 mkdir -p "$here/ArtSource/Audio" "$here/Intermediate"; c++ -std=c++17 -O2 "$here/Tools/make_audio.cpp" "$here/Source/LastTorch/Sim/TorchSynth.cpp" -o "$here/Intermediate/make_audio"; "$here/Intermediate/make_audio" "$here/ArtSource/Audio" > /dev/null
+# recordings take the place of the made-up sounds of the same name; the long ones are kept packed
+cp "$here"/ArtSource/Sound/*.wav "$here/ArtSource/Audio/"; for f in "$here"/ArtSource/Sound/*.m4a; do w="$here/ArtSource/Audio/$(basename "$f" .m4a).wav"; if [ "$platform" = Mac ]; then afconvert -f WAVE -d LEI16@44100 "$f" "$w"; else ffmpeg -v error -y -i "$f" -ar 44100 "$w"; fi; done
 "$editor" "$project" -run=pythonscript -script="$here/Content/Python/torch_build_content.py" -unattended -nosplash -AllowCommandletRendering -stdout -FullStdOutLogOutput > "$here/Saved/Logs/content.log" 2>&1 || true
 grep -E "TorchContent:|LogPython: Error" "$here/Saved/Logs/content.log" || { echo "The content script did not run. See Saved/Logs/content.log" >&2; exit 1; }
 grep -q "TorchContent: .* 0 problems" "$here/Saved/Logs/content.log" || { echo "Content import had problems, listed above." >&2; exit 1; }
 fi
 
 #   Tools/setup.sh learn [s] [from]  film the menus and the first run, pressing real keys, into Saved/TorchFilm_learn_<from>
-#   Tools/setup.sh page <howto|settings|story|moves|pause>   one picture of that page into Saved/TorchPages   (SIZE=1728x1080 for a wide screen)
+#   Tools/setup.sh page <story|lesson|moves|howto|settings|map|scores|pause>   one picture of that page into Saved/TorchPages   (SIZE=1728x1080 for a wide screen)
 size="${SIZE:-1080x1920}"; window=(-game -windowed "-ResX=${size%x*}" "-ResY=${size#*x}" -ForceRes -nosplash -NoLiveCoding "-ExecCmds=DisableAllScreenMessages")
 case "${1:-}" in
 	shots) rm -rf "$here/Saved/TorchShots"; "$editor" "$project" "${window[@]}" "-TorchShots=${2:-1.5+7+14}" "-TorchRoad=${3:-ocean}" "-TorchOut=$here/Saved/TorchShots" -unattended -nosound -stdout > "$here/Saved/Logs/shots.log" 2>&1 || true

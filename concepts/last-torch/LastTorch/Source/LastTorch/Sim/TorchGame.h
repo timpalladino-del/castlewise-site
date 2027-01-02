@@ -1,4 +1,4 @@
-// The Last Torch: the rules of one run. Knows nothing about Unreal. Everything is placed along the road (X to the side, Y up,
+// Ember Thief: the rules of one run. Knows nothing about Unreal. Everything is placed along the road (X to the side, Y up,
 // S ahead) and turned into world metres through Course.
 #pragma once
 #include "TorchCourse.h"
@@ -10,9 +10,22 @@ namespace Torch
 	enum class Kind : uint8_t { Low, High, Block, Ember, Bolt, Relic };     // jump it, slide under it, go round it; feeds the flame, gives the dash, fills the flame
 	inline bool IsObstacle(Kind K) { return K <= Kind::Block; }
 
+	enum class Magic : uint8_t { None, Zeus, Poseidon, Hades };            // lightning on a lane, a wave across the road, shades at head height
+
+	/// The levels, in the order of the story. The crossroads at the end of the first decides which road is the second.
+	enum LevelId : int { LevelTheft, LevelSea, LevelDead, LevelHydra, LevelCount };
+	struct LevelInfo { const char *Number, *Name, *Tale, *Goal; float From, To; Road On; const char* Voice; int Target; };       // Target: the score that earns the third flame
+	const LevelInfo& Level(int Id);
+
+	/// Everything anyone says: what it reads as on the screen, and how long it takes.
+	struct VoiceLine { const char *Id, *Who, *Text; float Seconds; };
+	const std::vector<VoiceLine>& Voices();
+	const VoiceLine* FindVoice(const std::string& Id);
+
 	struct Item
 	{
 		uint32_t Id = 0; Kind What = Kind::Ember; Road On = Road::Cliffs; float S = 0.f, X = 0.f, Y = 0.f; int Lanes = 1;    // Lanes: how many it covers, centred on X
+		Magic By = Magic::None; float Heat = 0.f; bool bStruck = false;                                                    // sent by a god: marked on the road first, then it falls
 		bool bGone = false, bBroken = false, bPassed = false; float Broken = 0.f, Spin = 0.f; Vec3 Fly;                      // knocked over: seconds since, and where it goes
 	};
 
@@ -40,25 +53,38 @@ namespace Torch
 	struct Figure { BodyPose Body; Spot Frame; TorchHold Hold; };          // Body is relative to the frame
 	struct GriffinPose { Vec3 Pos; Quat Turn; float Flap = 0.f; std::array<Quat, GriffinJoints> Bone; std::array<Vec3, GriffinJoints> At; };
 
-	struct Score { int Embers = 0, Smashed = 0, Dodged = 0, Perfect = 0, Hits = 0; float Seconds = 0.f; };
+	struct Score
+	{
+		int Embers = 0, Smashed = 0, Dodged = 0, Perfect = 0, Hits = 0, Close = 0, TopTimes = 1; float Seconds = 0.f, Heat = 0.f; double Points = 0.;
+		int FlameBonus = 0, CleanBonus = 0;                                // added when the level is done
+		int Times() const { return 1 + static_cast<int>(std::min(7.f, Heat / 4.f)); }      // what every point is multiplied by. Grows while nothing hits her
+		float ToNext() const { return Heat >= 28.f ? 1.f : Heat / 4.f - std::floor(Heat / 4.f); }
+		long long Total() const { return static_cast<long long>(Points); }
+	};
+	struct Popup { std::string Text; int Points = 0; float Age = 9.f; };     // the last thing that scored
 
 	class Game
 	{
 	public:
 		Game();
-		void Begin(float FromS = 0.f, bool bLearn = false);                // starts a run, or carries on from a checkpoint. bLearn: the first run, which teaches as it goes
+		/// Starts a level. bLearn: the tutorial (first level) or the gentle first meeting with the Hydra. FromS: start part-way, for films and tests.
+		void Begin(int Id = LevelTheft, bool bLearn = false, float FromS = -1.f);
+		/// The whole road in one go without stopping between levels, for films and tests.
+		void Journey(bool bLearn, float FromS = 0.f) { Begin(FromS >= Course::MergeAt ? LevelHydra : FromS >= Course::ForkAt ? (Branch == Road::Underworld ? LevelDead : LevelSea) : LevelTheft, bLearn, FromS); bJourney = true; }
 		void ToTitle();
 		void OnSwipe(Swipe W);
 		void Pause() { if (Now == State::Running) { Now = State::Paused; } }
 		void Resume() { if (Now == State::Paused) { Now = State::Running; if (Asked == AskNone) Ready = ReadyFor; } }
-		void Retry() { const Score Keep = Tally; Begin(Checkpoint, bLearning); Tally = Keep; Ready = ReadyFor; }
+		void Retry();                                                      // the level again; the Hydra keeps the heads she has already knocked out, at half the points
+		int Next() const { return bTutorial ? LevelTheft : Id == LevelTheft ? (Branch == Road::Underworld ? LevelDead : LevelSea) : Id < LevelHydra ? LevelHydra : -1; }
 		void Tick(float RealSeconds);
 		std::vector<Event> TakeEvents() { std::vector<Event> E; E.swap(Events); return E; }
 
 		State Now = State::Title; float StateFor = 0.f;
+		// Opening: seconds left of the level's first sweep of the camera
 		float S = 0.f, Flame = .85f, Clock = 0.f, Dash = 0.f, DashLeft = 0.f, Dawn = 0.f;
 		Glide X; int Lane = 0; float Y = 0.f; Road Branch = Road::Ocean; bool bChosen = false;
-		Score Tally; Notice Told; float Checkpoint = 0.f; std::vector<Item> Items; std::vector<Brazier> Braziers; Hydra Boss;
+		Score Tally; Notice Told, Caption; Popup Last; int Id = LevelTheft; bool bTutorial = false, bJourney = false; float Opening = 0.f, Checkpoint = 0.f; std::vector<Item> Items; std::vector<Brazier> Braziers; Hydra Boss;
 
 		// settings and lessons
 		bool bEasy = false, bLearning = false;
@@ -81,6 +107,7 @@ namespace Torch
 		Road Here() const { return Course::At(S, Branch); }
 		Spot Under() const { Spot P = Course::Where(S, Branch); P.Pos.y += Stand; return P; }
 		bool IsHome() const { return bArrived; }                            // she has reached the beacon
+		bool IsDone() const { return Now == State::Won && (Id != LevelHydra || bTutorial || bArrived); }
 		Vec3 World(float Across, float Up, float Along) const { return Course::Where(Along, Branch).Local(Across, Up); }
 		Spot SpotOf(const Item& I) const { return Course::On(I.On, I.S - Course::StartOf(I.On)); }
 		bool IsShown(const Item& I) const;
@@ -103,6 +130,12 @@ namespace Torch
 		/// The battle moves her itself during a finishing attack.
 		void Carry(Move M, float T, float Along, float Across, float Up);
 		void StartDash(float Seconds);
+		/// Points for something she did, times the multiplier. With a word, it also warms the multiplier and shows beside the score.
+		void Gain(int Points, const char* Word = "", float Warm = 1.f);
+		/// Someone speaks: the sound, and the words on the screen.
+		void Line(const char* VoiceId);
+		float Moved() const { return SinceMove; }                          // seconds since she last changed lanes
+		static constexpr float OpeningFor = 4.6f;
 		Random Rng{ 3 };
 
 	private:
@@ -116,10 +149,12 @@ namespace Torch
 		void TickGriffin(float Dt, float Going = 1.f);
 		void TickCamera(float Dt, float Real);
 		void Act(Move M, float Seconds);
+		void Finish();
+		void Tale();
 
 		BodyAnimator Body{ Heroine() }; Figure Shown; GriffinPose Pet; CameraView View; std::vector<Event> Events;
 		Move Doing = Move::Run; float Did = 0.f, Takes = 1.f, Pace = 0.f, Slow = 1.f, SlowTo = 1.f, SlowFor = 0.f, Trauma = 0.f, Safe = 0.f, Staggered = 0.f, TorchUp = 1.f; bool bCarried = false; Swipe Queued = Swipe::None; float QueuedFor = 0.f;
-		int Taught[3] = { 0, 0, 0 }, Lesson = 0, Praised = 0; bool bToldEmber = false, bToldFork = false, bToldRoad = false, bArrived = false, bAblaze = false; float Stand = 0.f; uint32_t NextId = 1;
+		int Taught[3] = { 0, 0, 0 }, Lesson = 0, Praised = 0; bool bToldEmber = false, bToldFork = false, bToldRoad = false, bArrived = false, bAblaze = false; float Stand = 0.f; uint32_t NextId = 1; float SinceMove = 9.f, Quiet = 0.f; int Told_ = 0, Falls = 0, Leaps = 0; float Chatter = 4.f;
 		Vec3 PetV; Glide CamX, CamY, CamBack, CamUp, CamFov, CamTurn, LookY, LookAhead; bool bCamSet = false, bDive = false;
 	};
 }

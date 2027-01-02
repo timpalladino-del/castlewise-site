@@ -5,6 +5,7 @@
 #include "Sim/TorchAutoPilot.h"
 #include "Sim/TorchFx.h"
 #include "Sim/TorchHud.h"
+#include "Sim/TorchMix.h"
 #include "LastTorchDirector.generated.h"
 
 class STorchPages;
@@ -76,6 +77,12 @@ private:
 	void ShowEffects();
 	void FillSection(int32 Section, const std::vector<Torch::FxVertex>& From, UMaterialInstanceDynamic* With);
 	void HandleEvents(const std::vector<Torch::Event>& Events);
+	void Play(const FString& Id, float Volume);
+	void Speak(const FString& Id);                                            // one voice at a time
+	void Quiet();
+	void TickTracks(float Seconds);
+	void TickPages(float Seconds);                                            // the pages while the world stands still
+	USoundBase* Sound(const FString& Id);
 	Torch::Vec3 Seaside(float Along, float Across) const;                     // a point on the water beside the road
 	void OnActivation(bool bActive);
 	void TickFilm();
@@ -103,8 +110,8 @@ private:
 	UPROPERTY() TMap<FName, TObjectPtr<USoundBase>> Sounds;
 	UPROPERTY() TMap<FName, FTorchMeshPool> Pools;
 	UPROPERTY() TMap<uint32, FTorchVisual> Items;
-	UPROPERTY() TObjectPtr<UAudioComponent> RunMusic;
-	UPROPERTY() TObjectPtr<UAudioComponent> BossMusic;
+	UPROPERTY() TArray<TObjectPtr<UAudioComponent>> Loops;                     // one for every Torch::Track
+	UPROPERTY() TObjectPtr<UAudioComponent> Voice;
 
 	Torch::Effects Fx;
 	Torch::FxLayer Layer;
@@ -116,7 +123,7 @@ private:
 	FDelegateHandle ActivationHandle;
 	uint32 Frame = 0;
 	int32 MissingAssets = 0;
-	float RunVolume = 0.f, BossVolume = 0.f; bool bWasBoss = false;
+	Torch::Levels Loud{}, Logged{}; float VoiceLeft = 0.f; TMap<FName, int32> LastTake;
 
 	TUniquePtr<Torch::AutoPilot> Pilot;                                       // -TorchFilm=<seconds>: play itself and save every frame at 30 a second
 	TArray<float> Shots;                                                      // -TorchShots=1.5+7+14: play itself and save these moments only

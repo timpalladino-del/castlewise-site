@@ -15,6 +15,7 @@ void STorchPages::Construct(const FArguments& InArgs)
 	const TCHAR* Files[2] = { TEXT("CinzelDecorative-Black.ttf"), TEXT("AlegreyaSans-ExtraBold.ttf") };
 	for (int32 i = 0; i < 2; ++i)
 		Fonts[i] = MakeShared<FStandaloneCompositeFont>(FName(Files[i]), FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("LastTorch/Fonts") / Files[i]), EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+	for (const char* N : { "logo", "fill", "rim", "panel", "map", "hall", "story1", "story2", "story3", "story4" }) Picture(N);      // all at once, so that no page waits for its picture
 	Pages->Measure = [this](const std::string& S, Torch::Font F, float Size)
 	{
 		return static_cast<float>(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(TorchToString(S), FontInfo(F, MeasurePixels)).X) * Size / MeasurePixels;
@@ -27,6 +28,15 @@ FSlateFontInfo STorchPages::FontInfo(Torch::Font F, float Pixels, int32 Outline,
 {
 	FFontOutlineSettings O; O.OutlineSize = Outline; O.OutlineColor = Edge;
 	return FSlateFontInfo(Fonts[static_cast<int32>(F)], Pixels * 72.f / 96.f, NAME_None, O);      // Slate sizes fonts in points at 96 per inch
+}
+
+/// A painted picture from Textures/UI_<name>, loaded the first time a page shows it and kept.
+const STorchPages::FPicture* STorchPages::Picture(const std::string& Name) const
+{
+	const FString N = TorchToString(Name); if (const TSharedPtr<FPicture>* Known = Pictures.Find(N)) return Known->Get();
+	TSharedPtr<FPicture> P; if (UTexture2D* T = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/LastTorch/Textures/UI_%s.UI_%s"), *N, *N))) { P = MakeShared<FPicture>(); P->Texture.Reset(T); P->Brush.SetResourceObject(T); P->Brush.ImageSize = FVector2D(T->GetSizeX(), T->GetSizeY()); P->Brush.DrawAs = ESlateBrushDrawType::Image; }
+	else UE_LOG(LogTemp, Error, TEXT("Missing picture UI_%s. Run Tools/setup.sh to import the art."), *N);
+	return Pictures.Add(N, P).Get();
 }
 
 int32 STorchPages::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const
@@ -47,9 +57,11 @@ int32 STorchPages::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, co
 		Layer++;
 		if (!D.bText)
 		{
+			if (D.Verts.empty()) continue;
+			const FPicture* Pic = nullptr; if (!D.Pic.empty()) { Pic = Picture(D.Pic); if (!Pic) continue; }
 			Verts.Reset(); Indices.Reset();
-			for (const Torch::Vertex& V : D.Verts) { Indices.Add(static_cast<SlateIndex>(Verts.Num())); Verts.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(ToScreen, FVector2f(V.x * K, V.y * K), FVector2f(0.5f, 0.5f), TorchToColor(V.C))); }
-			FSlateDrawElement::MakeCustomVerts(Out, Layer, White, Verts, Indices, nullptr, 0, 0);
+			for (const Torch::Vertex& V : D.Verts) { Indices.Add(static_cast<SlateIndex>(Verts.Num())); Verts.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(ToScreen, FVector2f(V.x * K, V.y * K), Pic ? FVector2f(V.u, V.v) : FVector2f(0.5f, 0.5f), TorchToColor(V.C))); }
+			FSlateDrawElement::MakeCustomVerts(Out, Layer, Pic ? FSlateApplication::Get().GetRenderer()->GetResourceHandle(Pic->Brush) : White, Verts, Indices, nullptr, 0, 0);
 			continue;
 		}
 		// Sizes that animate would fill the glyph atlas, so glyphs are drawn in steps of size and scaled the rest of the way.

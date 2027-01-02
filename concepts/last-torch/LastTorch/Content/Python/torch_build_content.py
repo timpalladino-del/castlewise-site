@@ -53,6 +53,18 @@ def import_textures():
     return out
 
 
+def import_pictures():
+    """The painted pages. They fill the screen, so they stay whole: no smaller copies, no streaming."""
+    here = os.path.join(ART, 'UI'); files = sorted(f for f in os.listdir(here) if f.startswith('UI_') and f.endswith(('.jpg', '.png')))
+    tools.import_asset_tasks([task(os.path.join(here, f), 'Textures') for f in files])
+    for f in files:
+        t = unreal.load_asset(f'{ROOT}/Textures/{os.path.splitext(f)[0]}')
+        if not isinstance(t, unreal.Texture2D): problems.append(f'{f}: not imported'); continue
+        for k, v in dict(srgb=True, compression_settings=unreal.TextureCompressionSettings.TC_BC7, mip_gen_settings=unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS, lod_group=unreal.TextureGroup.TEXTUREGROUP_UI, never_stream=True, address_x=unreal.TextureAddress.TA_CLAMP, address_y=unreal.TextureAddress.TA_CLAMP).items(): t.set_editor_property(k, v)
+        t.modify(); lib.save_loaded_asset(t)
+    return len(files)
+
+
 class Graph:
     """A few lines of material graph: inputs, small pieces of HLSL, and what they drive."""
     def __init__(s, name, textures, **props):
@@ -303,7 +315,7 @@ def import_audio():
         a = unreal.load_asset(f'{ROOT}/Audio/{f[:-4]}')
         if not isinstance(a, unreal.SoundWave): problems.append(f'{f}: not imported')
         else:
-            if f.startswith('S_music'): a.set_editor_property('looping', True)
+            if f.startswith(('S_music', 'S_amb')): a.set_editor_property('looping', True)
             lib.save_loaded_asset(a)
     return len(files)
 
@@ -318,9 +330,10 @@ def sky_cube():
 for d in ('Meshes', 'Materials', 'Textures'):                     # everything in these folders is made by this script
     if lib.does_directory_exist(f'{ROOT}/{d}'): lib.delete_directory(f'{ROOT}/{d}')
 pictures = import_textures()
+painted = import_pictures()
 sky_cube()
 mats = make_materials(pictures)
 meshes = import_meshes(mats)
 sounds = import_audio()
 for p in problems: unreal.log_error('TorchContent: ' + p)
-unreal.log(f'TorchContent: {len(pictures)} textures, {len(mats)} materials, {meshes} meshes, {sounds} sounds, {len(problems)} problems')
+unreal.log(f'TorchContent: {len(pictures)} textures, {painted} painted pages, {len(mats)} materials, {meshes} meshes, {sounds} sounds, {len(problems)} problems')

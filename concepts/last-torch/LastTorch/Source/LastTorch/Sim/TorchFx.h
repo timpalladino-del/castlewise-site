@@ -24,7 +24,9 @@ namespace Torch
 		struct Past { float Time, S, X, Y; };
 		struct Bit { Vec3 P, V; float Age = 0.f, Life = .5f, Size = .1f, Grow = 0.f, Fall = 0.f, Drag = 2.f, Stretch = 0.f; Colour A, B; bool bGlow = true, bRide = false; };     // bRide: thrown forward with her, so it must wait when she waits
 		struct Streak { float Age, Life, S, X, Side, Length, Height; int Hue; bool bBolt; };
-		struct Ring { Vec3 P; float Age, Life, Size; Colour C; bool bFlat; };
+		struct Rock { Vec3 P, V, Spin; float Age, Life, Size; Colour C; };             // a slab or a splinter of stone, tumbling
+		struct Strike { Vec3 From, To; float Age, Life; Colour C; uint32_t Seed; };   // a bolt out of the sky
+		struct Ring { Vec3 P; float Age, Life, Size; Colour C; bool bFlat, bStar = true; };
 		void Dust(const Vec3& At, int Count, float Big, const Vec3& Drift, const Colour& C);
 		void Sparks(const Vec3& At, int Count, float Speed, float Size, float Life, const Colour& A, const Colour& B, float Fall, const Vec3& Drift);
 		void Splash(const Vec3& At, float Big);
@@ -35,9 +37,10 @@ namespace Torch
 		void Fire(FxLayer& O, const Vec3& X, const Vec3& Y, const Vec3& At, float Size, float Bright, float Seed) const;
 		static void Sprite(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Y, const Vec3& P, float Size, const Colour& C, int Seed = 0);
 		void Life(const Game& G, FxLayer& O, const Vec3& X, const Vec3& Y, const Colour& Lit) const;
+		void Gods(const Game& G, FxLayer& O, const Vec3& X, const Vec3& Y, const Colour& Lit) const;
 		void Lane(const Game& G, std::vector<FxVertex>& O, float From, float To, float X, float Wide, const Colour& C) const;
 
-		std::vector<Past> Path; std::vector<Bit> Bits; std::vector<Streak> Streaks; std::vector<Ring> Rings;
+		std::vector<Past> Path; std::vector<Bit> Bits; std::vector<Streak> Streaks; std::vector<Ring> Rings; std::vector<Rock> Rocks; std::vector<Strike> Strikes;
 		float Clock = 0.f, StreakDebt = 0.f, FlameDebt = 0.f, SlideDebt = 0.f, WakeDebt = 0.f, BeaconDebt = 0.f; Random Rng{ 5 };
 	};
 }

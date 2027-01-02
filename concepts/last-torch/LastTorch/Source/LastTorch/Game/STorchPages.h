@@ -1,7 +1,10 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "Engine/Texture2D.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Sim/TorchHud.h"
+#include "Styling/SlateBrush.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Widgets/DeclarativeSyntaxSupport.h"
 #include "Widgets/SLeafWidget.h"
 
@@ -37,7 +40,11 @@ private:
 
 	Torch::Game* Game = nullptr;
 	Torch::Hud* Pages = nullptr;
+	struct FPicture { TStrongObjectPtr<UTexture2D> Texture; FSlateBrush Brush; };
+	const FPicture* Picture(const std::string& Name) const;
+
 	TSharedPtr<const FCompositeFont> Fonts[2];
+	mutable TMap<FString, TSharedPtr<FPicture>> Pictures;
 	int32 Finger = INDEX_NONE;                            // one finger plays; a second one is ignored
 	mutable Torch::DrawList List;
 	mutable TArray<FSlateVertex> Verts;

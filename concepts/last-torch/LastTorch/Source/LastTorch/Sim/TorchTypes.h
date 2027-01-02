@@ -1,4 +1,4 @@
-// The Last Torch, game core: plain C++17, no Unreal types, so it compiles and is tested outside the engine.
+// Ember Thief, game core: plain C++17, no Unreal types, so it compiles and is tested outside the engine.
 // Axes are metres with x right, y up, z ahead of the hero. Game/TorchConvert.h turns them into Unreal centimetres.
 #pragma once
 
