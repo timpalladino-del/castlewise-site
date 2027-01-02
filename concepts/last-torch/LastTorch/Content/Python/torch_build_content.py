@@ -294,12 +294,12 @@ def options(skeletal):
     return ui
 
 
-LIGHTER = ('Guardian', 'Column', 'ColumnBroken', 'GrassA', 'GrassB', 'Low_Cliffs', 'Low_Ocean', 'Low_Underworld', 'High_Cliffs', 'High_Ocean', 'High_Underworld', 'Block_Cliffs', 'Block_Ocean', 'Block_Underworld', 'Brazier', 'GateOcean', 'GateUnderworld', 'Olive', 'Boulder', 'Temple', 'Coral', 'Crystal', 'Cypress', 'BushPink', 'BushGreen', 'Goddess', 'Colossus', 'House0', 'House1', 'House2', 'House3', 'House4', 'Boat', 'BoatMast', 'Cargo', 'Stall', 'Bollard', 'OldLight', 'Low_Harbour', 'High_Harbour', 'Block_Harbour')
+LIGHTER = ('Poppy', 'Daisy', 'Iris', 'Guardian', 'Column', 'ColumnBroken', 'GrassA', 'GrassB', 'Low_Cliffs', 'Low_Ocean', 'Low_Underworld', 'High_Cliffs', 'High_Ocean', 'High_Underworld', 'Block_Cliffs', 'Block_Ocean', 'Block_Underworld', 'Brazier', 'GateOcean', 'GateUnderworld', 'Olive', 'Boulder', 'Temple', 'Coral', 'Crystal', 'Cypress', 'BushPink', 'BushGreen', 'Goddess', 'Colossus', 'House0', 'House1', 'House2', 'House3', 'House4', 'Boat', 'BoatMast', 'Cargo', 'Stall', 'Bollard', 'OldLight', 'Low_Harbour', 'High_Harbour', 'Block_Harbour')
 def thin(name, mesh):
     """Lighter copies for the distance: what is small on screen needs few triangles."""
     try:
         o = unreal.EditorScriptingMeshReductionOptions(); o.set_editor_property('auto_compute_lod_screen_size', False); steps = []
-        for part, size in ((1., 1.), (.4, .22), (.12, .07)): r = unreal.EditorScriptingMeshReductionSettings(); r.set_editor_property('percent_triangles', part); r.set_editor_property('screen_size', size); steps.append(r)
+        for part, size in ((1., 1.), (.4, .22), (.12, .07), (.035, .025)): r = unreal.EditorScriptingMeshReductionSettings(); r.set_editor_property('percent_triangles', part); r.set_editor_property('screen_size', size); steps.append(r)
         o.set_editor_property('reduction_settings', steps); unreal.EditorStaticMeshLibrary.set_lods(mesh, o)
     except Exception as e: unreal.log_warning(f'TorchContent: {name} keeps its full detail at every distance: {e}')
 
