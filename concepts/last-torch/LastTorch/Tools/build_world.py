@@ -433,10 +433,19 @@ def step_powers():
     hi = np.clip(G[..., 1] / 1.9, 0, 1)[..., None]; white = np.clip(np.clip((abs(us)[None] - .86) * 6, 0, 1) * .9 + np.clip((v[:, None] - .80) * 2.2, 0, .5) + np.clip((.10 - v[:, None]) * 9, 0, .8), 0, 1)[..., None]; K = (deep * (1 - hi) + lit * hi) * (1 - white) + foam * white
     m = Mesh(); m.grid(G, 'Wave', K, away=(0, -9., 0)); G2 = wave(.035); uv = np.stack([np.broadcast_to(us * 1.5 + 1.5, G.shape[:2]), np.broadcast_to(v[:, None] * .93 + .05, G.shape[:2])], -1); m.grid(G2, 'Falls', (0, 0, 0), uv); export('SM_Wave', m, 80)
 
+def loose(name, H, names):
+    """What the wind may take: red for curls and feather tips, green for the hem of the tunic, blue a number that differs from place to place. Smooth over the body, so no seam opens."""
+    smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1)); P = H['pos'].astype(float); x, y, z = P.T; on = lambda n: (H['weight'] * (H['bone'] == names.index(n))).sum(1); K = np.zeros((len(P), 3))
+    if name == 'Hero':
+        out = np.linalg.norm((P - (.012, 1.55, .088)) * (1, .9, 1), axis=1); K[:, 0] = smooth(.140, .245, out) * smooth(1.36, 1.44, y) * smooth(.3, .8, on('Head') + on('Hair'))
+        K[:, 1] = smooth(.05, .30, on('Hips')) * smooth(.86, .63, y) * (np.abs(x) < .24)
+    if name == 'Griffin': K[:, 0] = .45 * smooth(.26, .52, np.abs(x)) * smooth(.3, .8, on('TipL') + on('TipR'))
+    K[:, 2] = np.clip(.5 + .9 * x / 1.0 + .25 * (y - .9) + .5 * z, 0, 1); print(name, 'loose', (K[:, :2] > .3).sum(0)); return K
+
 def step_figures():
     for name in ('Hero', 'Hydra', 'Griffin'):
         H = dict(np.load(os.path.join(WORK, name + '.npz'))); _, first, same = np.unique(np.round(H['pos'] / 1e-4).astype(np.int64), axis=0, return_index=True, return_inverse=True); H.update({k: H[k][first] for k in ('pos', 'bone', 'weight')}, tri=same.ravel()[H['tri']]); flat_ = (H['tri'][:, 0] == H['tri'][:, 1]) | (H['tri'][:, 1] == H['tri'][:, 2]) | (H['tri'][:, 0] == H['tri'][:, 2]); H['uv'] = H['uv'].reshape(-1, 3, 2)[~flat_]; H['tri'] = H['tri'][~flat_]; scene(cm=True); v = B(H['pos'].astype(float)) * 100; J = B(H['joints'].astype(float)) * 100; names = [str(x) for x in H['names']]; parent = [int(p) for p in H['parent']]
-        me = bpy.data.meshes.new('SK_' + name); me.from_pydata(v.tolist(), [], H['tri'].tolist()); me.uv_layers.new(name='UVMap').data.foreach_set('uv', H['uv'].reshape(-1)); me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool)); me.materials.append(bpy.data.materials.new(name)); me.update()
+        me = bpy.data.meshes.new('SK_' + name); me.from_pydata(v.tolist(), [], H['tri'].tolist()); me.uv_layers.new(name='UVMap').data.foreach_set('uv', H['uv'].reshape(-1)); me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool)); me.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER').data.foreach_set('color', np.c_[loose(name, H, names), np.ones(len(v))][H['tri'].ravel()].astype(np.float32).ravel()); me.materials.append(bpy.data.materials.new(name)); me.update()
         ob = bpy.data.objects.new('SK_' + name, me); bpy.context.scene.collection.objects.link(ob); ad = bpy.data.armatures.new('Rig'); ao = bpy.data.objects.new('Rig', ad); bpy.context.scene.collection.objects.link(ao); bpy.context.view_layer.objects.active = ao; ao.select_set(True); bpy.ops.object.mode_set(mode='EDIT')
         for i, n in enumerate(names): b = ad.edit_bones.new(n); b.head = J[i]; b.tail = J[i] + (0, 0, 8); b.parent = ad.edit_bones[names[parent[i]]] if parent[i] >= 0 else None
         bpy.ops.object.mode_set(mode='OBJECT'); groups = [ob.vertex_groups.new(name=n) for n in names]

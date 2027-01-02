@@ -237,7 +237,9 @@ def make_materials(tex):
         # the living: the sun catches their edges from behind, and the torch warms the side that faces it
         g = start('M_Body'); mel.set_material_usage(g.m, U.MATUSAGE_SKELETAL_MESH); t = g.picture('Colour', 'T_Hero_Color'); orm = g.picture('ORM', 'T_Hero_ORM', 'MASKS'); c = g.code('return T0 * lerp(0.45, 1, O.r) * Tint;', F3, T0=t, O=orm, Tint=white(g)); f = g.node(E.MaterialExpressionFresnel)
         glow = g.code('float3 See = normalize(Eye - P); float Back = saturate(dot(N, SunTo) * 0.6 + 0.4) * saturate(0.35 - dot(See, SunTo) * 0.65); return C * Lift + F * (Rim * 0.22 + SunColour * Back * 0.85) * (0.35 + C * 1.6) + F * Charge * float3(0.25, 1.1, 2.4) + Charge * C * 0.7;', F3, C=c, P=g.P, N=g.N, Eye=g.node(E.MaterialExpressionCameraPositionWS), SunTo=g.colour('SunTo', (.9, -.3, .36)), SunColour=g.colour('SunColour', (1., .6, .3)), Lift=g.scalar('Lift', .12), F=f, Rim=g.colour('Rim', (1., .62, .34)), Charge=g.scalar('Charge', 0.))
-        return g.out(BASE_COLOR=c, EMISSIVE_COLOR=glow, NORMAL=(g.picture('Bumps', 'T_Hero_Normal', 'NORMAL'), ''), ROUGHNESS=g.code('return saturate(O.g * 0.95);', F1, O=orm))
+        # the wind of her own running in curls, hem and feathers; Wind points the way it blows, in centimetres
+        blow = g.code('float Ph = V.b * 19; float Much = length(Wind); float3 Side = float3(-Wind.y, Wind.x, 0); float3 Curl = Wind * (0.62 + 0.26 * sin(T * 8.3 + Ph) + 0.12 * sin(T * 14.1 + Ph * 1.7)) + Side * 0.30 * sin(T * 6.7 + Ph * 1.3) + float3(0, 0, Much * 0.34) * sin(T * 10.3 + Ph * 0.8); float3 Hem = Wind * (0.42 + 0.34 * sin(T * 11.7 + Ph * 1.4)) + Side * 0.24 * sin(T * 9.1 + Ph) + float3(0, 0, Much * 0.16) * (1 + sin(T * 12.9 + Ph)); return Curl * V.r + Hem * V.g;', F3, V=(g.V, ''), T=g.T, Wind=g.colour('Wind', (0., 0., 0.)))
+        return g.out(WORLD_POSITION_OFFSET=blow, BASE_COLOR=c, EMISSIVE_COLOR=glow, NORMAL=(g.picture('Bumps', 'T_Hero_Normal', 'NORMAL'), ''), ROUGHNESS=g.code('return saturate(O.g * 0.95);', F1, O=orm))
     still, thinned, live = model('M_Model'), model('M_Model_Near'), body()
     def instance(name, parent, values=(), rim=None, **pics):
         i = fresh(name, 'Materials', E.MaterialInstanceConstant, E.MaterialInstanceConstantFactoryNew()); mel.set_material_instance_parent(i, parent)
@@ -272,7 +274,7 @@ def options(skeletal):
     for k, v in dict(automated_import_should_detect_type=False, mesh_type_to_import=kind, import_as_skeletal=skeletal, import_mesh=True, import_materials=False, import_textures=False, import_animations=False, create_physics_asset=False).items(): ui.set_editor_property(k, v)
     if skeletal:
         d = ui.skeletal_mesh_import_data
-        for k, v in dict(normal_import_method=unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS, use_t0_as_ref_pose=False).items(): d.set_editor_property(k, v)
+        for k, v in dict(normal_import_method=unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS, use_t0_as_ref_pose=False, vertex_color_import_option=unreal.VertexColorImportOption.REPLACE).items(): d.set_editor_property(k, v)
     else:
         d = ui.static_mesh_import_data
         for k, v in dict(combine_meshes=True, auto_generate_collision=False, generate_lightmap_u_vs=False, build_nanite=False, remove_degenerates=False, normal_import_method=unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS, vertex_color_import_option=unreal.VertexColorImportOption.REPLACE).items(): d.set_editor_property(k, v)
