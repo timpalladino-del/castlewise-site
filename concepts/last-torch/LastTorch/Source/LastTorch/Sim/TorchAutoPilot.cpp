@@ -17,7 +17,7 @@ namespace Torch
 		{
 			if (B.Now == Hydra::Phase::Prompt && B.T > .05f) { if (Wait <= 0.f) { Make(G, Swipe::Up); Wait = .2f; } return; }
 			if (!B.Fire.bOn) bFireDone = false; else if (!bFireDone && !B.Fire.bJudged && B.Fire.S - G.S < (B.Fire.bHigh ? 6.f : 7.5f)) { bFireDone = true; Make(G, B.Fire.bHigh ? Swipe::Down : Swipe::Up); }
-			if (B.Warn.bOn && B.Warn.Heat > .42f && B.Warn.Lane[G.Lane + 1]) { int Best = G.Lane; for (int d = 1; d <= 2 && Best == G.Lane; ++d) for (int s = -1; s <= 1; s += 2) { const int L = G.Lane + s * d; if (L >= -1 && L <= 1 && !B.Warn.Lane[L + 1]) { Best = L; break; } } Steer(G, Best); }
+			if (B.Warn.bOn && B.Warn.Heat > (G.bLearning ? .66f : .42f) && B.Warn.Lane[G.Lane + 1]) { int Best = G.Lane; for (int d = 1; d <= 2 && Best == G.Lane; ++d) for (int s = -1; s <= 1; s += 2) { const int L = G.Lane + s * d; if (L >= -1 && L <= 1 && !B.Warn.Lane[L + 1]) { Best = L; break; } } Steer(G, Best); }
 			return;
 		}
 		if (!G.bChosen && G.S > Course::ForkAt - 66.f) { Steer(G, Want == Road::Ocean ? -1 : 1); return; }
