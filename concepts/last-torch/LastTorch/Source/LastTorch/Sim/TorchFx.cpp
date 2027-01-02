@@ -91,8 +91,8 @@ namespace Torch
 				const bool bBolt = N == "strike"; Throw(E.Pos, static_cast<int>((bBolt ? 15 : 11) * V), Ride, bBolt ? 8.5f : 6.5f, bBolt ? 15.f : 11.5f, .30f * std::sqrt(V));
 				if (bBolt) { const float Near = G.S + Dot(E.Pos - F.Pos, F.Ahead); Strikes.push_back({ E.Pos + Vec3(Rng.Range(-7.f, 7.f), 52.f, 0.f) + F.Ahead * Rng.Range(10.f, 26.f), E.Pos, 0.f, .85f, Cyan, static_cast<uint32_t>(Rng.Next()), 1.f, false, Course::Where(Near, G.Branch).Right, Unit(Course::Where(Near + 3.f, G.Branch).Pos - Course::Where(Near - 3.f, G.Branch).Pos) });
 					Sparks(E.Pos + Up * .3f, 46, 15.f, .09f, .7f, White, Cyan, 11.f, Ride * .4f); Sparks(E.Pos + Up * .2f, 40, 9.f, .07f, 1.3f, Gold, Red, 12.f, Ride * .35f + Up * 5.f);                 // white fire first, then glowing stone that falls slowly
-					Rings.push_back({ E.Pos + Up * .1f, 0.f, .55f, 8.5f, Foam.WithAlpha(.9f), true }); Rings.push_back({ E.Pos + Up * .1f, -.05f, .5f, 5.f, White.WithAlpha(.8f), true }); Rings.push_back({ E.Pos + Up * 1.2f, 0.f, .40f, 5.5f, Cyan, false });
-					Dust(E.Pos, 26, 3.f, Vec3(), Stone); Dust(E.Pos + Up * .8f, 12, 2.4f, Up * 3.5f, Colour(.34f, .33f, .40f)); }
+					Rings.push_back({ E.Pos + Up * .1f, 0.f, .55f, 8.5f, Foam.WithAlpha(.9f), true }); Rings.push_back({ E.Pos + Up * .1f, -.05f, .5f, 5.f, White.WithAlpha(.8f), true });
+					Dust(E.Pos, 9, 1.8f, Vec3(), Colour(.20f, .18f, .25f)); Dust(E.Pos + Up * .6f, 9, 1.5f, Up * 4.5f, Colour(.12f, .11f, .17f)); }      // dark smoke: pale dust in this much light turns into one white ball and hides the bolt
 			}
 			else if (N == "far") Strikes.push_back({ E.Pos + Vec3(Rng.Range(-40.f, 40.f), 150.f, Rng.Range(-20.f, 20.f)), E.Pos, 0.f, .9f, Colour(.60f, .74f, 1.f), static_cast<uint32_t>(Rng.Next()), 3.4f, true });
 			else if (N == "shrine")
@@ -233,7 +233,12 @@ namespace Torch
 		}
 		Sprite(O, X, Y, S.From, 16.f * Big, S.C.WithAlpha(.42f * Pulse));                                // the cloud it came out of
 		if (S.bFar) { Sprite(O, X, Y, S.To + Up * 14.f, 30.f, S.C.WithAlpha(.22f * Pulse)); return; }
-		Sprite(O, X, Y, S.To + Up * 1.9f, 1.9f, White.WithAlpha(.80f * Pulse)); Sprite(O, X, Y, S.To + Up * 8.5f, 8.f, S.C.WithAlpha(.20f * Pulse)); Sprite(O, S.Right, S.Ahead, S.To + Up * .10f, 8.f, S.C.WithAlpha(.50f * Pulse)); Sprite(O, S.Right, S.Ahead, S.To + Up * .12f, 2.4f, White.WithAlpha(.9f * Pulse));      // upright glows end above the ground, which would cut them off in a line; what falls on the road lies on it
+		Sprite(O, X, Y, S.To + Up * 1.2f, 1.1f, White.WithAlpha(.75f * Pulse)); Sprite(O, X, Y, S.To + Up * 4.5f, 4.4f, S.C.WithAlpha(.13f * Pulse)); Sprite(O, S.Right, S.Ahead, S.To + Up * .10f, 6.f, S.C.WithAlpha(.38f * Pulse)); Sprite(O, S.Right, S.Ahead, S.To + Up * .12f, 1.6f, White.WithAlpha(.9f * Pulse));      // upright glows end above the ground, which would cut them off in a line; what falls on the road lies on it
+		if (T < .34f) for (uint32_t i = 0; i < 13u; ++i)
+		{	// spears of light thrown up and out of the stone, each leaving the ground behind it
+			const float A = Pi * (.06f + .88f * (static_cast<float>(i) + Hash(S.Seed + 610u + i)) / 13.f), Go = 1.f - std::exp(-T * 15.f), Far = (2.4f + 4.2f * Hash(S.Seed + 640u + i)) * Go, Near = Far * Clamp01(T * 3.4f), D = .9f * (Hash(S.Seed + 670u + i) - .5f); const Vec3 Way = X * std::cos(A) + Up * std::sin(A) + S.Ahead * D, At = S.To + Up * .12f; const float B = 1.f - T / .34f;
+			Ribbon(O, Eye, { At + Way * Near, At + Way * (Near + (Far - Near) * .6f), At + Way * Far }, { .03f, .15f, .01f }, { .5f * B, B, 0.f }, S.C); Ribbon(O, Eye, { At + Way * Near, At + Way * (Near + (Far - Near) * .6f), At + Way * Far }, { .01f, .05f, .004f }, { .6f * B, B, 0.f }, White);
+		}
 		for (int i = 0; i < 5 && T < .5f; ++i) { const float A = 2.f * Pi * Hash(S.Seed + 500u + static_cast<uint32_t>(i) + static_cast<uint32_t>(T * 18.f) * 11u), R = 2.2f + 2.6f * Hash(S.Seed + 520u + static_cast<uint32_t>(i)); Arc(O, Eye, S.To + Up * .2f, S.To + Vec3(std::cos(A) * R, .12f, std::sin(A) * R), .5f, .07f, 1.f - 2.f * T, S.C, S.Seed + static_cast<uint32_t>(i) * 41u); }      // it runs off along the stones
 	}
 
