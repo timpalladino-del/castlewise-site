@@ -128,7 +128,7 @@ namespace Torch
 	void Hud::Title(const std::string& S, float X, float Y, float Size, Colour Fill, float Degrees, float MaxWidth)
 	{
 		if (Measure && MaxWidth > 0.f) { const float Have = Measure(S, Font::Display, Size); if (Have > MaxWidth) Size *= MaxWidth / Have; }
-		const float Edge = std::max(3.f, Size * .07f); TextStyle Under = Style(Font::Display, Size, Ink.WithAlpha(Fill.a), Edge, Degrees);
+		const float Edge = std::max(3.f, Size * .07f); TextStyle Under = Style(Font::Display, Size, Ink.WithAlpha(Fill.a * Fill.a * Fill.a), Edge, Degrees);
 		Line(S, X, Y + Size * .06f, Under); Line(S, X, Y, Style(Font::Display, Size, Fill, Edge, Degrees));
 	}
 
