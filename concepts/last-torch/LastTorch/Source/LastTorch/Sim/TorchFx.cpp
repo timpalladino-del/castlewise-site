@@ -6,7 +6,7 @@ namespace Torch
 	namespace
 	{
 		constexpr float Pi = 3.14159265f; const Vec3 Up(0.f, 1.f, 0.f);
-		const Colour Cyan(.22f, .86f, 1.f), Gold(1.f, .80f, .28f), Violet(.66f, .38f, 1.f), White(1.f, 1.f, 1.f), Orange(1.f, .46f, .10f), Red(1.f, .14f, .07f), Stone(.80f, .74f, .66f), Foam(.90f, .98f, 1.f), Teal(.10f, .95f, .85f);
+		const Colour Cyan(.22f, .86f, 1.f), Gold(1.f, .80f, .28f), Violet(.66f, .38f, 1.f), White(1.f, 1.f, 1.f), Orange(1.f, .46f, .10f), Red(1.f, .14f, .07f), Stone(.80f, .74f, .66f), Foam(.90f, .98f, 1.f), Teal(.10f, .95f, .85f), Venom(.20f, 1.f, .42f);
 		const Colour& Hue(int i) { return i % 4 == 0 ? Cyan : i % 4 == 1 ? Gold : i % 4 == 2 ? White : Violet; }
 		float Hash(uint32_t N) { N = (N ^ 61u) ^ (N >> 16); N *= 9u; N ^= N >> 4; N *= 0x27d4eb2du; N ^= N >> 15; return static_cast<float>(N & 0xFFFFFFu) / 16777216.f; }
 		Colour Mul(const Colour& A, const Colour& B) { return { A.r * B.r, A.g * B.g, A.b * B.b, A.a }; }
@@ -77,6 +77,15 @@ namespace Torch
 			else if (N == "surge") Splash(E.Pos, .9f);
 			else if (N == "shade") Sparks(E.Pos + Up * 1.9f, 30, 6.f, .06f, .8f, Violet, Cyan, -1.f, Ride * .5f);
 			else if (N == "bolt") { Sparks(E.Pos, 40, 11.f, .09f, .5f, White, Cyan, 0.f, Ride * .8f); Rings.push_back({ E.Pos, 0.f, .45f, 4.2f, Cyan, false }); Rings.push_back({ E.Pos, -.06f, .5f, 2.8f, Gold, false }); }
+			else if (N == "fly") { for (int i = 0; i < 3; ++i) Rings.push_back({ E.Pos + Up * (.25f * static_cast<float>(i)), -.07f * static_cast<float>(i), .5f, 3.2f - .5f * static_cast<float>(i), i % 2 ? White.WithAlpha(.8f) : Gold, true }); Sparks(E.Pos, 46, 7.f, .06f, .9f, White, Gold, -1.f, Ride * .7f + Up * 3.f); Dust(E.Pos, 16, 1.5f, Ride * .3f, Foam); }
+			else if (N == "gust") { for (int i = 0; i < 3; ++i) Rings.push_back({ E.Pos, -.08f * static_cast<float>(i), .55f, 6.5f - 1.3f * static_cast<float>(i), i % 2 ? White.WithAlpha(.6f) : Gold.WithAlpha(.7f), true }); Dust(E.Pos, 24, 2.2f, Ride * .9f, Foam); Sparks(E.Pos, 24, 9.f, .05f, .7f, White, Gold, 0.f, Ride * .9f); }
+			else if (N == "surf") { Splash(E.Pos, 1.5f); Sparks(E.Pos, 40, 10.f, .08f, .7f, White, Teal, 8.f, Ride * .7f); for (int i = 0; i < 2; ++i) Rings.push_back({ E.Pos, -.07f * static_cast<float>(i), .5f, 4.4f - 1.4f * static_cast<float>(i), i ? Foam : Teal, false }); }
+			else if (N == "shield") { for (int i = 0; i < 3; ++i) Rings.push_back({ E.Pos, -.07f * static_cast<float>(i), .55f, 3.4f - .7f * static_cast<float>(i), i % 2 ? Gold : Venom, false }); Sparks(E.Pos, 34, 6.f, .06f, .8f, Venom, Gold, -1.f, Ride * .8f); }
+			else if (N == "stone")
+			{	// a green flash from the face, and grey gravel
+				for (int i = 0; i < 3; ++i) Rings.push_back({ E.Pos, -.05f * static_cast<float>(i), .5f, 5.2f - 1.2f * static_cast<float>(i), i % 2 ? White.WithAlpha(.8f) : Venom, false }); Sparks(E.Pos, 44, 13.f, .08f, .6f, White, Venom, 4.f, Ride * .6f); Dust(E.Pos, 18, 2.f, Ride * .5f, Stone);
+				for (int i = 0; i < 16; ++i) { const float A = Rng.Range(0.f, 2.f * Pi), Q = Rng.Range(1.5f, 6.f); Rocks.push_back({ E.Pos + Vec3(std::cos(A), .2f, std::sin(A)) * Rng.Range(.1f, .8f), Ride * Rng.Range(.5f, 1.1f) + Vec3(std::cos(A) * Q, Rng.Range(3.f, 9.f), std::sin(A) * Q), Vec3(Rng.Range(-9.f, 9.f), Rng.Range(-9.f, 9.f), Rng.Range(0.f, 6.f)), 0.f, Rng.Range(.7f, 1.2f), Rng.Range(.06f, .22f), Colour(.52f, .53f, .55f) }); }
+			}
 			else if (N == "hurt") { Sparks(E.Pos + Up * .6f, 34, 7.f, .07f, .7f, Gold, Red, 7.f, Ride * .5f); Dust(E.Pos, 10, 1.4f, Ride * .3f, Stone); }
 			else if (N == "spark") Sparks(E.Pos, 16, 6.f, .06f, .35f, White, Gold, 6.f, Vec3());
 			else if (N == "hit" || N == "blow") { Sparks(E.Pos, static_cast<int>(36 * V), 15.f, .12f * V, .55f, White, Gold, 3.f, Vec3()); Sparks(E.Pos, static_cast<int>(20 * V), 9.f, .10f * V, .7f, Cyan, Violet, 3.f, Vec3()); for (int i = 0; i < 3; ++i) Rings.push_back({ E.Pos, -.05f * static_cast<float>(i), .45f, (2.6f + 1.4f * static_cast<float>(i)) * V, i == 1 ? Cyan : i ? Orange : White, false }); }
@@ -110,9 +119,17 @@ namespace Torch
 		}
 		if (G.IsSliding() && G.Now == State::Running) for (SlideDebt += 60.f * Dt; SlideDebt >= 1.f; SlideDebt -= 1.f) { Dust(Hero + F.Ahead * .4f, 1, .9f, Ride * .25f, Stone); if (Rng.Value() < .4f) Sparks(Hero + F.Ahead * .5f, 1, 3.f, .035f, .3f, Gold, Orange, 5.f, Ride * .4f); }
 		int Side = 0; if (G.Now == State::Running && G.Motion().PushedOff(Side) && G.Y < .05f) Dust(Hero - F.Right * (.22f * static_cast<float>(Side)), 10, 1.15f, Ride * .15f, Stone);
-		if (G.Now == State::Running) for (StreakDebt += 72.f * Dash * Dt; StreakDebt >= 1.f; StreakDebt -= 1.f)
+		if (G.Now == State::Running) for (StreakDebt += 72.f * Dash * (1.f - G.Surf) * Dt; StreakDebt >= 1.f; StreakDebt -= 1.f)
 		{	// streaks on the road, born at her feet and fanning out past the camera
 			const float R = Rng.Range(-1.f, 1.f), H = Rng.Value(); Streak S; S.Age = 0.f; S.Life = .46f; S.S = G.S; S.Side = std::copysign(.35f + .65f * std::fabs(R), R); S.X = G.X.x + S.Side * .38f; S.Length = Rng.Range(.4f, 1.2f); S.Height = G.Y * .6f + .04f + .05f * Rng.Value() + (H > .7f ? .9f * Rng.Value() : 0.f); S.Hue = Rng.Index(4); S.bBolt = H < .40f; Streaks.push_back(S);
+		}
+		if (G.Surf > .1f) for (SprayDebt += 190.f * G.Surf * Dt; SprayDebt >= 1.f; SprayDebt -= 1.f)
+		{	// water thrown off the two lips of the wave, and mist under its nose
+			const float K = Rng.Value(), Sg = Rng.Value() < .5f ? -1.f : 1.f; Bit B; const bool bNose = K < .25f; B.bGlow = K > .86f; B.P = F.Local(G.X.x + Sg * (bNose ? Rng.Range(0.f, 1.5f) : Rng.Range(1.8f, 2.5f)), bNose ? Rng.Range(.1f, .5f) : Rng.Range(1.5f, 2.1f) * G.Surf, bNose ? Rng.Range(1.6f, 2.5f) : Rng.Range(-1.6f, .9f)); B.V = Ride * Rng.Range(.55f, .85f) + F.Right * (Sg * Rng.Range(1.f, 4.2f)) + Up * Rng.Range(1.f, bNose ? 2.6f : 4.4f); B.Life = Rng.Range(.35f, .8f); B.Size = B.bGlow ? Rng.Range(.03f, .06f) : Rng.Range(.10f, .30f); B.Grow = B.bGlow ? 0.f : .55f; B.Fall = 9.f; B.Drag = .8f; B.A = B.bGlow ? White : Foam.WithAlpha(.55f); B.B = Foam.WithAlpha(0.f); Bits.push_back(B);
+		}
+		if (G.Fly > .1f) for (SprayDebt += 46.f * G.Fly * Dt; SprayDebt >= 1.f; SprayDebt -= 1.f)
+		{	// gold dust falling from the wings
+			Bit B; B.P = F.Local(G.X.x + Rng.Range(-.55f, .55f), G.Y + Rng.Range(.2f, .9f), Rng.Range(-.9f, -.2f)); B.V = Ride * .45f + Vec3(Rng.Range(-.6f, .6f), Rng.Range(-.4f, .5f), Rng.Range(-.6f, .6f)); B.Life = Rng.Range(.6f, 1.4f); B.Size = Rng.Range(.02f, .045f); B.Fall = 1.4f; B.Drag = 1.2f; B.A = Rng.Value() < .4f ? White : Gold; B.B = Gold.WithAlpha(0.f); Bits.push_back(B);
 		}
 		// white water where the necks break the surface
 		for (const HydraHead& D : G.Boss.Heads) if (D.bShown && D.Bind <= 0.f) { WakeDebt += 24.f * Dt; while (WakeDebt >= 1.f) { WakeDebt -= 1.f; size_t i = 0; while (i + 2 < HydraJoints && D.At[i + 1].y < .2f) ++i; const Vec3 W = D.At[i]; Bit B; B.bGlow = false; const float A = Rng.Range(0.f, 2.f * Pi); B.P = Vec3(W.x + 1.5f * std::cos(A), .2f, W.z + 1.5f * std::sin(A)); B.V = Ride * .25f + Vec3(std::cos(A) * 1.2f, Rng.Range(.6f, 2.8f), std::sin(A) * 1.2f); B.Life = Rng.Range(.5f, .9f); B.Size = Rng.Range(.2f, .45f); B.Grow = .7f; B.Fall = 5.f; B.Drag = 1.2f; B.A = Foam.WithAlpha(.42f); B.B = Foam.WithAlpha(0.f); Bits.push_back(B); } }
@@ -327,7 +344,7 @@ namespace Torch
 			}
 			else
 			{
-				const bool bBolt = I.What == Kind::Bolt; const Colour C = bBolt ? Cyan : Teal; Sprite(Out.Glow, X, Y, P, 1.5f * Pulse, C.WithAlpha(.38f * Far)); Sprite(Out.Glow, X, Y, P, .6f, White.WithAlpha(.30f * Far));
+				const bool bBolt = I.What == Kind::Bolt; const Colour C = bBolt ? Cyan : I.What == Kind::Sandals ? Gold : I.What == Kind::Shield ? Venom : Teal; Sprite(Out.Glow, X, Y, P, 1.5f * Pulse, C.WithAlpha(.38f * Far)); Sprite(Out.Glow, X, Y, P, .6f, White.WithAlpha(.30f * Far));
 				for (int i = 0; i < 4; ++i) { const float A = Clock * 2.1f + static_cast<float>(i) * Pi * .5f; const Vec3 E = P + X * (std::cos(A) * .95f) + Y * (std::sin(A) * .95f); if (bBolt) Arc(Out.Glow, Eye, P, E, .22f, .05f, .9f * Far, C, I.Id * 17u + static_cast<uint32_t>(i) * 101u); else Sprite(Out.Glow, X, Y, E, .10f, Gold.WithAlpha(.9f * Far)); }
 				Ribbon(Out.Glow, Eye, { P + Up * -1.f, P + Up * 3.f, P + Up * 9.f }, { .5f, .45f, .2f }, { .32f * Far, .20f * Far, 0.f }, C);
 			}
@@ -356,8 +373,27 @@ namespace Torch
 		}
 		for (const HydraHead& D : B.Heads) if (D.bShown && D.Glow > .03f) { const Quat T = D.Turn[HydraJoints - 2]; const Vec3 J = D.At[HydraJoints - 1], Mouth = J + T.Rotate(Vec3(0.f, -.1f, 1.3f)); Sprite(Out.Glow, X, Y, Mouth, .9f + 1.3f * D.Glow, Orange.WithAlpha(.6f * D.Glow)); if (D.Glow > .55f) for (int i = 0; i < 9; ++i) { const float A = Clock * 3.f + static_cast<float>(i) / 9.f, K = A - std::floor(A); Sprite(Out.Glow, X, Y, Mouth + T.Rotate(Vec3(.5f * std::sin(static_cast<float>(i) * 7.f + Clock * 9.f) * K, -.2f * K, 7.f * K)), .35f + 1.5f * K, Lerp(Colour(1.f, .8f, .4f), Red, K).WithAlpha(D.Glow * .8f * (1.f - K))); } }
 
+		// ---- wings: two long ribbons of gold from her heels, and streaks of wind
+		if (G.Fly > .02f || G.Surf > .02f)
+		{
+			const float Wind = std::max(G.Fly, G.Surf); const bool bSea = G.Surf > G.Fly; const struct { float X, Y, Wide; Colour C; } Trails[6] = { { -.34f, .30f, .060f, bSea ? Teal : Gold }, { .34f, .30f, .060f, bSea ? Teal : Gold }, { -.50f, .46f, .024f, White }, { .50f, .46f, .024f, White }, { -.15f, .18f, .030f, bSea ? Cyan : Orange }, { .15f, .18f, .030f, bSea ? Cyan : Orange } };
+			for (int j = 0; j < 6; ++j)
+			{
+				std::vector<Vec3> P; std::vector<float> W, Br; const float J = static_cast<float>(j), Out_ = bSea ? 3.4f : 1.f;
+				for (int i = 0; i < 26; ++i) { const float K = static_cast<float>(i) / 25.f, R = 1.f - K, Lag = R * .46f; const Past A = PathAt(Lag); const float When = Clock - Lag; P.push_back(G.World(A.X + Trails[j].X * Out_ * (1.f + .5f * R) + .10f * std::sin(When * 7.f + J * 2.1f) * R, A.Y + Trails[j].Y + (bSea ? 1.25f * G.Surf : 0.f) * (1.f - .6f * R) + .09f * std::sin(When * 9.f + J) * R, std::min(A.S, G.S) - .55f)); W.push_back(Trails[j].Wide * std::sin(Pi * std::min(1.f, .06f + K * .80f)) + .001f); Br.push_back(.85f * K * Wind); }
+				Ribbon(Out.Glow, Eye, P, W, Br, Trails[j].C);
+			}
+			if (!bSea) for (int s = -1; s <= 1; s += 2) Sprite(Out.Glow, X, Y, F.Local(G.X.x + .22f * static_cast<float>(s), G.Y + .45f, -.7f), .75f, Gold.WithAlpha(.30f * Wind));
+		}
+		// ---- the shield: a green ring of light round it, one bead for each blow it can still take
+		if (G.Guard > .02f) for (const Prop& T : G.Props()) if (T.Key == 0)
+		{
+			const float Hot = std::max(0.f, 1.f - G.Stoned * 1.8f); Sprite(Out.Glow, X, Y, T.P, 1.1f + 2.2f * Hot, Venom.WithAlpha((.13f + .6f * Hot) * G.Guard));
+			for (int i = 0; i < G.Stones; ++i) { const float A = Clock * 2.6f + 2.f * Pi * static_cast<float>(i) / 3.f; const Vec3 E = T.P + T.Turn.Rotate(Vec3(std::cos(A) * .60f, std::sin(A) * .60f, .06f)); Sprite(Out.Glow, X, Y, E, .16f, Venom.WithAlpha(.95f * G.Guard)); Sprite(Out.Glow, X, Y, E, .06f, White.WithAlpha(.95f * G.Guard)); }
+		}
+
 		// ---- lightning dash ----
-		const float Dash = G.Dash; constexpr int N = 7;
+		const float Dash = G.Dash * (1.f - G.Surf); constexpr int N = 7;
 		for (const Streak& S : Streaks)
 		{
 			const float A = S.Age / S.Life, Fade = std::min(1.f, A * 6.f) * std::sqrt(1.f - A); std::vector<Vec3> P; std::vector<float> W, Br;

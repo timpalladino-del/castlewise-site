@@ -7,7 +7,7 @@
 namespace Torch
 {
 	enum class State : uint8_t { Title, Running, Fallen, Won, Paused };
-	enum class Kind : uint8_t { Low, High, Block, Ember, Bolt, Relic };     // jump it, slide under it, go round it; feeds the flame, gives the dash, fills the flame
+	enum class Kind : uint8_t { Low, High, Block, Ember, Bolt, Relic, Sandals, Trident, Shield };     // jump it, slide under it, go round it; feeds the flame, the dash, fills the flame; then the three other gifts: fly, ride a wave, turn what hits her to stone
 	inline bool IsObstacle(Kind K) { return K <= Kind::Block; }
 
 	enum class Magic : uint8_t { None, Zeus, Poseidon, Hades };            // lightning on a lane, a wave across the road, shades at head height
@@ -61,6 +61,9 @@ namespace Torch
 		float ToNext() const { return Heat >= 28.f ? 1.f : Heat / 4.f - std::floor(Heat / 4.f); }
 		long long Total() const { return static_cast<long long>(Points); }
 	};
+	/// Something she wears or rides, for the host to draw: which mesh, where, and how big.
+	struct Prop { int Key; const char* Mesh; Vec3 P; Quat Turn; float Size; };
+
 	struct Popup { std::string Text; int Points = 0; float Age = 9.f; };     // the last thing that scored
 
 	class Game
@@ -83,6 +86,7 @@ namespace Torch
 		State Now = State::Title; float StateFor = 0.f;
 		// Opening: seconds left of the level's first sweep of the camera
 		float S = 0.f, Flame = .85f, Clock = 0.f, Dash = 0.f, DashLeft = 0.f, Dawn = 0.f;
+		float FlyLeft = 0.f, Fly = 0.f, Surf = 0.f, StoneLeft = 0.f, Guard = 0.f, Stoned = 9.f; int Stones = 0; bool bSurf = false;      // winged sandals, the wave, the shield: seconds left, 0..1 how far into it, blows the shield can still take and how long ago it took one
 		Glide X; int Lane = 0; float Y = 0.f; Road Branch = Road::Ocean; bool bChosen = false;
 		Score Tally; Notice Told, Caption; Popup Last; int Id = LevelTheft; bool bTutorial = false, bJourney = false; float Opening = 0.f, Checkpoint = 0.f; std::vector<Item> Items; std::vector<Brazier> Braziers; Hydra Boss;
 
@@ -105,6 +109,11 @@ namespace Torch
 		float TimeScale() const { return Slow; }
 		bool IsSliding() const { return Doing == Move::Slide; }
 		bool IsDashing() const { return DashLeft > 0.f; }
+		bool IsFlying() const { return Doing == Move::Fly; }
+		bool HasShield() const { return Stones > 0; }
+		float Lift() const { return Surf * (1.02f + .07f * std::sin(Clock * 5.3f)); }       // how high the wave carries her
+		static constexpr float DashFor = 4.6f, FlyFor = 5.6f, StoneFor = 16.f, FlyHigh = 3.15f; static constexpr int StonesMost = 3;
+		std::vector<Prop> Props() const;
 		bool IsSafe() const { return Safe > 0.f; }
 		float ForkShown() const;                                           // 0..1 while the two roads are on offer
 		int ForkLean() const { return X.x < -.8f ? -1 : X.x > .8f ? 1 : 0; }
@@ -133,7 +142,9 @@ namespace Torch
 		void Hold(float Scale, float Real) { SlowTo = Scale; SlowFor = Real; }
 		/// The battle moves her itself during a finishing attack.
 		void Carry(Move M, float T, float Along, float Across, float Up);
-		void StartDash(float Seconds);
+		void StartDash(float Seconds, bool bWave = false);
+		void StartFlying();
+		void StartShield();
 		/// Points for something she did, times the multiplier. With a word, it also warms the multiplier and shows beside the score.
 		void Gain(int Points, const char* Word = "", float Warm = 1.f);
 		/// Someone speaks: the sound, and the words on the screen.
@@ -160,6 +171,6 @@ namespace Torch
 		BodyAnimator Body{ Heroine() }; Figure Shown; GriffinPose Pet; CameraView View; std::vector<Event> Events;
 		Move Doing = Move::Run; float Did = 0.f, Takes = 1.f, Pace = 0.f, Slow = 1.f, SlowTo = 1.f, SlowFor = 0.f, Trauma = 0.f, Safe = 0.f, Staggered = 0.f, TorchUp = 1.f; bool bCarried = false; Swipe Queued = Swipe::None; float QueuedFor = 0.f;
 		int Taught[3] = { 0, 0, 0 }, Lesson = 0, Praised = 0; bool bToldEmber = false, bToldFork = false, bToldRoad = false, bArrived = false, bAblaze = false; float Stand = 0.f; uint32_t NextId = 1; float SinceMove = 9.f, Quiet = 0.f; int Told_ = 0, Falls = 0, Leaps = 0; float Chatter = 4.f;
-		Vec3 PetV; Glide CamX, CamY, CamBack, CamUp, CamFov, CamTurn, LookY, LookAhead; bool bCamSet = false, bDive = false;
+		Vec3 PetV; Glide CamX, CamY, CamBack, CamUp, CamFov, CamTurn, LookY, LookAhead; bool bCamSet = false, bDive = false, bTrail = false, bLanding = false; Glide FlyY;
 	};
 }

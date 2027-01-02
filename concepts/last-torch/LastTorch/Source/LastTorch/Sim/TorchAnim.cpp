@@ -197,6 +197,16 @@ namespace Torch
 			const float B = std::sin(T * 5.f), K = Ease(0.f, .35f, T); C[HipY] = (-.03f + .02f * B) * L; C[HipZ] = 0.f; Trunk(-4.f * K, -14.f * K, 0.f, -7.f * K + 2.f * B, -8.f * K, -12.f * K, 6.f); Feet(0.f, .12f, 0.f, 0.f, -.16f, 0.f); C[FootLX] = -.10f; C[FootRX] = .12f;
 			Arms(-18.f, 30.f, 96.f, 168.f * K, 12.f, 10.f); break;
 		}
+		case Move::Fly:                                                                          // stretched out along the air, one hand reaching ahead, the legs trailing and kicking gently
+		{
+			const float B = std::sin(T * 3.1f), Flat = Ease(0.f, .45f, T), K = .05f * std::sin(T * 6.2f); C[HipY] = (-.10f + .03f * B) * L; C[HipZ] = 0.f; Trunk(Lerp(14.f, 52.f + 3.f * B, Flat), 0.f, 0.f, 10.f, 0.f, Lerp(-14.f, -40.f, Flat), 0.f);
+			Feet(Lerp(.30f, .50f + K, Flat), Lerp(-.40f, -.74f, Flat), Lerp(50.f, 88.f, Flat), Lerp(.40f, .66f - K, Flat), Lerp(-.10f, -.56f, Flat), Lerp(40.f, 96.f, Flat)); C[FootLX] = -.09f; C[FootRX] = .09f; C[ToeLBend] = C[ToeRBend] = 12.f * Deg; Arms(Lerp(60.f, 148.f, Flat) + 4.f * B, 22.f, 14.f, 60.f, 20.f, 60.f); break;
+		}
+		case Move::Surf:                                                                         // side on and low, the front arm feeling for the balance
+		{
+			const float B = std::sin(T * 5.3f), S = std::sin(T * 2.3f); C[HipY] = (-.30f + .035f * B) * L; C[HipZ] = -.02f * L; Trunk(10.f + 3.f * B, 52.f, 4.f * S, 14.f, -18.f, -10.f, -30.f); C[SpineRoll] = 6.f * S * Deg;
+			Feet(0.f, .46f, 0.f, 0.f, -.42f, 0.f); C[FootLX] = -.10f; C[FootRX] = .12f; Arms(28.f + 10.f * S, 78.f + 8.f * B, 22.f, 40.f, 30.f, 60.f); break;
+		}
 		case Move::Crash:
 		{
 			const float F = Ease(0.f, .42f, T), Bounce = .10f * std::sin(Pi * Clamp01((T - .40f) / .28f)); C[HipY] = (-.80f * F + Bounce) * L; C[HipZ] = -.75f * F * L; Trunk(-82.f * F, 12.f * F, 0.f, 24.f * F, 0.f, 20.f * F, 14.f * F);
@@ -218,6 +228,9 @@ namespace Torch
 			for (size_t i = 0; i < 4; ++i) C[ArmRSwing + i] += (To[i] - C[ArmRSwing + i]) * Held;
 			C[SpineYaw] *= 1.f - .35f * Held;
 		}
+
+		// the left forearm carries the shield across her side
+		if (In.Guard > .001f && In.Now != Move::Surf) { const float K = Smooth01(In.Guard), To[4] = { 42.f * Deg, 34.f * Deg, 88.f * Deg, 20.f * Deg }; for (size_t i = 0; i < 4; ++i) C[ArmLSwing + i] += (To[i] - C[ArmLSwing + i]) * K; }
 
 		// carry the old motion into the new one and let it die away, keeping its speed
 		if (In.Now != Last && !bFirst)

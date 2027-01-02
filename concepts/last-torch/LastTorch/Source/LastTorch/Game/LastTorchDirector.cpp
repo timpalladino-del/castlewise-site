@@ -45,6 +45,9 @@ static FString MeshFor(const Torch::Item& I)
 	case Torch::Kind::Block: return FString::Printf(TEXT("SM_Block_%s"), Skin);
 	case Torch::Kind::Bolt: return TEXT("SM_Bolt");
 	case Torch::Kind::Relic: return TEXT("SM_Relic");
+	case Torch::Kind::Sandals: return TEXT("SM_Sandals");
+	case Torch::Kind::Trident: return TEXT("SM_Trident");
+	case Torch::Kind::Shield: return TEXT("SM_Shield");
 	default: return FString();                                              // an ember is only light
 	}
 }
@@ -415,7 +418,7 @@ void ALastTorchDirector::ShowView()
 			D->SetVectorParameterValue(TEXT("SunTo"), FLinearColor(static_cast<float>(Light.X), static_cast<float>(Light.Y), static_cast<float>(Light.Z))); D->SetVectorParameterValue(TEXT("SunColour"), Day); D->SetVectorParameterValue(TEXT("Soft"), Soft);
 			D->SetVectorParameterValue(TEXT("Deep"), TorchToLinear(M.Sea)); D->SetVectorParameterValue(TEXT("Shallow"), TorchToLinear(M.SeaShallow));
 		}
-	if (UMaterialInstanceDynamic* D = Material(TEXT("MI_Hero"))) D->SetScalarParameterValue(TEXT("Charge"), Game.Dash);
+	if (UMaterialInstanceDynamic* D = Material(TEXT("MI_Hero"))) D->SetScalarParameterValue(TEXT("Charge"), Game.Dash * (1.f - .8f * Game.Surf));
 }
 
 UStaticMeshComponent* ALastTorchDirector::Take(const FString& Name)
@@ -457,7 +460,9 @@ void ALastTorchDirector::ShowItems()
 		FTorchVisual* V = Seen(I.Id, bNew); if (bNew) V->Meshes.Add(Take(MeshFor(I)));
 		FQuat Turn = TorchToUnreal(Here.Turn()); float Lift = 0.f, Size = 1.f;
 		if (!Torch::IsObstacle(I.What)) { Turn = Turn * FQuat(FVector::UpVector, I.Spin); Lift = .1f * FMath::Sin(I.Spin * 1.3f); Size = I.What == Torch::Kind::Bolt ? 1.15f : 1.f; }
-		else Size = FMath::Clamp((Game.S + 205.f - I.S) / 12.f, .05f, 1.f);      // far ones grow out of the ground instead of popping up
+		if (I.What == Torch::Kind::Shield) { Turn = TorchToUnreal(Here.Turn()) * FQuat(FVector::UpVector, UE_PI + .55f * FMath::Sin(I.Spin * 1.4f)); Size = 1.75f; }      // the face never looks away for long
+		if (I.What == Torch::Kind::Sandals) Size = 1.5f;
+		if (Torch::IsObstacle(I.What)) Size = FMath::Clamp((Game.S + 205.f - I.S) / 12.f, .05f, 1.f);      // far ones grow out of the ground instead of popping up
 		V->Meshes[0]->SetRelativeTransform(FTransform(Turn, TorchToUnreal(Here.Local(I.X, I.Y + Lift)), FVector(Size)));
 	}
 	for (int32 i = 0; i < 2; ++i) if (RoadEnds[i]) RoadEnds[i]->SetVisibility(!Game.bChosen || Game.Branch == (i ? Torch::Road::Underworld : Torch::Road::Ocean));      // where the roads grow together, only hers is there
@@ -469,6 +474,11 @@ void ALastTorchDirector::ShowItems()
 		const Torch::Spot Here = Torch::Course::On(B.On, B.S - Torch::Course::StartOf(B.On)); bool bNew = false;
 		FTorchVisual* V = Seen(static_cast<uint32>(k) | 0x40000000u, bNew); if (bNew) V->Meshes.Add(Take(TEXT("SM_Brazier")));
 		V->Meshes[0]->SetRelativeTransform(FTransform(TorchToUnreal(Here.Turn()), TorchToUnreal(Here.Local(B.X, 0.f)))); if (B.Lit > .02f && Ahead > -7.f) Lit.Add({ B.Lit, TorchToUnreal(Here.Local(B.X, 2.1f)) });
+	}
+	for (const Torch::Prop& T : Game.Props())
+	{
+		bool bNew = false; FTorchVisual* V = Seen(static_cast<uint32>(T.Key) | 0x20000000u, bNew); if (bNew) V->Meshes.Add(Take(UTF8_TO_TCHAR(T.Mesh)));
+		V->Meshes[0]->SetRelativeTransform(FTransform(TorchToUnreal(T.Turn), TorchToUnreal(T.P), FVector(FMath::Max(.01f, T.Size))));
 	}
 	for (auto It = Items.CreateIterator(); It; ++It) if (It.Value().LastSeen != Frame) { GiveBack(It.Value()); It.RemoveCurrent(); }
 

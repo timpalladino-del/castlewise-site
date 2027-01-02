@@ -40,7 +40,7 @@ namespace Torch
 	/// A vertex bound to joint j moves to Turn[j].Rotate(v - Rig.At[j]) + At[j].
 	struct BodyPose { std::array<Quat, JointCount> Turn; std::array<Vec3, JointCount> At; };
 
-	enum class Move : uint8_t { Idle, Run, Jump, Flip, Slide, Crash, Uppercut, SpinKick, Smash, Crouch, Stumble, Cheer };   // blows land at T = .5
+	enum class Move : uint8_t { Idle, Run, Jump, Flip, Slide, Crash, Uppercut, SpinKick, Smash, Crouch, Stumble, Cheer, Fly, Surf };   // blows land at T = .5
 
 	struct AnimInput
 	{
@@ -50,6 +50,7 @@ namespace Torch
 		float Dash = 0.f;         // 0..1, how far into the power sprint
 		float LaneX = 0.f, Height = 0.f;
 		float Torch = 1.f;        // 0..1, how far the right arm is holding the torch up
+		float Guard = 0.f;        // 0..1, how far the left arm is holding a shield up
 		float LaneV = 0.f, LaneTo = 0.f;   // sideways speed, and the lane he is heading for: he looks and leans before he gets there
 	};
 

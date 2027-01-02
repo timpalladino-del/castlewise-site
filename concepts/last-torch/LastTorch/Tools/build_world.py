@@ -1,6 +1,6 @@
 """Blender step: makes the whole world of the first stretch and writes it for Unreal.
 
-    python3 Tools/build_world.py [step ...]      (pip install bpy scipy pillow)   steps: textures land sea roads props things figures scenery
+    python3 Tools/build_world.py [step ...]      (pip install bpy scipy pillow)   steps: textures land sea roads props things powers figures scenery
 
 Everything is laid out round the same road the hero runs on (Tools/course.py). Game space is metres, x right, y up, z ahead.
 Out: ArtSource/World/*.fbx, *.jpg, manifest.json (the Unreal import checks itself against it), Content/LastTorch/Data/Scenery.txt
@@ -113,7 +113,7 @@ def outwards(P, T, N, M, slots):
     where normals were given they decide; otherwise each connected piece must enclose a positive volume, and a flat piece faces up."""
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
     Q = B(P); c = np.cross(Q[T[:, 1]] - Q[T[:, 0]], Q[T[:, 2]] - Q[T[:, 0]]); flip = np.zeros(len(T), bool); given = ~np.isnan(N[T]).any((1, 2)); g = B(np.nan_to_num(N))[T].mean(1); flip[given] = (c * g).sum(1)[given] < 0
-    free = ~given & ~np.isin(M, [i for i, x in enumerate(slots) if x in ('Sky', 'Far', 'Road', 'Border', 'Mosaic', 'Falls', 'Leaf') + PAINTED or (x == 'Rock' and 'Road' in slots)])
+    free = ~given & ~np.isin(M, [i for i, x in enumerate(slots) if x in ('Sky', 'Far', 'Road', 'Border', 'Mosaic', 'Falls', 'Leaf', 'Wave', 'Shield') + PAINTED or (x == 'Rock' and 'Road' in slots)])
     if free.any():
         _, w = np.unique(np.round(P / .002).astype(np.int64), axis=0, return_inverse=True); t = w.ravel()[T[free]]; n = w.max() + 1; _, lab = connected_components(coo_matrix((np.ones(2 * len(t)), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), (n, n)), directed=False); k = lab[t[:, 0]]; m = k.max() + 1; f = T[free]
         area = np.linalg.norm(c[free], axis=1); mid = Q[f].mean(1); A = np.bincount(k, area, m) + 1e-12; cen = np.stack([np.bincount(k, area * mid[:, i], m) / A for i in range(3)], 1); vol = np.bincount(k, ((mid - cen[k]) * c[free]).sum(1), m); up = np.bincount(k, c[free][:, 2], m); flat = np.abs(vol) < 1e-3 * A ** 1.5; flip[free] = np.where(flat, up < 0, vol < 0)[k]
@@ -360,6 +360,78 @@ def step_things():
         export('SM_' + name, m, shade=(2.2, 0., .7))
     # the sky: half a globe; each painting covers half of it and is mirrored round the back
     m = Mesh(); a = np.linspace(-math.pi, math.pi, 97); e = np.radians(np.r_[-14, -3, np.linspace(0, 90, 26)]); R = 9000.; G = np.array([[(R * math.cos(q) * math.sin(t), R * math.sin(q), R * math.cos(q) * math.cos(t)) for t in a] for q in e]); u = np.array([[((t / math.pi + .5) if abs(t) <= math.pi / 2 + 1e-6 else (1.5 - t / math.pi if t > 0 else -t / math.pi - .5)) for t in a] for q in e]); v = np.array([[float(np.clip(math.degrees(q) / 78, .004, .996)) for t in a] for q in e]); m.grid(G, 'Sky', (1, 1, 1), np.stack([u, v], -1)); export('SM_Sky', m, 180)
+
+def step_powers():
+    """The gifts of the gods: winged sandals, the trident and its wave, and the shield with the face on it."""
+    from PIL import Image
+    src = os.path.join(ROOT, 'ArtSource', 'Paint', 'shield.jpg')
+    if os.path.exists(src):
+        im = Image.open(src).convert('RGB').resize((1024, 1024), Image.LANCZOS); im.save(os.path.join(OUT, 'T_Shield.jpg'), quality=93); h = np.asarray(im.convert('L').filter(__import__('PIL.ImageFilter', fromlist=['x']).GaussianBlur(1.6)), float) / 255; keep('T_Shield_Normal.jpg', bumps(h, 5.))
+    def tube(m, pts, r, mat, col, n=9, flat=1.):
+        """A strap or a cord along a line of points; r may change on the way."""
+        p = np.asarray(pts, float); t = np.gradient(p, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True); r = np.broadcast_to(r, len(p)); ref = np.array([0, 0, 1.]) if abs(t[:, 2]).mean() < .7 else np.array([0, 1., 0]); u = np.cross(t, ref); u /= np.linalg.norm(u, axis=1, keepdims=True); v = np.cross(t, u); a = np.linspace(0, 2 * np.pi, n + 1)
+        G = p[:, None] + r[:, None, None] * (np.cos(a)[None, :, None] * u[:, None] + flat * np.sin(a)[None, :, None] * v[:, None]); return m.grid(G, mat, col)
+    # ---- a wing: three rows of feathers, root at the origin, reaching out (+x), up and back
+    WHITE, TIP = np.array([1., .95, .84]), np.array([1., .80, .40])
+    def feather(m, root, way, long, wide, lift, mat, a, b):
+        way = np.array(way, float); way /= np.linalg.norm(way); side = np.cross(way, [0, .25, 1.]); side /= np.linalg.norm(side); up = np.cross(side, way); t = np.linspace(0, 1, 10); q = np.linspace(-1, 1, 7); w = wide * np.sin(np.pi * np.clip(t * .86 + .09, 0, 1)) ** .62
+        G = np.array([[np.array(root) + way * long * T + side * w_ * Q * (1 - .12 * Q) + up * (lift * (1 - (2 * T - 1) ** 2) * .5 - .22 * abs(Q) * w_ - .30 * long * T * T * .25) for Q in q] for T, w_ in zip(t, w)]); K = np.array([[(np.array(a) * (1 - T) + np.array(b) * T) * (.80 + .20 * (1 - abs(Q))) * (1.06 if Q == 0 else 1) for Q in q] for T in t]); under = (G - up * .007)[:, ::-1][:, 1:-1]; m.grid(np.concatenate([G, under, G[:, :1]], 1), mat, np.concatenate([K, K[:, ::-1][:, 1:-1] * .72, K[:, :1]], 1))
+    def wing(sg):
+        m = Mesh(); arm = lambda t: np.array([sg * (.02 + .30 * t), .03 + .17 * max(t, 0) ** .8, -.02 - .05 * t])
+        fan = lambda t, a, b: (sg * math.cos(math.radians(a + (b - a) * t)), math.sin(math.radians(a + (b - a) * t)), -.34 + .12 * t)
+        for i in range(8): t = i / 7.; feather(m, arm(.30 + .70 * t), fan(t, 104, 30), .29 + .15 * t, .040, .02, 'Feather', WHITE, WHITE * (.96, .93, .9))        # the long ones
+        for i in range(8): t = i / 7.; feather(m, arm(.12 + .84 * t) + [0, .008, .012], fan(t, 98, 32), .18 + .07 * t, .036, .02, 'Feather', WHITE, TIP * 1.05)
+        for i in range(8): t = i / 7.; feather(m, arm(.02 + .94 * t) + [0, .014, .022], fan(t, 90, 32), .10 + .03 * t, .030, .02, 'Feather', GOLD * 1.15, GOLD * 1.25)
+        for i in range(8): t = i / 7.; feather(m, arm(.10 + .84 * t) + [0, .008, -.016], fan(t, 98, 32), .17 + .06 * t, .035, .02, 'Feather', WHITE, TIP * 1.05); feather(m, arm(.02 + .94 * t) + [0, .014, -.028], fan(t, 90, 32), .10 + .03 * t, .029, .02, 'Feather', GOLD * 1.15, GOLD * 1.25)
+        tube(m, [arm(t) + [0, .010, .0] for t in np.linspace(-.04, 1.06, 14)], np.r_[np.linspace(.020, .024, 7), np.linspace(.022, .006, 7)], 'Gold', GOLD * 1.05, 10); return m
+    L, R = wing(-1), wing(1); export('SM_WingL', L, 60); export('SM_WingR', R, 60)
+    # ---- a pair of sandals side by side, toes ahead
+    def sandal(sg):
+        m = Mesh(); z = .005 - .305 * np.cos(np.linspace(0, np.pi, 30)); half = np.interp(z, [-.30, -.18, .02, .15, .31], [.090, .088, .080, .112, .100]) * np.sqrt(np.clip(1 - np.clip((abs(z - .005) - .205) / .100, 0, 1) ** 2, 0, 1)) + .0004; mid = np.interp(z, [-.30, 0, .31], [0, .012 * sg, -.018 * sg]); hgt = np.interp(z, [-.30, -.12, .05, .31], [.055, .050, .012, 0.])
+        for y0, y1, grow, mat, col in ((-.030, .000, 1.06, 'Wood', np.array([.36, .17, .08])), (.000, .020, 1., 'Gold', GOLD), (.020, .032, .92, 'Wood', np.array([.46, .24, .10]))):
+            q = np.linspace(0, 1, 9); top = np.array([[(a + (2 * k - 1) * b * grow, h + y1, c) for k in q] for a, b, c, h in zip(mid, half, z, hgt)]); bot = top.copy(); bot[..., 1] += y0 - y1; m.grid(top, mat, col); m.grid(bot, mat, col * .6, flip=True); m.grid(np.stack([bot[:, 0], top[:, 0]], 1), mat, col * .8); m.grid(np.stack([top[:, -1], bot[:, -1]], 1), mat, col * .8)
+        arc = lambda zc, w, h, lean=0., n=17: [(math.cos(a) * w + np.interp(zc, z, mid), np.interp(zc, z, hgt) + .01 + math.sin(a) * h, zc + lean * math.sin(a)) for a in np.linspace(0, math.pi, n)]
+        for zc, w, h, lean in ((.19, .104, .085, -.02), (.10, .096, .115, -.03), (.01, .086, .140, -.05)): tube(m, arc(zc, w, h, lean), .0135, 'Wood', np.array([.42, .19, .08]), 9, 2.2); tube(m, arc(zc + .022, w + .003, h + .003, lean), .0052, 'Gold', GOLD)
+        tube(m, [(0, .09 + .01, .17), (0, .135, .09), (0, .165, .0), (0, .205, -.06)], .013, 'Gold', GOLD, 9)
+        ring = lambda y, r: [(math.cos(a) * r, y + .012 * math.cos(a * 2), -.155 + math.sin(a) * r * 1.16) for a in np.linspace(0, 2 * math.pi, 25)]
+        tube(m, ring(.205, .078), .015, 'Gold', GOLD, 9, 1.9); tube(m, ring(.150, .082), .011, 'Wood', np.array([.42, .19, .08]), 9, 1.8)
+        back = np.array([[(math.cos(a) * (.084 - .006 * t), .05 + .17 * t, -.165 + math.sin(a) * (.100 - .006 * t)) for a in np.linspace(math.pi * 1.12, math.pi * 1.88, 13)] for t in np.linspace(0, 1, 6)]); m.grid(back, 'Wood', np.array([.38, .17, .07])); m.grid(back * (.95, 1, .97), 'Wood', np.array([.40, .20, .10]), flip=True)
+        m.put(L if sg < 0 else R, (sg * .080, .165, -.17), 0, 1.15); m.put(R if sg < 0 else L, (-sg * .078, .165, -.17), 0, .62); return m
+    m = Mesh(); m.put(sandal(-1), (-.19, 0, 0), .10, 1.25); m.put(sandal(1), (.19, .05, .05), -.10, 1.25, pitch=-.16); export('SM_Sandals', m, 50, shade=(.35, None, .6))
+    # ---- the trident, a little taller than she is
+    SEA = np.array([.10, .62, .66]); m = Mesh(); m.lathe([(.001, -1.02), (.038, -.98), (.066, -.91), (.040, -.84), (.033, -.80), (.035, .30), (.040, .34)], 'Gold', GOLD, 16)
+    for y in np.linspace(-.42, .02, 9): m.lathe([(.035, y - .024), (.045, y), (.035, y + .024)], 'Bronze', SEA * (1.1, 1, 1), 14)
+    for y, w in ((-.80, .060), (-.50, .058), (.10, .060), (.33, .076)): m.lathe([(.024, y - .03), (w, y - .012), (w, y + .012), (.024, y + .03)], 'Gold', GOLD * 1.05, 18)
+    m.lathe([(.001, .36), (.052, .38), (.078, .43), (.052, .48), (.001, .50)], 'Glow', (.20, .95, 1.), 18)                       # a drop of the sea, held in the fork
+    for sg in (-1, 1): tube(m, [(sg * (.02 + .31 * math.sin(a)), .36 + .20 * (1 - math.cos(a)) , 0) for a in np.linspace(0, math.pi / 2, 12)] + [(sg * (.33 - .03 * t), .56 + .40 * t, 0) for t in np.linspace(.1, 1, 7)], np.r_[np.full(12, .046), np.linspace(.044, .030, 7)], 'Gold', GOLD, 11)
+    tube(m, [(0, .50 + .62 * t, 0) for t in np.linspace(0, 1, 9)], np.linspace(.046, .032, 9), 'Gold', GOLD, 11)
+    def barb(x, y, k):
+        for s2 in (-1, 1): a = np.array([(x, y + .30 * k, 0), (x + s2 * .088 * k, y - .03 * k, 0), (x + s2 * .030 * k, y + .012 * k, 0), (x, y, 0)]); f = np.array([(x, y + .08 * k, .034 * k)]); b = np.array([(x, y + .08 * k, -.034 * k)]); m.add(np.r_[a, f], [(0, 1, 4), (1, 2, 4), (2, 3, 4)], 'Gold', GOLD * 1.12, away=(x, y + .08 * k, -.2)); m.add(np.r_[a, b], [(0, 1, 4), (1, 2, 4), (2, 3, 4)], 'Gold', GOLD * .95, away=(x, y + .08 * k, .2))
+    barb(0, 1.10, 1.3); barb(-.30, .94, 1.1); barb(.30, .94, 1.1)
+    for sg in (-1, 1): tube(m, [(sg * (.05 + .10 * t) , .44 + .10 * math.sin(t * 3.1), .0 + .0 * t) for t in np.linspace(0, 1, 8)], np.linspace(.016, .006, 8), 'Bronze', SEA, 8)
+    M_ = Mesh(); M_.put(m, (0, 0, 0), 0, .94, roll=-.34); export('SM_Trident', M_, 50, shade=(.3, None, .5))
+    # ---- the shield: painted in front (+z), hammered bronze with a leather grip behind
+    m = Mesh(); rr = np.array([0, .06, .13, .20, .27, .34, .385, .40, .425, .455, .47]); zz = .135 * (1 - (rr / .47) ** 2); zz[7:] = zz[6] - np.array([-.004, -.002, .008, .040]); a = np.linspace(0, 2 * np.pi, 65); cx, cy, ux, uy = 510 / 1024, 499 / 1024, 505 / 1024, 496 / 1024
+    G = np.array([[(r_ * math.sin(t), r_ * math.cos(t), z_) for t in a] for r_, z_ in zip(rr, zz)]); U = np.stack([cx - G[..., 0] / .472 * ux, 1 - cy + G[..., 1] / .472 * uy], -1); m.grid(G, 'Shield', (1, 1, 1), U, away=(0, 0, -3.)); B_ = G.copy(); B_[..., 2] -= .016
+    m.grid(B_, 'Bronze', np.array([[BRONZE * (.75 + .25 * math.cos(9 * r_ / .05)) for t in a] for r_ in rr]), away=(0, 0, 3.)); tube(m, [(math.cos(t) * .470, math.sin(t) * .470, zz[-1] - .010) for t in np.linspace(0, 2 * np.pi, 65)], .017, 'Gold', GOLD * 1.05, 9)
+    for y in (-.13, .13): tube(m, [(-.16 + .32 * t, y, .10 - .16 * math.sin(math.pi * t) - .03) for t in np.linspace(0, 1, 11)], .014, 'Wood', (.44, .22, .11), 9, 2.)
+    export('SM_Shield', m, 50)
+    # ---- the wave she rides: low in front, a broad back under her feet, two walls of water curling away from her, and a long foaming tail
+    zs = np.r_[np.linspace(2.5, .5, 15), np.linspace(.15, -1.0, 6), np.linspace(-1.5, -6.6, 15)]; us = np.linspace(-1, 1, 61)
+    def wave(grow=0.):
+        rows = []
+        for zc in zs:
+            h = np.interp(zc, [-6.6, -4.2, -1.1, .2, .9, 1.6, 2.2, 2.5], [.03, .34, .98, 1.02, .90, .46, .10, .0]); w = 1.55 + np.interp(zc, [-6.6, 0, 2.5], [1.35, .35, -.55]); row = []
+            for u in us:
+                k = abs(u); s = 1. if u > 0 else -1.; wob = .05 * math.sin(zc * 2.3 + u * 5) + .03 * math.sin(zc * 5.1 - u * 9)
+                if k < .70: q = k / .70; x = w * q; y = h * (1 + .95 * q ** 3.2)
+                else: q = (k - .70) / .30; e = q * 3.5; r = .36 * h; x = w + r * (1 - math.cos(e)) * .9 + .10 * q; y = h * 1.95 + r * math.sin(e) * .95 - .05 * q        # the lip goes over
+                row.append((s * (x + grow), max(-.25, y + wob * h + grow - .10 * (h < .05)), zc))
+            rows.append(row)
+        return np.array(rows)
+    G = wave(); v = np.linspace(0, 1, len(zs)); deep, lit, foam = np.array([.01, .20, .30]), np.array([.05, .62, .66]), np.array([.86, 1., 1.])
+    hi = np.clip(G[..., 1] / 1.9, 0, 1)[..., None]; white = np.clip(np.clip((abs(us)[None] - .86) * 6, 0, 1) * .9 + np.clip((v[:, None] - .80) * 2.2, 0, .5) + np.clip((.10 - v[:, None]) * 9, 0, .8), 0, 1)[..., None]; K = (deep * (1 - hi) + lit * hi) * (1 - white) + foam * white
+    m = Mesh(); m.grid(G, 'Wave', K, away=(0, -9., 0)); G2 = wave(.035); uv = np.stack([np.broadcast_to(us * 1.5 + 1.5, G.shape[:2]), np.broadcast_to(v[:, None] * .93 + .05, G.shape[:2])], -1); m.grid(G2, 'Falls', (0, 0, 0), uv); export('SM_Wave', m, 80)
 
 def step_figures():
     for name in ('Hero', 'Hydra', 'Griffin'):

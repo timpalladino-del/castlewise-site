@@ -35,5 +35,5 @@ namespace Torch
 		for (const auto& M : Many) if (Id == M.Id) return M.N;
 		return 1;
 	}
-	constexpr const char* EffectIds[] = { "step", "jump", "land", "slide", "swish", "whoosh", "ember", "relic", "chosen", "fork", "start", "clear", "dash", "smash", "hit", "hurt", "out", "light", "fire", "splash", "rumble", "roar", "warn", "chain", "charge", "thunder", "wave", "effort", "ouch", "yell", "screech", "chirp", "squeak", "cheer" };
+	constexpr const char* EffectIds[] = { "step", "jump", "land", "slide", "swish", "whoosh", "ember", "relic", "chosen", "fork", "start", "clear", "dash", "smash", "hit", "hurt", "out", "light", "fire", "splash", "rumble", "roar", "warn", "chain", "charge", "thunder", "wave", "effort", "ouch", "yell", "screech", "chirp", "squeak", "cheer", "fly", "shield", "stone" };
 }

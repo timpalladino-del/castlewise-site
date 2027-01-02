@@ -197,6 +197,14 @@ def make_materials(tex):
     through = g.code('float3 See = normalize(Eye - P); return C * SunColour * pow(saturate(dot(-See, SunTo)), 3) * 0.55;', F3, C=c, P=g.P, Eye=g.node(E.MaterialExpressionCameraPositionWS), SunTo=g.colour('SunTo', (.9, -.3, .36)), SunColour=g.colour('SunColour', (1., .6, .3)))
     out['Leaf'] = finish(g, c, through, lift=.13, NORMAL=g.code('return N * S;', F3, N=g.N, S=g.node(E.MaterialExpressionTwoSidedSign)), ROUGHNESS=g.scalar('Rough', .70), SPECULAR=g.scalar('Shine', .22), WORLD_POSITION_OFFSET=blow)
 
+    # the shield: painted metal whose green eyes burn; and the wave, water lit from inside with the sky in it
+    g = start('M_Shield'); t = g.picture('Sheet', 'T_Shield'); c = g.code('return S * 1.15 * Tint;', F3, S=t, Tint=white(g))
+    out['Shield'] = finish(g, c, g.code('float Green = saturate((S.g - max(S.r, S.b)) * 3.2); return S * 0.16 + float3(0.10, 1.0, 0.35) * Green * Green * Power;', F3, S=t, Power=g.scalar('Power', 2.2)), lift=.14, NORMAL=(g.picture('Bumps', 'T_Shield_Normal', 'NORMAL'), ''), METALLIC=g.code('return smoothstep(0.02, 0.22, S.r - S.b) * 0.6;', F1, S=t), ROUGHNESS=g.scalar('Rough', .38))
+    g = start('M_Feather'); c = g.code('return ' + PAINT + ' * Tint;', F3, V=(g.V, ''), Tint=white(g)); out['Feather'] = finish(g, c, lift=.5, ROUGHNESS=g.scalar('Rough', .5))
+    g = start('M_Wave', two_sided=True); f = g.node(E.MaterialExpressionFresnel)
+    c = g.code('float2 U = float2(P.x + P.y, P.z * 1.4) / 310; float A = Texture2DSample(Noise, NoiseSampler, U + float2(T * 0.25, -T * 0.5)).r, B = Texture2DSample(Noise, NoiseSampler, U * 2.3 - float2(T * 0.3, T * 0.8)).g; return ' + PAINT + ' * lerp(0.62, 1.55, smoothstep(0.3, 0.72, A * 0.55 + B * 0.45)) * Tint;', F3, V=(g.V, ''), P=g.P, T=g.T, Noise=g.noise, Tint=white(g))
+    out['Wave'] = finish(g, c, g.code('return C * (0.55 + 0.5 * F) + float3(0.25, 0.75, 0.85) * F * 0.5;', F3, C=c, F=f), lift=.2, ROUGHNESS=g.scalar('Rough', .12))
+
     # the far ranges: a painting lit by whatever light there is, standing in the haze (red of the corners: how far back)
     clear = dict(shading_model=SM.MSM_UNLIT, blend_mode=BL.BLEND_TRANSLUCENT, two_sided=True, use_translucency_vertex_fog=False)
     g = Graph('M_Far', tex, **clear); t = g.picture('Sheet', 'T_Mountains'); v = g.node(E.MaterialExpressionVertexColor)

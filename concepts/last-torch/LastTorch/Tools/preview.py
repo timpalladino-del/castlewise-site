@@ -46,7 +46,9 @@ def material(k, mood):
     elif k in ('Glow', 'Glass'): l(c, p.inputs[0]); l(c, p.inputs['Emission Color']); p.inputs['Emission Strength'].default_value = 2.5 if k == 'Glow' else .8
     elif k == 'Sky': e = n.nodes.new('ShaderNodeEmission'); l(mixc(n, image(n, 'T_SkyGold.jpg').outputs[0], image(n, 'T_SkyStorm.jpg').outputs[0], mood), e.inputs[0]); l(e.outputs[0], n.nodes['Material Output'].inputs[0])
     elif k == 'Sea': s = n.nodes.new('ShaderNodeSeparateColor'); l(c, s.inputs[0]); w = mixc(n, (.01, .13, .20, 1), (.03, .48, .48, 1), s.outputs[1]); f = n.nodes.new('ShaderNodeMath'); f.operation = 'MULTIPLY'; fo = image(n, 'T_Sea_Foam.jpg', True); fs = n.nodes.new('ShaderNodeSeparateColor'); l(fo.outputs[0], fs.inputs[0]); l(fs.outputs[0], f.inputs[0]); l(s.outputs[0], f.inputs[1]); l(mixc(n, w, (.9, .97, 1, 1), f.outputs[0]), p.inputs[0]); p.inputs['Roughness'].default_value = .12; nm = n.nodes.new('ShaderNodeNormalMap'); nm.inputs[0].default_value = .45; l(image(n, 'T_Sea_Normal.jpg', True).outputs[0], nm.inputs[1]); l(nm.outputs[0], p.inputs['Normal'])
-    elif k in ('Border', 'Mosaic'): l(mixc(n, image(n, f'T_{k}.jpg').outputs[0], c, 1., 'MULTIPLY'), p.inputs[0]); p.inputs['Roughness'].default_value = .35
+    elif k == 'Feather': l(c, p.inputs[0]); l(c, p.inputs['Emission Color']); p.inputs['Emission Strength'].default_value = .45
+    elif k == 'Wave': l(c, p.inputs[0]); p.inputs['Roughness'].default_value = .12
+    elif k in ('Border', 'Mosaic', 'Shield'): l(mixc(n, image(n, f'T_{k}.jpg').outputs[0], c, 1., 'MULTIPLY'), p.inputs[0]); p.inputs['Roughness'].default_value = .35
     elif k in ('Far', 'Falls'):
         e, t, x = (n.nodes.new('ShaderNode' + q) for q in ('Emission', 'BsdfTransparent', 'MixShader')); i = image(n, 'T_Mountains.png' if k == 'Far' else 'T_Falls.jpg'); l(mixc(n, i.outputs[0], (.62, .58, .66, 1) if k == 'Far' else (.9, .97, 1, 1), .45), e.inputs[0]); l(i.outputs[1] if k == 'Far' else i.outputs[0], x.inputs[0]); l(t.outputs[0], x.inputs[1]); l(e.outputs[0], x.inputs[2]); l(x.outputs[0], n.nodes['Material Output'].inputs[0])
     else: l(c, p.inputs[0])
@@ -123,8 +125,10 @@ def frame(path, out, w=540, h=960, samples=24):
         elif k == 'hydra': q = np.array(a, float).reshape(-1, 8); mesh('Hydra', skin(D['Hydra'], q, q[:, 7]), D['Hydra']['tri'], M['Hydra'], D['Hydra']['uv'])
         elif k in ('glow', 'dust', 'flame'): fx(k, a[1:], 0) if WORLD else None
         elif WORLD and k in ('torch', 'brazier', 'item'):
-            n = {'torch': 'Torch', 'brazier': 'Brazier'}.get(k) or (('Low_', 'High_', 'Block_')[int(a[0])] + ROADS[int(a[1])] if int(a[0]) < 3 else [None, 'Bolt', 'Relic'][int(a[0]) - 3]); q = np.array(a[3:] if k == 'item' else a, float)
-            if n: o = drop(n); o.location = B(q[4:7])[0]; o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (q[3], q[2], -q[0], q[1])
+            n = {'torch': 'Torch', 'brazier': 'Brazier'}.get(k) or (('Low_', 'High_', 'Block_')[int(a[0])] + ROADS[int(a[1])] if int(a[0]) < 3 else [None, 'Bolt', 'Relic', 'Sandals', 'Trident', 'Shield'][int(a[0]) - 3]); q = np.array(a[3:] if k == 'item' else a, float)
+            if n == 'Shield': y = np.array([0, 1., 0, 0]); q[:4] = [q[3] * y[0] + q[0] * y[3] + q[1] * y[2] - q[2] * y[1], q[3] * y[1] - q[0] * y[2] + q[1] * y[3] + q[2] * y[0], q[3] * y[2] + q[0] * y[1] - q[1] * y[0] + q[2] * y[3], q[3] * y[3] - q[0] * y[0] - q[1] * y[1] - q[2] * y[2]]
+            if n: o = drop(n); o.scale = [{'Shield': 1.75, 'Sandals': 1.5}.get(n, 1.)] * 3; o.location = B(q[4:7])[0]; o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (q[3], -q[2], q[0], -q[1])
+        elif k == 'prop': q = np.array(a[2:], float); o = drop(a[0][3:]); o.scale = [float(a[1])] * 3; o.location = B(q[4:7])[0]; o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (q[3], -q[2], q[0], -q[1])
         elif WORLD and k in ('fire', 'road'): pass
         elif k == 'torch': q = np.array(a, float); cyl(q, .045, .5, stone, .08); cyl(q, .11, .28, ember, .42)
         elif k == 'road': r.append(np.array(a, float))
@@ -144,7 +148,7 @@ def frame(path, out, w=540, h=960, samples=24):
 
 def cyl(q, r, d, m, up): bpy.ops.mesh.primitive_cone_add(radius1=r * .7, radius2=r, depth=d); o = bpy.context.object; place(o, q, up, m)
 def box(q, half, m, up): bpy.ops.mesh.primitive_cube_add(size=2); o = bpy.context.object; o.scale = (half[2], half[0], half[1]); place(o, q, up, m)
-def place(o, q, up, m): p = q[4:7] + rot(q[:4], np.array([0., up, 0])); o.location = B(p)[0]; o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (q[3], q[2], -q[0], q[1]); o.data.materials.append(m)
+def place(o, q, up, m): p = q[4:7] + rot(q[:4], np.array([0., up, 0])); o.location = B(p)[0]; o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (q[3], -q[2], q[0], -q[1]); o.data.materials.append(m)
 
 D = {}; WORLD = '--world' in sys.argv
 if __name__ == '__main__':

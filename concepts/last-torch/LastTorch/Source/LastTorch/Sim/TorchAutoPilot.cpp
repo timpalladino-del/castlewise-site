@@ -27,10 +27,10 @@ namespace Torch
 		for (const Item& I : G.Items)
 		{
 			if (I.bGone || I.bPassed || I.S < G.S || I.On != Course::At(I.S, G.Branch)) continue; const float In = (I.S - G.S) / V; if (In > 1.5f) break;
-			if (I.What == Kind::Block && !G.IsDashing()) { if (Row < 0.f || std::fabs(I.S - Row) < 2.f) { Row = I.S; for (int l = -1; l <= 1; ++l) if (std::fabs(static_cast<float>(l) * Course::LaneWidth - I.X) < 1.2f) bFree[l + 1] = false; } }
-			else if (I.What == Kind::Ember && Row < 0.f) Draw[static_cast<int>(std::round(I.X / Course::LaneWidth)) + 1] += 1.f;
-			else if (I.What == Kind::Low && I.Id != Did && In < .36f && !G.IsDashing()) { Did = I.Id; Make(G, Swipe::Up); }
-			else if (I.What == Kind::High && I.Id != Did && In < .24f && !G.IsDashing()) { Did = I.Id; Make(G, Swipe::Down); }
+			if (I.What == Kind::Block && !G.IsDashing() && !G.IsFlying()) { if (Row < 0.f || std::fabs(I.S - Row) < 2.f) { Row = I.S; for (int l = -1; l <= 1; ++l) if (std::fabs(static_cast<float>(l) * Course::LaneWidth - I.X) < 1.2f) bFree[l + 1] = false; } }
+			else if (I.What == Kind::Ember && Row < 0.f && std::fabs(I.Y - G.Y - 1.f) < 2.3f) Draw[static_cast<int>(std::round(I.X / Course::LaneWidth)) + 1] += 1.f;
+			else if (I.What == Kind::Low && I.Id != Did && In < .36f && !G.IsDashing() && !G.IsFlying()) { Did = I.Id; Make(G, Swipe::Up); }
+			else if (I.What == Kind::High && I.Id != Did && In < .24f && !G.IsDashing() && !G.IsFlying()) { Did = I.Id; Make(G, Swipe::Down); }
 		}
 		int Best = G.Lane; float Score_ = -99.f; for (int l = -1; l <= 1; ++l) { const float P = (bFree[l + 1] ? 0.f : -50.f) + Draw[l + 1] - .6f * static_cast<float>(std::abs(l - G.Lane)); if (P > Score_ + .01f) { Score_ = P; Best = l; } }
 		if (Best != G.Lane) Steer(G, G.Lane + (Best > G.Lane ? 1 : -1));

@@ -322,7 +322,7 @@ namespace Torch
 	void Hud::Draw(const Game& G, const Canvas& InC, DrawList& O)
 	{
 		C = InC; Out = &O; Buttons.clear();
-		const float Low = G.Now == State::Running ? Clamp01((.32f - G.Flame) * 4.f) : 0.f; Edges(Colour(.03f, .01f, .10f, .18f + .55f * Low * (.8f + .2f * std::sin(Clock * 5.f)))); Edges(Red.WithAlpha(.55f * Flash)); Edges(Cyan.WithAlpha(.26f * G.Dash));
+		const float Low = G.Now == State::Running ? Clamp01((.32f - G.Flame) * 4.f) : 0.f; Edges(Colour(.03f, .01f, .10f, .18f + .55f * Low * (.8f + .2f * std::sin(Clock * 5.f)))); Edges(Red.WithAlpha(.55f * Flash)); Edges((G.Surf > .5f ? Teal : Cyan).WithAlpha(.26f * G.Dash)); Edges(Gold.WithAlpha(.16f * G.Fly)); Edges(Colour(.25f, 1.f, .45f, .5f * std::max(0.f, 1.f - G.Stoned * 2.5f)));
 		if (Open != Page::None && (G.Now == State::Title || G.Now == State::Paused))
 			switch (Open) { case Page::Story: DrawStory(); break; case Page::Lesson: DrawLesson(); break; case Page::Map: DrawMap(); break; case Page::Scores: DrawScores(); break; case Page::Moves: DrawMoves(); break; case Page::HowTo: DrawHowTo(G); break; default: DrawSettings(); break; }
 		else switch (G.Now)
@@ -366,6 +366,14 @@ namespace Torch
 				const Colour Eye = bOut ? Ink : Gold; for (float s : { -1.f, 1.f }) { Tri({ Hx + s * R * .12f, Hy + R * .16f, Eye }, { Hx + s * R * .66f, Hy - R * .30f, Eye }, { Hx + s * R * .58f, Hy + R * .12f, Eye }); } for (float s : { -.3f, .3f }) Tri({ Hx + s * R - R * .13f, Hy + R * .38f, White }, { Hx + s * R + R * .13f, Hy + R * .38f, White }, { Hx + s * R, Hy + R * .72f, White });
 				if (bOut) { Quad(Hx, Hy, R * 2.1f, 11.f, Red, 45.f); Quad(Hx, Hy, R * 2.1f, 11.f, Red, -45.f); }
 			}
+		}
+		// the gift she is using, and how much of it is left
+		if (!G.Boss.IsOn() && (G.IsDashing() || G.IsFlying() || G.HasShield()))
+		{
+			const bool bStone = G.HasShield() && !G.IsDashing() && !G.IsFlying(), bWings = G.IsFlying() && !G.IsDashing(); const float K = Clamp01(bStone ? G.StoneLeft / Game::StoneFor : bWings ? G.FlyLeft / Game::FlyFor : G.DashLeft / Game::DashFor), Px = X + 205.f, Py = Y + Up + 122.f; const Colour Hue_ = bStone ? Colour(.25f, 1.f, .45f) : bWings ? Gold : G.bSurf ? Teal : Cyan;
+			Line(bStone ? "SHIELD" : bWings ? "WINGS" : G.bSurf ? "WAVE" : "LIGHTNING", Px, Py, Style(Font::Hand, 38.f, Tint(Hue_, .35f), 5.f));
+			if (bStone) for (int i = 0; i < Game::StonesMost; ++i) { const float Dx = Px + 46.f * static_cast<float>(i - 1); Disc(Dx, Py + 42.f, 17.f, Ink); Disc(Dx, Py + 42.f, 11.f, i < G.Stones ? Hue_ : Grey); }
+			else { Round(Px, Py + 36.f, 168.f, 18.f, 9.f, Ink.WithAlpha(.8f)); const float Left = std::max(10.f, 160.f * K); Round(Px - 80.f + Left * .5f, Py + 36.f, Left, 10.f, 5.f, Hue_); }
 		}
 		if (G.Now == State::Running && !G.Boss.IsFinishing()) { const float Bx = C.W - 84.f, By = Y; Buttons.push_back({ "pause", Bx - 54.f, By - 54.f, 108.f, 108.f, true, false }); Gilt(Bx, By, 78.f, 78.f, 39.f, 6.f); Lit(Bx, By, 78.f, 78.f, 39.f, Tint(Night, .18f), Shade(Night, .6f)); Quad(Bx - 12.f, By, 11.f, 36.f, Cream); Quad(Bx + 12.f, By, 11.f, 36.f, Cream); if (bKeys && G.Ready <= 0.f) KeyCap(Bx, By + 84.f, 44.f, "Esc"); }
 		if (G.Now == State::Running && G.bTutorial && G.S > 8.f && !G.IsAsking() && G.Ready <= 0.f) { const float Bx = C.W - 120.f, By = Y + 178.f; Buttons.push_back({ "skip", Bx - 96.f, By - 34.f, 192.f, 68.f, true, false }); Round(Bx, By, 192.f, 60.f, 30.f, Ink.WithAlpha(.62f)); Line("Skip", Bx, By - 1.f, Style(Font::Hand, 38.f, Cream)); }
