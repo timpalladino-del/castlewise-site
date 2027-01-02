@@ -24,6 +24,7 @@ namespace Torch
 			const float Storm = R == Road::Causeway ? 1.f - G.Dawn : 0.f; V[AirStorm] = .42f * Storm; V[AirOcean] = R == Road::Ocean ? .42f : R == Road::Causeway ? .14f : 0.f; V[AirUnder] = R == Road::Underworld ? .42f : 0.f; V[AirCliffs] = R == Road::Cliffs ? .30f : 0.f; if (R == Road::Harbour) { V[AirNight] = .40f * (1.f - G.Dawn); V[AirOcean] = .26f; } V[AirTorch] = .05f + .09f * G.Flame;
 		}
 		if (bTalking) for (int i = MusicHome; i <= MusicBoss; ++i) V[static_cast<size_t>(i)] *= .45f;
+		if (G.Flash > .25f) for (int i = MusicHome; i <= MusicBoss; ++i) V[static_cast<size_t>(i)] *= .6f;      // room for the thunder
 		for (float& A : V) A *= Hush;
 		return V;
 	}
@@ -31,9 +32,9 @@ namespace Torch
 	/// Recordings that exist more than once, so that no two steps or roars in a row are the same.
 	inline int TakesOf(const std::string& Id)
 	{
-		static const struct { const char* Id; int N; } Many[] = { { "step", 6 }, { "roar", 3 }, { "giant", 3 }, { "chirp", 4 }, { "squeak", 2 }, { "screech", 2 }, { "effort", 3 }, { "ouch", 2 } };
+		static const struct { const char* Id; int N; } Many[] = { { "step", 6 }, { "roar", 3 }, { "giant", 3 }, { "chirp", 4 }, { "squeak", 2 }, { "screech", 2 }, { "effort", 3 }, { "ouch", 2 }, { "thunder", 3 } };
 		for (const auto& M : Many) if (Id == M.Id) return M.N;
 		return 1;
 	}
-	constexpr const char* EffectIds[] = { "step", "jump", "land", "slide", "swish", "whoosh", "ember", "relic", "chosen", "fork", "start", "clear", "dash", "smash", "hit", "hurt", "out", "light", "fire", "splash", "rumble", "roar", "warn", "chain", "charge", "thunder", "wave", "effort", "ouch", "yell", "screech", "chirp", "squeak", "cheer", "fly", "shield", "stone", "giant", "gong" };
+	constexpr const char* EffectIds[] = { "step", "jump", "land", "slide", "swish", "whoosh", "ember", "relic", "chosen", "fork", "start", "clear", "dash", "smash", "hit", "hurt", "out", "light", "fire", "splash", "rumble", "roar", "warn", "chain", "charge", "thunder", "wave", "effort", "ouch", "yell", "screech", "chirp", "squeak", "cheer", "fly", "shield", "stone", "giant", "gong", "ember1", "ember2", "ember3", "ember4", "ember5", "ember6", "ember7", "roll", "shrine" };
 }

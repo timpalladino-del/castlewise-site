@@ -18,6 +18,11 @@ namespace Torch
 	struct LevelInfo { const char *Number, *Name, *Tale, *Goal; float From, To; Road On; const char* Voice; int Target; };       // Target: the score that earns the third flame
 	const LevelInfo& Level(int Id);
 
+	/// The stretches a level is made of. At the start of each (but the first) a shrine keeps what she has done: after a fall she begins there.
+	struct StageInfo { int Level; float At; const char *Name, *Small; };
+	const std::vector<StageInfo>& Stages();
+	int StagesIn(int Level);
+
 	/// Everything anyone says: what it reads as on the screen, and how long it takes.
 	struct VoiceLine { const char *Id, *Who, *Text; float Seconds; };
 	const std::vector<VoiceLine>& Voices();
@@ -27,7 +32,7 @@ namespace Torch
 	{
 		uint32_t Id = 0; Kind What = Kind::Ember; Road On = Road::Cliffs; float S = 0.f, X = 0.f, Y = 0.f; int Lanes = 1;    // Lanes: how many it covers, centred on X
 		Magic By = Magic::None; float Heat = 0.f; bool bStruck = false;                                                    // sent by a god: marked on the road first, then it falls
-		bool bGone = false, bBroken = false, bPassed = false; float Broken = 0.f, Spin = 0.f; Vec3 Fly;                      // knocked over: seconds since, and where it goes
+		bool bGone = false, bBroken = false, bPassed = false; float Broken = 0.f, Spin = 0.f; Vec3 Fly; float Roll = 0.f, Rolled = 0.f;      // Roll: a stone that comes down the road, metres a second; Rolled: how far it has come. Broken, Fly: knocked over: seconds since, and where it goes
 	};
 
 	struct Brazier { Road On; float S, X; float Lit = 0.f, Flare = 0.f; };      // Flare: 1 the moment the light runs past, then fading
@@ -96,6 +101,10 @@ namespace Torch
 		Battle& Foe() { return Id == LevelNight ? static_cast<Battle&>(Giant) : Boss; } const Battle& Foe() const { return Id == LevelNight ? static_cast<const Battle&>(Giant) : Boss; }
 		/// A chapter that ends with the flame set down where everyone can see it: the beacon on the causeway, or the giant's hand at the end of the mole.
 		bool IsLast() const { return !bTutorial && (Id == LevelHydra || Id == LevelNight); }
+		/// Where the fight begins.
+		float BossS() const { return Id == LevelNight ? Course::TalosAt : Course::HydraAt; }
+		/// Which stretch of the level she is on, from 0.
+		int Stage() const;
 		float GoalS() const { return Id == LevelNight ? Course::HarbourEnd + 15.6f : Course::BeaconAt; }
 		float StopS() const { return Id == LevelNight ? Course::HarbourEnd + 7.5f : Course::BeaconAt - 4.5f; }
 		Vec3 Bowl() const { return Id == LevelNight ? Giant.Palm() : World(0.f, 7.3f, Course::BeaconAt); }
@@ -149,6 +158,7 @@ namespace Torch
 		const GriffinPose& Griffin() const { return Pet; }
 		const CameraView& Camera() const { return View; }
 		Mood Light() const;
+		float Flash = 0.f;                                                  // how much of the last lightning is still in the sky, 0..1
 		float Shake() const { return Trauma; }
 
 		// used by the battle
@@ -187,11 +197,12 @@ namespace Torch
 		void TickCamera(float Dt, float Real);
 		void Act(Move M, float Seconds);
 		void Finish();
+		void TickStorm(float Dt);
 		void Tale();
 
 		BodyAnimator Body{ Heroine() }; Figure Shown; GriffinPose Pet; CameraView View; std::vector<Event> Events;
 		Move Doing = Move::Run; float Did = 0.f, Takes = 1.f, Pace = 0.f, Slow = 1.f, SlowTo = 1.f, SlowFor = 0.f, Trauma = 0.f, Safe = 0.f, Staggered = 0.f, TorchUp = 1.f; bool bCarried = false; Swipe Queued = Swipe::None; float QueuedFor = 0.f;
-		int Taught[3] = { 0, 0, 0 }, Lesson = 0, Praised = 0; bool bToldEmber = false, bToldFork = false, bToldRoad = false, bArrived = false, bAblaze = false; float Stand = 0.f; uint32_t NextId = 1; float SinceMove = 9.f, Quiet = 0.f; int Told_ = 0, Falls = 0, Leaps = 0; float Chatter = 4.f;
+		int Taught[3] = { 0, 0, 0 }, Lesson = 0, Praised = 0; bool bToldEmber = false, bToldFork = false, bToldRoad = false, bArrived = false, bAblaze = false; float Stand = 0.f; uint32_t NextId = 1; float SinceMove = 9.f, Quiet = 0.f; int Told_ = 0, Falls = 0, Leaps = 0, Ladder = 0; uint32_t Heard = 0; float LastEmber = -9.f, NextBolt = 6.f; float Chatter = 4.f;
 		Vec3 PetV; Glide CamX, CamY, CamBack, CamUp, CamFov, CamTurn, LookY, LookAhead; bool bCamSet = false, bDive = false, bTrail = false, bLanding = false; Glide FlyY;
 	};
 }

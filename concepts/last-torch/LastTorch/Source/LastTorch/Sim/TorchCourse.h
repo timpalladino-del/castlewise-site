@@ -15,8 +15,9 @@ namespace Torch
 
 	namespace Course
 	{
-		constexpr float LaneWidth = 2.2f, HalfRoad = 4.3f, ForkAt = 420.f, MergeAt = 800.f, EndAt = 1800.f, BeaconAt = EndAt - 16.f;
-		constexpr float HarbourAt = 2400.f, HarbourEnd = HarbourAt + 1300.f;      // the long night lies apart from the other roads
+		constexpr float LaneWidth = 2.2f, HalfRoad = 4.3f, ForkAt = 1800.f, MergeAt = 3500.f, EndAt = 5000.f, BeaconAt = EndAt - 16.f;
+		constexpr float HarbourAt = 5600.f, HarbourEnd = HarbourAt + 1800.f;      // the long night lies apart from the other roads
+		constexpr float HydraAt = MergeAt + 548.f, TalosAt = HarbourAt + 606.f;   // where the fights begin: a run of half a kilometre comes first
 		float Length(Road R);
 		float StartOf(Road R);
 		/// A point on one road; before its start and after its end the road simply carries on straight.

@@ -38,6 +38,7 @@ static const TCHAR* const RoadNames[] = { TEXT("Cliffs"), TEXT("Ocean"), TEXT("U
 static FString MeshFor(const Torch::Item& I)
 {
 	const TCHAR* Skin = I.On == Torch::Road::Causeway ? RoadNames[0] : RoadNames[static_cast<int32>(I.On)];
+	if (I.Roll > 0.f) return TEXT("SM_Roller");
 	switch (I.What)
 	{
 	case Torch::Kind::Low: return FString::Printf(TEXT("SM_Low_%s"), Skin);
@@ -137,7 +138,7 @@ void ALastTorchDirector::BuildWorld()
 {
 	const FString Data = FPaths::ProjectContentDir() / TEXT("LastTorch/Data");
 	TArray<FString> Lines; FFileHelper::LoadFileToStringArray(Lines, *(Data / TEXT("World.txt")));
-	for (const FString& L : Lines) if (!L.IsEmpty()) { UStaticMeshComponent* C = NewMesh(L); if (L == TEXT("SM_Sky")) { Sky = C; Sky->TranslucencySortPriority = -30; } if (L == TEXT("SM_Mountains")) C->TranslucencySortPriority = -20; if (L == TEXT("SM_Falls")) C->TranslucencySortPriority = -5; if (L == TEXT("SM_Road_Ocean_End")) RoadEnds[0] = C; if (L == TEXT("SM_Road_Underworld_End")) RoadEnds[1] = C; }
+	for (const FString& L : Lines) if (!L.IsEmpty()) { UStaticMeshComponent* C = NewMesh(L); if (L == TEXT("SM_Sky")) { Sky = C; Sky->TranslucencySortPriority = -30; } if (L == TEXT("SM_Mountains")) { Mountains = C; C->TranslucencySortPriority = -20; } if (L == TEXT("SM_Falls")) C->TranslucencySortPriority = -5; if (L == TEXT("SM_Road_Ocean_End")) RoadEnds[0] = C; if (L == TEXT("SM_Road_Underworld_End")) RoadEnds[1] = C; }
 	if (!RoadEnds[0] || !RoadEnds[1]) { MissingAssets++; UE_LOG(LogLastTorch, Error, TEXT("World.txt does not name the ends of the two roads")); }
 	if (!Sky) { MissingAssets++; UE_LOG(LogLastTorch, Error, TEXT("World.txt does not name the sky")); }
 
@@ -157,7 +158,7 @@ void ALastTorchDirector::BuildWorld()
 		UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 		C->SetMobility(EComponentMobility::Movable); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetGenerateOverlapEvents(false); C->bReceivesDecals = false;
 		C->SetStaticMesh(Mesh(TEXT("SM_") + K.Key));
-		const bool bSmall = Meadow.Contains(K.Key); C->SetCastShadow(!bSmall); if (bSmall) C->SetCullDistances(9000, 12000);
+		const bool bSmall = Meadow.Contains(K.Key); C->SetCastShadow(!bSmall); if (bSmall) C->SetCullDistances(9000, 12000); else if (K.Key.StartsWith(TEXT("Bush")) || K.Key == TEXT("Bollard") || K.Key == TEXT("Cargo")) C->SetCullDistances(42000, 52000);
 		C->SetupAttachment(RootComponent); C->RegisterComponent(); Dress(C);
 		C->AddInstances(K.Value, false); Total += K.Value.Num();
 	}
@@ -265,7 +266,8 @@ void ALastTorchDirector::Step(float Seconds)
 	TickTracks(Seconds);
 
 	// dolphins race her along the sea road
-	const bool bSea = Game.bChosen && Game.Branch == Torch::Road::Ocean && Game.S > 455.f && Game.S < 690.f && Game.Id != Torch::LevelNight && Game.Now == Torch::State::Running;
+	const bool bSea = Game.bChosen && Game.Branch == Torch::Road::Ocean && Game.S > Torch::Course::ForkAt + 25.f && Game.S < Torch::Course::MergeAt - 260.f && FMath::Fmod(Game.S, 640.f) < 380.f &&      // they come, and leave, and come back
+		 Game.Id != Torch::LevelNight && Game.Now == Torch::State::Running;
 	for (int32 i = 0; i < 3; ++i)
 	{
 		FLeap& L = Leaps[i]; constexpr float Takes = 1.25f;
@@ -362,7 +364,7 @@ void ALastTorchDirector::Play(const FString& Id, float Volume)
 {
 	FString Take = Id; if (const int32 N = Torch::TakesOf(TCHAR_TO_UTF8(*Id)); N > 1) { int32& Was = LastTake.FindOrAdd(FName(*Id)); Was = (Was + FMath::RandRange(1, N - 1)) % N; if (Was) Take += FString::FromInt(Was); }
 	if (Pilot) { if (Shots.Num() == 0) SoundLog += FString::Printf(TEXT("%.3f %s %.2f\n"), static_cast<double>(FilmFrame) / 30.0, *Take, static_cast<double>(Volume)); return; }
-	if (USoundBase* S = Sound(Take)) UGameplayStatics::PlaySound2D(this, S, Volume * static_cast<float>(Pages.Chosen.Sound) / 8.f, FMath::FRandRange(.96f, 1.04f));
+	if (USoundBase* S = Sound(Take)) UGameplayStatics::PlaySound2D(this, S, Volume * static_cast<float>(Pages.Chosen.Sound) / 8.f, Id.StartsWith(TEXT("ember")) ? 1.f : FMath::FRandRange(.96f, 1.04f));      // the embers are notes of a tune and have to stay in tune
 }
 
 void ALastTorchDirector::Speak(const FString& Id)
@@ -411,6 +413,7 @@ void ALastTorchDirector::ShowView()
 	Sun->SetRelativeRotation((-TorchToUnrealDirection(M.SunTo)).Rotation()); Sun->SetLightColor(TorchToLinear(M.Sun), false); Sun->SetIntensity(M.SunPower * 4.6f);
 	SkyLight->SetLightColor(TorchToLinear(M.Ambient)); SkyLight->SetIntensity(M.AmbientPower * 1.5f);
 	Haze->SetFogInscatteringColor(TorchToLinear(M.Haze)); Haze->SetFogDensity(.0042f * M.HazeThick);
+	if (Mountains) Mountains->SetRelativeLocation(FVector(TorchToUnreal(V.Pos).X - 85000.0, TorchToUnreal(V.Pos).Y - 3000.0, 0.0));      // the far ranges go along with her: the road is longer than they are wide. They were drawn round (30, 850)
 	if (Sky) Sky->SetRelativeLocation(FVector(TorchToUnreal(V.Pos).X, TorchToUnreal(V.Pos).Y, 0.0));
 
 	// what every material needs to know: where her light reaches, where the sun is, and how far the storm has come
@@ -474,6 +477,7 @@ void ALastTorchDirector::ShowItems()
 		if (I.What == Torch::Kind::Shield) { Turn = TorchToUnreal(Here.Turn()) * FQuat(FVector::UpVector, UE_PI + .55f * FMath::Sin(I.Spin * 1.4f)); Size = 1.75f; }      // the face never looks away for long
 		if (I.What == Torch::Kind::Sandals) Size = 1.5f;
 		if (Torch::IsObstacle(I.What)) Size = FMath::Clamp((Game.S + 205.f - I.S) / 12.f, .05f, 1.f);      // far ones grow out of the ground instead of popping up
+		if (I.Roll > 0.f) { Turn = TorchToUnreal(Here.Turn() * Torch::Quat::Axis(Torch::Vec3(1.f, 0.f, 0.f), -I.Rolled / 1.03f)); Lift = 1.02f * Size; }      // a drum turns about its middle
 		V->Meshes[0]->SetRelativeTransform(FTransform(Turn, TorchToUnreal(Here.Local(I.X, I.Y + Lift)), FVector(Size)));
 	}
 	for (int32 i = 0; i < 2; ++i) if (RoadEnds[i]) RoadEnds[i]->SetVisibility(!Game.bChosen || Game.Branch == (i ? Torch::Road::Underworld : Torch::Road::Ocean));      // where the roads grow together, only hers is there

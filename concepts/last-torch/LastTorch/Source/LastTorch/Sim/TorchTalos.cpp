@@ -48,7 +48,7 @@ namespace Torch
 
 	void Talos::Reset()
 	{
-		*this = Talos(); bShown = true; Root = Vec3(Out_ + 2.f, 0.f, Course::HarbourAt + 232.f); gRoot.Reset(Root.x); Yaw = Pi; Turn.fill(Quat()); At = GiantRest; for (size_t s = 0; s < 2; ++s) Hand[s].P = Hang[s]; Hand[R].P = Vec3(5.3f, 29.9f, 2.f); Hand[R].Palm = 1.f; Relax();
+		*this = Talos(); bShown = true; Root = Vec3(Out_ + 2.f, 0.f, Course::TalosAt + 126.f); gRoot.Reset(Root.x); Yaw = Pi; Turn.fill(Quat()); At = GiantRest; for (size_t s = 0; s < 2; ++s) Hand[s].P = Hang[s]; Hand[R].P = Vec3(5.3f, 29.9f, 2.f); Hand[R].Palm = 1.f; Relax();
 	}
 
 	const char* Talos::Label() const

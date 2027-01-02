@@ -67,7 +67,13 @@ def world(eye, mood, g):
         return MESHES[n]
     def drop(n): o = bpy.data.objects.new(n, get(n)); bpy.context.scene.collection.objects.link(o); return o
     for f in sorted(os.listdir(W)):
-        if f.startswith(('mesh_SM_Land', 'mesh_SM_Road', 'mesh_SM_Sea', 'mesh_SM_Mount', 'mesh_SM_Sky')): o = drop(f[8:-4]); o.visible_shadow = 'Sky' not in f
+        if f.startswith(('mesh_SM_Land', 'mesh_SM_Road', 'mesh_SM_Sea', 'mesh_SM_Mount', 'mesh_SM_Sky')):
+            if f[8:12] in ('Land', 'Road'): q = np.load(os.path.join(W, f))['pos'][:, [0, 2]]; gap = np.maximum(0, np.maximum(q.min(0) - (eye[0], eye[2]), (eye[0], eye[2]) - q.max(0))); far = math.hypot(*gap)
+            else: far = 0
+            if far > (1100 if 'Road' in f else 2600): continue      # too far off to be seen
+            o = drop(f[8:-4]); o.visible_shadow = 'Sky' not in f
+            if 'Mount' in f: o.location = B(np.array([eye[0] - 30., 0., eye[2] - 850.]))[0]      # the far ranges go along with her, as in the game
+            if 'Sky' in f: o.location = B(np.array([eye[0], 0., eye[2]]))[0]
     for r in open(os.path.join(ROOT, 'Content', 'LastTorch', 'Data', 'Scenery.txt')):
         k, *v = r.split(); v = list(map(float, v)); far = math.hypot(v[0] - eye[0], v[2] - eye[2])
         if far > (70 if k in ('GrassA', 'GrassB', 'Poppy', 'Daisy', 'Iris') else 900 if k not in ('Temple', 'Colossus') else 4000): continue

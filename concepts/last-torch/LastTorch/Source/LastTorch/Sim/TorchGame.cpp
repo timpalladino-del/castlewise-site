@@ -6,7 +6,7 @@ namespace Torch
 {
 	namespace
 	{
-		constexpr float Pi = 3.14159265f, JumpHigh = 1.75f, JumpTime = .68f, SlideTime = .74f, Lane_ = Course::LaneWidth, BossAt = Course::MergeAt + 48.f, NightAt = Course::HarbourAt + 106.f;
+		constexpr float Pi = 3.14159265f, JumpHigh = 1.75f, JumpTime = .68f, SlideTime = .74f, Lane_ = Course::LaneWidth, RollFrom = 62.f, RadRoll = 1.05f;
 		const Vec3 Up(0.f, 1.f, 0.f);
 	}
 
@@ -20,13 +20,25 @@ namespace Torch
 	const LevelInfo& Level(int Id)
 	{
 		static const LevelInfo L[LevelCount] = {
-			{ "CHAPTER ONE", "THE THEFT", "Elpis has stolen the last fire from the top of Olympus. Zeus has noticed.", "Reach the crossroads", 0.f, Course::ForkAt + 9.f, Road::Cliffs, "vo_theft", 45000 },
-			{ "CHAPTER TWO", "POSEIDON'S ROAD", "The sea is beautiful, and it is not on her side.", "Reach the sea gate", Course::ForkAt + 4.f, Course::MergeAt - 5.f, Road::Ocean, "vo_sea", 45000 },
-			{ "CHAPTER TWO", "ROAD OF THE DEAD", "The short way home goes straight through the Underworld.", "Reach the gate of the living", Course::ForkAt + 4.f, Course::MergeAt - 5.f, Road::Underworld, "vo_dead", 45000 },
-			{ "CHAPTER THREE", "THE HYDRA", "Zeus has run out of patience. He has sent for something with teeth.", "Knock out all three heads", Course::MergeAt + 2.f, Course::BeaconAt, Road::Causeway, "vo_fetch", 120000 },
-			{ "CHAPTER FOUR", "THE LONG NIGHT", "One night, said the gods. If the flame still burns at dawn, you may keep it. Then Zeus woke the statue in the harbour.", "Free the bronze giant", Course::HarbourAt + 6.f, Course::HarbourEnd, Road::Harbour, "vo_long", 130000 } };
+			{ "CHAPTER ONE", "THE THEFT", "Elpis has stolen the last fire from the top of Olympus. Zeus has noticed.", "Reach the crossroads", 0.f, Course::ForkAt + 9.f, Road::Cliffs, "vo_theft", 200000 },
+			{ "CHAPTER TWO", "POSEIDON'S ROAD", "The sea is beautiful, and it is not on her side.", "Reach the sea gate", Course::ForkAt + 4.f, Course::MergeAt - 5.f, Road::Ocean, "vo_sea", 200000 },
+			{ "CHAPTER TWO", "ROAD OF THE DEAD", "The short way home goes straight through the Underworld.", "Reach the gate of the living", Course::ForkAt + 4.f, Course::MergeAt - 5.f, Road::Underworld, "vo_dead", 210000 },
+			{ "CHAPTER THREE", "THE HYDRA", "Zeus has run out of patience. He has sent for something with teeth.", "Knock out all three heads", Course::MergeAt + 2.f, Course::BeaconAt, Road::Causeway, "vo_fetch", 200000 },
+			{ "CHAPTER FOUR", "THE LONG NIGHT", "One night, said the gods. If the flame still burns at dawn, you may keep it. Then Zeus woke the statue in the harbour.", "Free the bronze giant", Course::HarbourAt + 6.f, Course::HarbourEnd, Road::Harbour, "vo_long", 220000 } };
 		return L[std::max(0, std::min(static_cast<int>(LevelCount) - 1, Id))];
 	}
+
+	const std::vector<StageInfo>& Stages()
+	{
+		constexpr float F = Course::ForkAt; static const std::vector<StageInfo> L = {
+			{ LevelTheft, 0.f, "THE STAIRS OF OLYMPUS", "" }, { LevelTheft, 620.f, "THE SKY BRIDGE", "Do not look down" }, { LevelTheft, 1140.f, "THE THUNDER FIELDS", "Watch for the rings of light" },
+			{ LevelSea, F, "THE LONG BRIDGE", "" }, { LevelSea, F + 620.f, "THE SUNKEN CITY", "Plenty of embers here" }, { LevelSea, F + 1150.f, "THE STORM TIDE", "Jump the waves" },
+			{ LevelDead, F, "THE WAY DOWN", "" }, { LevelDead, F + 620.f, "THE HALL OF HADES", "He is listening" }, { LevelDead, F + 1150.f, "THE CRYSTAL DEEP", "The gate is not far now" },
+			{ LevelHydra, Course::MergeAt + 2.f, "THE LAST ROAD", "" }, { LevelNight, Course::HarbourAt + 6.f, "THE SLEEPING HARBOUR", "" } };
+		return L;
+	}
+	int StagesIn(int Level) { int N = 0; for (const StageInfo& T : Stages()) N += T.Level == Level; return N; }
+	int Game::Stage() const { int N = -1; for (const StageInfo& T : Stages()) if (T.Level == Id && T.At <= S + .01f) ++N; return std::max(0, N); }
 
 	const std::vector<VoiceLine>& Voices()
 	{
@@ -36,6 +48,7 @@ namespace Torch
 			{ "vo_roads", "", "Two roads. The sea... or the dead.", 3.9f }, { "vo_sea", "", "Poseidon looked the other way. Mostly.", 3.9f }, { "vo_dead", "", "Nobody hurries through the Underworld. She did.", 3.8f }, { "vo_list", "HADES", "You are not on my list, little flame.", 3.3f }, { "vo_night", "", "The night was right behind her.", 2.6f },
 			{ "vo_hydra", "", "Then the sea opened. And it had three heads.", 4.9f }, { "vo_home", "", "And the light came home.", 2.2f }, { "vo_boy", "", "How do I know all this? I was the boy who waited.", 4.2f },
 			{ "vo_long", "", "One night, said the gods. Keep it burning until dawn, and it is yours.", 6.3f }, { "vo_wake", "ZEUS", "Talos. Put it out.", 2.9f }, { "vo_statue", "", "He had stood in our harbour for a hundred years. That night, he turned his head.", 6.5f }, { "vo_free", "", "Nobody had ever asked him what he wanted.", 3.0f }, { "vo_tower", "", "And he held it up for all of us. He is holding it still.", 4.3f },
+			{ "vo_bridge", "", "There is a bridge up there the birds are afraid of. She did not stop to look.", 5.1f }, { "vo_sky", "ZEUS", "You cannot outrun the SKY, thief!", 3.f }, { "vo_city", "", "Under that road sleeps a whole city.", 3.f }, { "vo_hall", "HADES", "Nobody has run in my hall before. I find... I like the sound.", 5.5f }, { "vo_quay", "", "The harbour was asleep. She ran past every door, and not one of them opened.", 5.7f },
 			{ "vo_again1", "", "No, no. That is not how it went. Let me tell it again.", 4.9f }, { "vo_again2", "", "I am getting old. She never fell there. Once more.", 6.0f } };
 		return V;
 	}
@@ -47,11 +60,12 @@ namespace Torch
 	/// and there is always time to land, stand up or change lanes before the next thing. Tests/SimTests.cpp plays hundreds of these.
 	void Game::Weave(Road R, float A, float B, Random& Dice, int Event)
 	{
+		if (B - A < 24.f) return;
 		auto Put = [&](Kind K, float At, int L, int Lanes, float High) { Item I; I.Id = NextId++; I.What = K; I.On = R; I.S = At; I.X = static_cast<float>(L) * Lane_; I.Lanes = Lanes; I.Y = High; Items.push_back(I); };
 		auto Glow = [&](float At, int L, int N) { for (int i = 0; i < N; ++i) Put(Kind::Ember, At + 2.6f * static_cast<float>(i), L, 1, .95f); };
 		auto Hop = [&](float At, int L) { for (int i = -2; i <= 2; ++i) { const float U = static_cast<float>(i) / 2.f; Put(Kind::Ember, At + 4.2f * U, L, 1, 1.f + 1.45f * (1.f - U * U)); } };
 		auto Beside = [&](int L) { return L == 0 ? (Dice.Index(2) ? 1 : -1) : 0; };      // a lane next to this one
-		const Magic God = R == Road::Cliffs ? Magic::Zeus : R == Road::Ocean ? Magic::Poseidon : Magic::Hades; const bool bHard = R == Road::Underworld; const float EventAt = A + (B - A) * Dice.Range(.38f, .58f);
+		const bool bBolts = R == Road::Cliffs || R == Road::Causeway, bStones = R == Road::Cliffs || R == Road::Underworld; const Magic God = bBolts ? Magic::Zeus : R == Road::Ocean ? Magic::Poseidon : Magic::Hades; const bool bHard = R == Road::Underworld; const float EventAt = A + (B - A) * Dice.Range(.38f, .58f);
 		int Way = 0, Last_ = -1, Again = 0; float At = A; bool bEvent = false;
 		while (At < B - 6.f)
 		{
@@ -63,22 +77,28 @@ namespace Torch
 				else { static const Kind Gifts[4] = { Kind::Bolt, Kind::Sandals, Kind::Trident, Kind::Shield }; Put(Gifts[Dice.Index(R == Road::Cliffs ? 2 : 4)], At, 0, 3, 1.2f); for (int i = 0; i < 4; ++i) { const float P = At + 14.f + 10.f * static_cast<float>(i); if (P > B - 8.f) break; Put(i % 2 ? Kind::High : Kind::Low, P, 0, 3, 0.f); Glow(P + 3.f, Dice.Index(3) - 1, 2); } At += 62.f; }
 				Last_ = -1; continue;
 			}
-			int What = Dice.Index(bHard ? 9 : 8); What = What < 1 ? 0 : What < 3 ? 1 : What < 4 ? 2 : What < 6 ? 3 : What < 7 ? 4 : bHard && What > 7 ? 2 : 5; if (What == Last_ && ++Again > 1) continue; if (What != Last_) { Again = 0; Last_ = What; }
+			static const int Mix[13] = { 0, 1, 1, 2, 3, 3, 4, 5, 6, 7, 8, 8, 2 }; int What = Mix[Dice.Index(bHard ? 13 : 12)]; if (What == 8 && (!bStones || At > B - 62.f)) What = bStones ? 1 : 6; if ((What == 6 || What == 7) && At > B - 54.f) What = 0; if (What == Last_ && ++Again > 1) continue; if (What != Last_) { Again = 0; Last_ = What; }
 			const float Gap = Dice.Range(bHard ? 13.5f : 15.f, bHard ? 16.5f : 19.f);
 			switch (What)
 			{
 			case 0: Glow(At - 4.f, Way, 5); break;                                              // a breath, and embers
-			case 1: { const int To = Beside(Way); Put(Kind::Block, At, Way, 1, 0.f); if (Dice.Index(3) == 0 && R == Road::Cliffs) Items.back().By = God; Glow(At - 1.f, To, 3); Way = To; break; }
+			case 1: { const int To = Beside(Way); Put(Kind::Block, At, Way, 1, 0.f); if (Dice.Index(3) == 0 && bBolts) Items.back().By = God; Glow(At - 1.f, To, 3); Way = To; break; }
 			case 2: { const int To = Dice.Index(3) ? Beside(Way) : Way; for (int l = -1; l <= 1; ++l) if (l != To) Put(Kind::Block, At, l, 1, 0.f); Glow(At + 2.f, To, 3); Way = To; break; }
-			case 3: Put(Kind::Low, At, 0, 3, 0.f); if (R == Road::Ocean && Dice.Index(2)) Items.back().By = God; Hop(At, Way); break;
+			case 3: Put(Kind::Low, At, 0, 3, 0.f); if (R == Road::Ocean && Dice.Index(2)) Items.back().By = God; else if (R == Road::Causeway && Dice.Index(2)) Items.back().By = Magic::Poseidon; Hop(At, Way); break;
 			case 4: Put(Kind::High, At, 0, 3, 0.f); if (R == Road::Underworld && Dice.Index(2)) Items.back().By = God; break;
-			default: if (R == Road::Cliffs) { const int To = Beside(Way); Put(Kind::Block, At, Way, 1, 0.f); Items.back().By = God; Glow(At + 1.f, To, 3); Way = To; } else { Put(R == Road::Ocean ? Kind::Low : Kind::High, At, 0, 3, 0.f); Items.back().By = God; } break;
+			case 6: for (int i = 0; i < 3; ++i) { for (int l = -1; l <= 1; ++l) if (l != Way) Put(Kind::Block, At, l, 1, 0.f); Glow(At - 2.f, Way, 3); if (i < 2) { Way = Beside(Way); At += Gap; } } break;      // a slalom: the gap jumps from lane to lane
+			case 7: for (int i = 0; i < 3; ++i) { Put(i % 2 ? Kind::High : Kind::Low, At, 0, 3, 0.f); if (i % 2) Glow(At + 3.f, Way, 2); else Hop(At, Way); if (i < 2) At += Gap; } break;      // over, under, over
+			case 8:
+			{	// stones come down the road: nothing else stands where they roll
+				At += 28.f; const int N = 1 + Dice.Index(2); for (int i = 0; i < N; ++i) { Put(Kind::Block, At, Way, 1, 0.f); Items.back().Roll = 7.f; Way = Beside(Way); At += i + 1 < N ? 19.f : 0.f; } Glow(At + 3.f, Way, 4); break;
+			}
+			default: if (bBolts) { const int To = Beside(Way); Put(Kind::Block, At, Way, 1, 0.f); Items.back().By = God; Glow(At + 1.f, To, 3); Way = To; } else { Put(R == Road::Ocean ? Kind::Low : Kind::High, At, 0, 3, 0.f); Items.back().By = God; } break;
 			}
 			At += Gap;
 		}
 	}
 
-	// ---- what stands on the road. Lanes are -1, 0, 1. Every row leaves at least one way through.
+	// ---- what stands on the road. The first stretch of every level is set by hand and the rest is woven, always the same way for the story. Lanes are -1, 0, 1. Every row leaves at least one way through.
 	void Game::Place()
 	{
 		Items.clear(); Braziers.clear(); Surprises.clear();                                         // numbers are never used twice: the host keeps one picture per number
@@ -92,7 +112,7 @@ namespace Torch
 
 		const Road C = Road::Cliffs, O = Road::Ocean, U = Road::Underworld, W = Road::Causeway;
 		if (bLearning) { Line(C, 37.f, -1, 6); Line(C, 62.f, 0, 6); Line(C, 86.f, 1, 5); One(C, 118.f, 1); One(C, 118.f, 0); Line(C, 112.f, -1, 4); Low(C, 144.f); Hop(C, 144.f, -1); Hop(C, 144.f, 0); High(C, 168.f); Line(C, 176.f, 0, 4); Low(C, 194.f); High(C, 216.f); }     // one new thing at a time, with room to breathe
-		else if (Seed) { Random Dice(Seed); const int Event = Dice.Index(4); Line(C, 26.f, 0, 6); Weave(C, 54.f, 214.f, Dice, Event); Weave(C, 332.f, 352.f, Dice, 0); Line(C, 356.f, -1, 6); Line(C, 356.f, 1, 6); }
+		else if (Seed) { Random Dice(Seed); Line(C, 26.f, 0, 6); Weave(C, 54.f, 214.f, Dice, Dice.Index(2)); }
 		else
 		{
 		Line(C, 26.f, 0, 6); One(C, 62.f, 0); By(Magic::Zeus); Line(C, 58.f, -1, 4); One(C, 78.f, -1); By(Magic::Zeus); Low(C, 92.f); Hop(C, 92.f, 0); High(C, 122.f); Line(C, 132.f, 1, 5); Two(C, 154.f, 1); Line(C, 166.f, 0, 4); One(C, 170.f, 1); By(Magic::Zeus); Low(C, 184.f); One(C, 205.f, 0); By(Magic::Zeus); One(C, 212.f, 1); By(Magic::Zeus); Line(C, 210.f, 0, 4);
@@ -100,28 +120,45 @@ namespace Torch
 		Put(C, Kind::Bolt, 232.f, 0.f, 3, 1.2f);
 		for (int i = 0; i < 7; ++i) { const float At = 250.f + 11.f * static_cast<float>(i); if (i % 3 == 2) Low(C, At); else if (i % 3 == 0) Two(C, At, i % 2 ? 1 : 2); else High(C, At); Line(C, At + 3.f, (i % 3) - 1, 3); }
 		if (!Seed || bLearning) { Line(C, 352.f, -1, 4); Line(C, 352.f, 1, 4); }
-		if (!bLearning && !Seed) { One(C, 328.f, 0); By(Magic::Zeus); One(C, 336.f, -1); By(Magic::Zeus); One(C, 344.f, 0); By(Magic::Zeus); One(C, 384.f, 0); By(Magic::Zeus); }      // the last of his temper, just before the crossroads
+		if (!bLearning && !Seed) { One(C, 328.f, 0); By(Magic::Zeus); One(C, 336.f, -1); By(Magic::Zeus); One(C, 344.f, 0); By(Magic::Zeus); }
+
+		const float F = Course::ForkAt, M = Course::MergeAt; Random Dice(Seed ? Seed * 97 + 3 : 20274); auto Ev = [&](int Tale_) { return Seed ? Dice.Index(4) : Tale_; }; auto River = [&](Road R, float At, int N) { for (int l = -1; l <= 1; ++l) Line(R, At, l, N); };
+		auto Gift = [&](Road R, Kind K, float At) { static const Kind Any[4] = { Kind::Bolt, Kind::Sandals, Kind::Trident, Kind::Shield }; Put(R, Seed ? Any[Dice.Index(4)] : K, At, 0.f, 3, 1.2f); };
+		auto Gauntlet = [&](Road R, float At, int N) { for (int i = 0; i < N; ++i) { const float P = At + 12.f * static_cast<float>(i); if (i % 3 == 0) Low(R, P); else if (i % 3 == 1) High(R, P); else Two(R, P, 0); Line(R, P + 3.f, i % 3 - 1, 3); } };      // things to smash, fly over or surf through
+
+		// the cliffs, further on: the meadow, the bridge over the gorge, and the fields where his lightning lives
+		Weave(C, 374.f, 600.f, Dice, Ev(1));
+		Weave(C, 656.f, 782.f, Dice, 0); Gift(C, Kind::Sandals, 800.f); Gauntlet(C, 816.f, 6); Weave(C, 926.f, 1118.f, Dice, Ev(0));
+		Weave(C, 1178.f, 1330.f, Dice, 0);
+		Surprises.push_back({ C, 1330.f, "THE SKY IS FALLING!", "Stay off the rings of light", 1 }); { int L = 0; for (int i = 0; i < 9; ++i) { const float At = 1352.f + 12.f * static_cast<float>(i); One(C, At, L); By(Magic::Zeus); L = L ? 0 : Dice.Index(2) ? 1 : -1; Line(C, At + 2.f, L, 2); } }
+		Gift(C, Kind::Bolt, 1484.f); Gauntlet(C, 1500.f, 9); Weave(C, 1640.f, F - 68.f, Dice, 0); Line(C, F - 58.f, -1, 6); Line(C, F - 58.f, 1, 6); One(C, F - 18.f, 0); By(Magic::Zeus);      // the last of his temper, just before the crossroads
 
 		// the sea road: gentle, full of embers
-		if (Seed) { Random Dice(Seed * 31 + 7); const int Event = 1 + Dice.Index(3); Line(O, 438.f, 0, 4); Weave(O, 456.f, 778.f, Dice, Event); Line(U, 438.f, 0, 3); Weave(U, 456.f, 772.f, Dice, Event); }
+		if (Seed) { Line(O, F + 36.f, 0, 4); Weave(O, F + 54.f, F + 376.f, Dice, 1 + Dice.Index(3)); Line(U, F + 36.f, 0, 3); Weave(U, F + 54.f, F + 370.f, Dice, 1 + Dice.Index(3)); }
 		else
 		{
-		for (int i = 0; i < 6; ++i) { const float A = 452.f + 54.f * static_cast<float>(i); const int L = (i * 2) % 3 - 1; Line(O, A - 8.f, L, 6); One(O, A + 14.f, L); Hop(O, A + 30.f, 0); Low(O, A + 30.f); if (i % 2 == 0) By(Magic::Poseidon); if (i % 2) High(O, A + 44.f); else if (i) { Low(O, A + 45.f); By(Magic::Poseidon); } }
+		for (int i = 0; i < 6; ++i) { const float A = F + 50.f + 54.f * static_cast<float>(i); const int L = (i * 2) % 3 - 1; Line(O, A - 8.f, L, 6); One(O, A + 14.f, L); Hop(O, A + 30.f, 0); Low(O, A + 30.f); if (i % 2 == 0) By(Magic::Poseidon); if (i % 2) High(O, A + 44.f); else if (i) { Low(O, A + 45.f); By(Magic::Poseidon); } }
 		// the underworld: fewer embers, more in the way, and a relic that fills the flame
-		for (int i = 0; i < 7; ++i) { const float A = 450.f + 46.f * static_cast<float>(i); const int F = (i * 2 + 1) % 3 - 1; Two(U, A, F); Line(U, A - 3.f, F, 3); if (i % 2) { High(U, A + 18.f); By(Magic::Hades); Two(U, A + 32.f, -F); } else { Low(U, A + 17.f); Hop(U, A + 17.f, F); High(U, A + 32.f); if (i % 4) By(Magic::Hades); } }
+		for (int i = 0; i < 7; ++i) { const float A = F + 48.f + 46.f * static_cast<float>(i); const int G = (i * 2 + 1) % 3 - 1; Two(U, A, G); Line(U, A - 3.f, G, 3); if (i % 2) { High(U, A + 18.f); By(Magic::Hades); Two(U, A + 32.f, -G); } else { Low(U, A + 17.f); Hop(U, A + 17.f, G); High(U, A + 32.f); if (i % 4) By(Magic::Hades); } }
 		}
-		if (!Seed) { Put(O, Kind::Sandals, 495.f, 0.f, 3, 1.2f); Put(O, Kind::Trident, 665.f, 0.f, 3, 1.2f); Put(U, Kind::Shield, 567.f, 0.f, 3, 1.25f); }      // one new gift at a time, each on the road of the one it was taken from
-		Put(U, Kind::Relic, 782.f, 0.f, 3, 1.2f);
-		Line(W, 808.f, 0, 8); Line(W, 832.f, -1, 4); Line(W, 832.f, 1, 4);
-		{	// the quay: a short run between the nets and the crates, and after that embers to lean for while he is in the air
-			const Road N = Road::Harbour; const float Q = Course::HarbourAt; Line(N, Q + 24.f, 0, 4); if (Seed) { Random Dice(Seed * 53 + 11); Weave(N, Q + 42.f, Q + 104.f, Dice, 0); } else { One(N, Q + 43.f, 0); Line(N, Q + 42.f, -1, 3); Low(N, Q + 60.f); Hop(N, Q + 60.f, -1); High(N, Q + 79.f); Two(N, Q + 96.f, 0); Line(N, Q + 95.f, 0, 4); }
-			for (int i = 0; i < 17; ++i) Line(N, Q + 176.f + 62.f * static_cast<float>(i), (i * 2) % 3 - 1, 4);
+		if (!Seed) { Put(O, Kind::Trident, F + 93.f, 0.f, 3, 1.2f); Put(U, Kind::Shield, F + 165.f, 0.f, 3, 1.25f); }      // one new gift at a time, each on the road of the one it was taken from
+		Weave(O, F + 396.f, F + 600.f, Dice, Ev(0)); Weave(O, F + 656.f, F + 776.f, Dice, 0); River(O, F + 800.f, 15); River(O, F + 856.f, 12); Gift(O, Kind::Sandals, F + 914.f); Gauntlet(O, F + 930.f, 7); Weave(O, F + 1030.f, F + 1128.f, Dice, 0);      // the garden island is a breath, with the richest embers on the whole road
+		Surprises.push_back({ O, F + 1196.f, "THE SEA IS RISING!", "Jump every wave", 1 }); { int L = 1; for (int i = 0; i < 6; ++i) { const float At = F + 1214.f + 17.f * static_cast<float>(i); Low(O, At); By(Magic::Poseidon); Hop(O, At, L); if (i % 2) L = L ? 0 : -1; } }
+		Weave(O, F + 1322.f, F + 1420.f, Dice, 0); Gift(O, Kind::Trident, F + 1432.f); Gauntlet(O, F + 1448.f, 9); Weave(O, F + 1590.f, M - 30.f, Dice, 0);
+		Weave(U, F + 384.f, F + 600.f, Dice, Ev(3)); Weave(U, F + 656.f, F + 786.f, Dice, 0); River(U, F + 806.f, 14); Put(U, Kind::Relic, F + 850.f, 0.f, 3, 1.2f); Weave(U, F + 882.f, F + 1128.f, Dice, Ev(0));      // the relic lies in the middle of his hall
+		Weave(U, F + 1188.f, F + 1384.f, Dice, 0); Gift(U, Kind::Bolt, F + 1398.f); Gauntlet(U, F + 1414.f, 9); Weave(U, F + 1556.f, M - 30.f, Dice, 0);
+		// the causeway: one last run before the water opens
+		Line(W, M + 22.f, 0, 5); Weave(W, M + 46.f, M + 230.f, Dice, 0); Gift(W, Kind::Bolt, M + 244.f); Gauntlet(W, M + 260.f, 8); Weave(W, M + 386.f, M + 512.f, Dice, 0); { const float B = M + 588.f; Line(W, B, 0, 8); Line(W, B + 24.f, -1, 4); Line(W, B + 24.f, 1, 4); }
+		{	// the quay: a run between the nets and the crates, and after that embers to lean for while he is in the air
+			const Road N = Road::Harbour; const float Q = Course::HarbourAt; Line(N, Q + 24.f, 0, 4); if (Seed) Weave(N, Q + 42.f, Q + 104.f, Dice, 0); else { One(N, Q + 43.f, 0); Line(N, Q + 42.f, -1, 3); Low(N, Q + 60.f); Hop(N, Q + 60.f, -1); High(N, Q + 79.f); Two(N, Q + 96.f, 0); Line(N, Q + 95.f, 0, 4); }
+			Weave(N, Q + 120.f, Q + 284.f, Dice, 0); Gift(N, Kind::Sandals, Q + 300.f); Gauntlet(N, Q + 316.f, 7); Weave(N, Q + 424.f, Q + 572.f, Dice, 0);
+			for (int i = 0; i < 17; ++i) Line(N, Q + 676.f + 62.f * static_cast<float>(i), (i * 2) % 3 - 1, 4);
 		}
 
 #include "Sim/TorchTemples.inl"
 		Temples.clear(); for (const auto& T : TemplesAt) Temples.push_back({ { T[0], T[1], T[2] }, T[3], T[4] });
 		auto Lamps = [this](Road R, float A, float B, float Gap) { for (float At = A; At < B; At += Gap) for (int s = -1; s <= 1; s += 2) Braziers.push_back({ R, At, static_cast<float>(s) * 5.3f }); };
-		Lamps(C, 20.f, 400.f, 42.f); Lamps(O, 452.f, 780.f, 42.f); Lamps(U, 452.f, 780.f, 34.f); Lamps(W, 820.f, Course::EndAt - 20.f, 48.f); Lamps(Road::Harbour, Course::HarbourAt + 18.f, Course::HarbourEnd, 36.f);
+		Lamps(C, 20.f, F - 2.f, 42.f); Lamps(O, F + 50.f, M - 40.f, 42.f); Lamps(U, F + 50.f, M - 40.f, 34.f); Lamps(W, M + 12.f, Course::EndAt - 20.f, 48.f); Lamps(Road::Harbour, Course::HarbourAt + 18.f, Course::HarbourEnd, 36.f);
 		std::stable_sort(Items.begin(), Items.end(), [](const Item& A, const Item& B) { return A.S < B.S; });
 	}
 
@@ -131,7 +168,7 @@ namespace Torch
 	{
 		const bool bTitle = Now == State::Title; Id = Which; const LevelInfo& L = Level(Id); const bool bPart = FromS >= 0.f; const Road Keep = Branch; bTutorial = bLearn && Id == LevelTheft; bJourney = false; if (!bPart) FromS = L.From;
 		Now = State::Running; StateFor = 0.f; S = FromS; Checkpoint = FromS; Flame = .85f; Dash = DashLeft = Dawn = 0.f; X.Reset(0.f); Lane = 0; Y = 0.f; bChosen = FromS >= Course::ForkAt; Branch = Id == LevelSea ? Road::Ocean : Id == LevelDead ? Road::Underworld : bChosen ? Keep : Road::Ocean;
-		Tally = Score(); Told = Caption = Notice(); Last = Popup(); Boss.Reset(); Giant.Reset(); Doing = Move::Run; Did = 0.f; Takes = 1.f; Pace = FromS > 0.f ? 11.f : 8.f; Slow = SlowTo = 1.f; SlowFor = Trauma = Safe = Staggered = 0.f; TorchUp = 1.f; bCarried = bDive = bArrived = bAblaze = false; Stand = 0.f; FlyLeft = Fly = Surf = StoneLeft = Guard = 0.f; Stoned = 9.f; Stones = 0; bSurf = bTrail = bLanding = false; FlyY.Reset(0.f); Queued = Swipe::None; Rng.Reset(3); SinceMove = 9.f; Quiet = 0.f; Told_ = 0;
+		Tally = Score(); Told = Caption = Notice(); Last = Popup(); Boss.Reset(); Giant.Reset(); Doing = Move::Run; Did = 0.f; Takes = 1.f; Pace = FromS > 0.f ? 11.f : 8.f; Slow = SlowTo = 1.f; SlowFor = Trauma = Safe = Staggered = 0.f; TorchUp = 1.f; bCarried = bDive = bArrived = bAblaze = false; Stand = 0.f; FlyLeft = Fly = Surf = StoneLeft = Guard = 0.f; Stoned = 9.f; Stones = 0; bSurf = bTrail = bLanding = false; FlyY.Reset(0.f); Queued = Swipe::None; Rng.Reset(3); SinceMove = 9.f; Quiet = 0.f; Told_ = 0; Heard = 0; Ladder = 0; LastEmber = -9.f; Flash = 0.f; NextBolt = 6.f;
 		bLearning = bLearn; Ready = 0.f; Asked = AskNone; AskedFor = 0.f; bPointAtFlame = false; Lesson = FromS > 0.f ? 99 : 0; Praised = 0; for (int& T : Taught) T = FromS > 0.f ? 1 : 0; bToldEmber = FromS > 0.f; bToldFork = bToldRoad = false; Place(); for (Item& I : Items) if (I.S < S + 12.f) I.bGone = true; for (Brazier& B : Braziers) if (B.S < S) B.Lit = 1.f; { const Vec3 Her = Under().Pos; for (Temple& T : Temples) if (T.P.z - Her.z < 40.f) T.Lit = 1.f; }
 		PetV = {}; Pet.Pos = World(FromS <= 0.f ? 1.4f : -1.4f, 2.4f, S + 1.f); if (!bTitle) bCamSet = false; Opening = bPart || bTutorial ? 0.f : OpeningFor;
 		if (bTutorial) Tell("LEARN TO RUN", "Nice and slow. I will show you every move.", 3.f, Swipe::None, 2); Say("start");
@@ -139,8 +176,10 @@ namespace Torch
 
 	void Game::Retry()
 	{
-		const Score Keep = Tally; const int Heads = IsLast() ? std::min(2, Foe().Round) : 0; const bool bMet = IsLast() && Foe().Now != Battle::Phase::Away; const Road R = Branch; ++Falls; Begin(Id, bLearning); Branch = R; Opening = 0.f; Ready = ReadyFor; Line(Falls % 2 ? "vo_again1" : "vo_again2");
-		if (bMet) { Tally.Points = Keep.Points * .5; Tally.Hits = Keep.Hits; Tally.Embers = Keep.Embers; Tally.Perfect = Keep.Perfect; Tally.Seconds = Keep.Seconds; S = Id == LevelNight ? NightAt - 18.f : Course::MergeAt + 30.f; Told_ = 9; if (Heads) Foe().Start(*this, Heads); bCamSet = false; }
+		const Score Keep = Tally; const int Heads = IsLast() ? std::min(2, Foe().Round) : 0; const bool bMet = IsLast() && Foe().Now != Battle::Phase::Away, bShrine = !bMet && !bTutorial && Checkpoint > Level(Id).From + 1.f; const Road R = Branch; const uint32_t Was = Heard; ++Falls;
+		Begin(Id, bLearning, bShrine ? Checkpoint : -1.f); Branch = R; Opening = 0.f; Told_ = 1; Heard = Was; Ready = ReadyFor; Line(Falls % 2 ? "vo_again1" : "vo_again2");
+		if (bMet || bShrine) { Tally.Points = Keep.Points * .5; Tally.Hits = Keep.Hits; Tally.Embers = Keep.Embers; Tally.Perfect = Keep.Perfect; Tally.Seconds = Keep.Seconds; }
+		if (bMet) { S = BossS() - 18.f; if (Heads) Foe().Start(*this, Heads); bCamSet = false; }
 	}
 
 	void Game::Line(const char* VoiceId)
@@ -165,12 +204,13 @@ namespace Torch
 	/// The story as it is told along the way: each line once, when she gets there.
 	void Game::Tale()
 	{
-		if (bTutorial || Now != State::Running) return; auto At = [this](int N, float Where) { if (Told_ != N || S < Where || Caption.IsOn()) return false; ++Told_; return true; };
+		if (bTutorial || Now != State::Running) return;
 		if (!Told_) { if (Opening > 0.f && Opening < OpeningFor - .7f) { Told_ = 1; Line(Level(Id).Voice); } else if (Opening <= 0.f) Told_ = 1; return; }
-		if (Id == LevelNight) { if (At(1, Course::HarbourAt + 58.f)) Line("vo_wake"); if (At(2, Course::HarbourAt + 88.f)) Line("vo_statue"); return; }
-		if (Id == LevelTheft && S < Course::ForkAt) { if (At(1, 262.f) && IsDashing()) Line("vo_mine"); if (At(2, 318.f)) Line("vo_girl"); if (Told_ >= 2 && Told_ < 5 && S > Course::ForkAt - 92.f) { Told_ = 5; Line("vo_roads"); } }
-		else if (Here() == Road::Underworld) { if (S > Course::ForkAt + 190.f && Told_ < 20) { Told_ = 20; Line("vo_list"); } }
-		else if (Here() == Road::Ocean) { if (S > Course::ForkAt + 200.f && Told_ < 20) { Told_ = 20; Line("vo_night"); } }
+		constexpr float F = Course::ForkAt, Q = Course::HarbourAt; static const struct { int L; float At; const char* Id; bool bDash; } All[] = {
+			{ LevelTheft, 262.f, "vo_mine", true }, { LevelTheft, 318.f, "vo_girl", false }, { LevelTheft, 694.f, "vo_bridge", false }, { LevelTheft, 1236.f, "vo_sky", false }, { LevelTheft, F - 92.f, "vo_roads", false },
+			{ LevelSea, F + 200.f, "vo_night", false }, { LevelSea, F + 690.f, "vo_city", false }, { LevelDead, F + 190.f, "vo_list", false }, { LevelDead, F + 796.f, "vo_hall", false },
+			{ LevelNight, Q + 180.f, "vo_quay", false }, { LevelNight, Q + 540.f, "vo_wake", false }, { LevelNight, Q + 578.f, "vo_statue", false } };
+		if (Caption.IsOn()) return; uint32_t Bit = 1; for (const auto& T : All) { if (T.L == Id && !(Heard & Bit) && S > T.At && S < T.At + 60.f && (!T.bDash || IsDashing())) { Heard |= Bit; Line(T.Id); return; } Bit <<= 1; }
 	}
 
 	bool Game::IsShown(const Item& I) const
@@ -265,7 +305,7 @@ namespace Torch
 			if (FlyLeft <= 0.f && !bLanding)
 			{
 				bLanding = true; Say("whoosh"); Burst("gust", World(X.x, .6f, S + 9.f), 1.f);
-				for (Item& I : Items) if (IsObstacle(I.What) && I.On == Here() && !I.bGone && !I.bBroken && !I.bPassed && I.S > S - 1.f && I.S < S + 1.45f * Pace) { const Spot F = Under(); I.bPassed = I.bBroken = true; I.Broken = 0.f; I.Fly = F.Ahead * (Pace * 1.1f) + F.Right * (I.X > .1f ? 4.f : I.X < -.1f ? -4.f : 0.f) + Up * 4.f; Burst("break", World(I.X, .8f, I.S), .7f); ++Tally.Smashed; Gain(100, "GUST!", .2f); }
+				for (Item& I : Items) if (IsObstacle(I.What) && I.On == Here() && !I.bGone && !I.bBroken && !I.bPassed && I.S > S - 1.f && I.S < S + 1.45f * (Pace + I.Roll)) { const Spot F = Under(); I.bPassed = I.bBroken = true; I.Broken = 0.f; I.Fly = F.Ahead * (Pace * 1.1f) + F.Right * (I.X > .1f ? 4.f : I.X < -.1f ? -4.f : 0.f) + Up * 4.f; Burst("break", World(I.X, .8f, I.S), .7f); ++Tally.Smashed; Gain(100, "GUST!", .2f); }
 			}
 			FlyY.To(FlyLeft > 0.f ? FlyHigh + .16f * std::sin(Clock * 2.6f) : -.45f, FlyLeft > 0.f ? 5.5f : 6.5f, Dt); Y = std::max(0.f, FlyY.x);
 			if (bLanding && Y <= 0.f) { bLanding = false; Say("land"); Burst("land", World(X.x, .05f, S), 1.1f); Act(Move::Run, 1.f); }
@@ -283,10 +323,10 @@ namespace Torch
 	void Game::TickRun(float Dt)
 	{
 		TickMoves(Dt); Safe = std::max(0.f, Safe - Dt); Staggered = std::max(0.f, Staggered - Dt); if (Foe().IsFinishing()) { DashLeft = 0.f; bSurf = false; Surf = Guard = Fly = 0.f; Stones = 0; Dash = MoveTowards(Dash, 0.f, Dt * 1.5f); return; }
-		if (DashLeft > 0.f && DashLeft <= Dt && !Foe().IsOn() && std::any_of(Items.begin(), Items.end(), [this](const Item& I) { return IsObstacle(I.What) && !I.bPassed && !I.bGone && I.On == Here() && I.S > S - 1.f && I.S < S + .75f * Pace; })) DashLeft = Dt * 1.01f;      // the power never runs out just before something hits her
+		if (DashLeft > 0.f && DashLeft <= Dt && !Foe().IsOn() && std::any_of(Items.begin(), Items.end(), [this](const Item& I) { return IsObstacle(I.What) && !I.bPassed && !I.bGone && I.On == Here() && I.S > S - 1.f && I.S < S + .75f * (Pace + I.Roll); })) DashLeft = Dt * 1.01f;      // the power never runs out just before something hits her
 		Fly = MoveTowards(Fly, Doing == Move::Fly && !bLanding ? 1.f : 0.f, Dt * 3.2f); Surf = MoveTowards(Surf, bSurf && DashLeft > 0.f ? 1.f : 0.f, Dt * 3.f); StoneLeft = std::max(0.f, StoneLeft - Dt); if (StoneLeft <= 0.f) Stones = 0; Stoned += Dt; Guard = MoveTowards(Guard, Stones > 0 || Stoned < .35f ? 1.f : 0.f, Dt * 4.f);
 		DashLeft = std::max(0.f, DashLeft - Dt); Dash = MoveTowards(Dash, DashLeft > 0.f ? 1.f : 0.f, Dt * (DashLeft > 0.f ? 5.f : 1.8f));
-		const bool bFight = Foe().Now == Battle::Phase::Fight || Foe().Now == Battle::Phase::Intro || Foe().Now == Battle::Phase::Breather; const float Easy = bLearning ? .84f : bEasy ? .88f : 1.f, Base = bFight ? 13.5f * Easy : bLearning && S < Course::ForkAt ? 8.5f + 1.8f * Clamp01(S / 380.f) : Easy * (11.f + 5.f * Clamp01(S / 420.f)), Top = Base * (1.f + .78f * Dash) * (Staggered > 0.f ? .72f : 1.f);
+		const bool bFight = Foe().Now == Battle::Phase::Fight || Foe().Now == Battle::Phase::Intro || Foe().Now == Battle::Phase::Breather; const float Easy = bLearning ? .84f : bEasy ? .88f : 1.f, Base = bFight ? 13.5f * Easy : bLearning && S < Course::ForkAt ? 8.5f + 1.8f * Clamp01(S / 380.f) : Easy * (11.f + 5.f * Clamp01((Id == LevelTheft ? S : 420.f) / 420.f) + .5f * static_cast<float>(Stage())), Top = Base * (1.f + .78f * Dash) * (Staggered > 0.f ? .72f : 1.f);
 		Pace += (Top - Pace) * (1.f - std::exp(-(Dash > 0.f ? 6.f : 3.2f) * Dt)); S += Pace * Dt; X.To(static_cast<float>(Lane) * Lane_, 10.5f, Dt); Tally.Seconds += Dt; SinceMove += Dt; if (!bTutorial) Tally.Points += static_cast<double>(Pace * Dt * 10.f) * Tally.Times();
 		if (!IsDashing() && Foe().Now == Battle::Phase::Away && Opening <= 0.f) { Flame -= .020f * Dt; if (Flame <= .02f) Flame = .02f; }
 
@@ -294,14 +334,16 @@ namespace Torch
 		{
 			if (S > Course::ForkAt - 96.f && !bToldFork) { bToldFork = true; Say("chirp", .7f); Tell("CHOOSE YOUR ROAD", "", 3.f, Swipe::None, 2); Say("fork"); }
 			if (S > Course::ForkAt - 26.f && Lane == 0) { Lane = X.x > 0.2f ? 1 : -1; Say("swish", .7f); }
-			if (S >= Course::ForkAt) { bChosen = true; Branch = Lane > 0 ? Road::Underworld : Road::Ocean; Checkpoint = Course::ForkAt; Say("chosen"); if (Branch == Road::Ocean) Tell("POSEIDON'S ROAD", "Plenty of embers. Mind the waves.", 2.6f, Swipe::None, 2); else Tell("ROAD OF THE DEAD", "Dark and dangerous. A relic waits below.", 2.6f, Swipe::None, 1); }
+			if (S >= Course::ForkAt) { bChosen = true; Branch = Lane > 0 ? Road::Underworld : Road::Ocean; Say("chosen"); if (Branch == Road::Ocean) Tell("POSEIDON'S ROAD", "Plenty of embers. Mind the waves.", 2.6f, Swipe::None, 2); else Tell("ROAD OF THE DEAD", "Dark and dangerous. A relic waits below.", 2.6f, Swipe::None, 1); }
 		}
-		if (S > Course::MergeAt && Checkpoint < Course::MergeAt) { Checkpoint = Course::MergeAt; Flame = std::max(Flame, .6f); Events.push_back({ EventType::Save, "checkpoint", {}, 1.f }); }
 		for (Surprise& U : Surprises) if (!U.bDone && U.On == Here() && S > U.S) { U.bDone = true; if (S < U.S + 8.f) { Tell(U.Big, U.Small, 2.2f, Swipe::None, U.Tone); Say(U.Tone == 1 ? "rumble" : "chirp", .8f); } }
 		if (bTutorial && S > 322.f) { Finish(); return; }
 		if (bJourney) Id = S > Course::MergeAt ? LevelHydra : S < Course::ForkAt + 9.f ? LevelTheft : Branch == Road::Underworld ? LevelDead : LevelSea;      // one chapter flows into the next
 		if (!bJourney && !IsLast() && S > Level(Id).To) { Finish(); return; }
-		if (S > (Id == LevelNight ? NightAt : BossAt) && Foe().Now == Battle::Phase::Away) Foe().Start(*this);
+		{	// a shrine: what she has done so far is kept, and the flame is fed
+			int N = 0; for (const StageInfo& T : Stages()) { if (T.Level != Id) continue; if (++N < 2 || S < T.At || Checkpoint >= T.At) continue; Checkpoint = T.At; Flame = std::max(Flame, .80f); Tell(T.Name, T.Small, 3.f, Swipe::None, 2); Say("shrine"); Say("fire", .5f); Say("chirp", .7f); Burst("shrine", World(0.f, 1.2f, S + 2.f), 1.f); Gain(1000, "SHRINE!", 2.f); for (Brazier& B : Braziers) if (std::fabs(B.S - S) < 50.f) B.Flare = 1.f; }
+		}
+		if (S > BossS() && Foe().Now == Battle::Phase::Away) Foe().Start(*this);
 	}
 
 	void Game::TickItems(float Dt)
@@ -312,10 +354,11 @@ namespace Torch
 			I.Spin += Dt; if (I.bBroken) { I.Broken += Dt; if (I.Broken > 1.4f) I.bGone = true; continue; }
 			if (I.bGone || !IsShown(I) || Here() != I.On) continue;
 			const float Ahead = I.S - S, Off = X.x - I.X;
+			if (I.Roll > 0.f && Ahead < RollFrom && Now == State::Running) { if (I.Rolled <= 0.f) { Say("roll", .9f); Kick(.12f); } I.S -= I.Roll * Dt; I.Rolled += I.Roll * Dt; }
 			if (I.By != Magic::None && !I.bPassed)
 			{	// first the mark on the road, then the blow
-				const float In = Ahead / std::max(7.f, Pace); I.Heat = Clamp01(1.f - (In - .50f) / 1.5f); if (I.Heat > 0.f && I.Heat < .3f && I.By == Magic::Zeus && static_cast<int>(I.Spin * 9.f) != static_cast<int>((I.Spin - Dt) * 9.f)) Say("charge", .25f);
-				if (!I.bStruck && In < .50f) { I.bStruck = true; I.Spin = 0.f; const Vec3 At = World(I.X, .1f, I.S); if (I.By == Magic::Zeus) { Burst("strike", At, 1.f); Burst("shatter", At, .8f); Say("thunder", .8f); Kick(.45f); } else if (I.By == Magic::Poseidon) { Burst("surge", At, 1.f); Say("wave", .7f); } else { Burst("shade", At, 1.f); Say("whoosh", .8f); } }
+				const float In = Ahead / std::max(7.f, Pace); I.Heat = Clamp01(1.f - (In - .50f) / 1.5f); if (I.Heat > 0.f && I.Heat < .3f && I.By == Magic::Zeus && static_cast<int>(I.Spin * 9.f) != static_cast<int>((I.Spin - Dt) * 9.f)) Say("charge", .5f);
+				if (!I.bStruck && In < .50f) { I.bStruck = true; I.Spin = 0.f; const Vec3 At = World(I.X, .1f, I.S); if (I.By == Magic::Zeus) { Burst("strike", At, 1.f); Burst("shatter", At, .8f); Say("thunder", 1.f); Kick(.6f); Flash = 1.f; } else if (I.By == Magic::Poseidon) { Burst("surge", At, 1.f); Say("wave", .7f); } else { Burst("shade", At, 1.f); Say("whoosh", .8f); } }
 			}
 			if (IsObstacle(I.What))
 			{
@@ -337,7 +380,8 @@ namespace Torch
 			if (Ahead < .9f && Ahead > -2.2f && std::fabs(Off) < Reach + (I.Lanes > 1 ? 2.4f : 0.f) && (I.Lanes > 1 || Foe().IsOn() || std::fabs(Y + 1.f - I.Y) < 1.35f))
 			{
 				I.bGone = true; const Vec3 At = World(I.X, I.Y, I.S);
-				if (I.What == Kind::Ember) { if (Now == State::Running) ++Tally.Embers; Gain(50); if (!bTutorial) Tally.Heat = std::min(31.f, Tally.Heat + .2f); Feed(.013f); Say("ember", .55f); Burst("ember", At); if (!bToldEmber && !bLearning) { bToldEmber = true; Tell("EMBERS FEED YOUR FLAME", "", 2.f, Swipe::None, 2); } }
+				if (I.What == Kind::Ember) { if (Now == State::Running) ++Tally.Embers; Gain(50); if (!bTutorial) Tally.Heat = std::min(31.f, Tally.Heat + .2f); Feed(.013f); if (Clock - LastEmber > .04f) { static const char* const Notes[8] = { "ember", "ember1", "ember2", "ember3", "ember4", "ember5", "ember6", "ember7" }; Ladder = Clock - LastEmber > .9f ? 0 : Ladder + 1; const int N = Ladder % 14; Say(Notes[N < 8 ? N : 14 - N], .7f); LastEmber = Clock; }      // a string of them climbs a scale and comes down again
+				 Burst("ember", At); if (!bToldEmber && !bLearning) { bToldEmber = true; Tell("EMBERS FEED YOUR FLAME", "", 2.f, Swipe::None, 2); } }
 				else if (I.What == Kind::Bolt) { Gain(500, "LIGHTNING!"); const bool bFight = Foe().IsOn(); StartDash(bFight ? 6.f : bLearning ? 5.4f : DashFor); Tell(bFight ? "LIGHTNING DASH!" : "ZEUS'S LIGHTNING!", bFight ? (Id == LevelNight ? "Get to his fist" : "Get to the head") : "Smash straight through everything", 1.7f, Swipe::None, 2); }
 				else if (I.What == Kind::Sandals) { Gain(500, "WINGS!"); StartFlying(); Tell("HERMES' SANDALS!", "Steer through the sky", 1.9f, Swipe::None, 2); }
 				else if (I.What == Kind::Trident) { Gain(500, "WAVE!"); StartDash(DashFor, true); Tell("POSEIDON'S WAVE!", "Ride it straight through", 1.9f, Swipe::None, 2); }
@@ -353,6 +397,13 @@ namespace Torch
 		}
 		if (Items.size() > 400) Items.erase(std::remove_if(Items.begin(), Items.end(), [this](const Item& I) { return I.bGone && I.S < S - 30.f; }), Items.end());
 		TickLights(Dt);
+	}
+
+	/// Lightning far off over the sea wherever a storm hangs: nothing to dodge, only weather.
+	void Game::TickStorm(float Dt)
+	{
+		if (Here() == Road::Underworld || Id == LevelNight || Light().Rain < .5f || (NextBolt -= Dt) > 0.f) return;
+		NextBolt = 3.6f + 3.f * (1.f + std::sin(S * .37f)); const float Side = Here() == Road::Cliffs || std::sin(S * .11f) < 0.f ? -1.f : 1.f; const Spot P = Course::Where(S + 210.f + 60.f * std::sin(S * .53f), Branch); Vec3 At = P.Local(Side * (95.f + 55.f * std::sin(S * .29f)), 0.f); At.y = 0.f; Burst("far", At, 1.f); Flash = std::max(Flash, .5f); if (!Foe().IsOn()) Say("thunder", .30f);
 	}
 
 	/// The world was left dark. Bowls beside the road catch as she comes by, temples on the hills wake one after another, and at the very end
@@ -389,7 +440,7 @@ namespace Torch
 		for (const Item& I : Items)
 		{
 			if (I.On != Here() || I.bPassed || I.bGone || !IsObstacle(I.What) || I.S < S) continue;
-			const float In = (I.S - S) / std::max(6.f, Pace); if (In > 1.15f) break; if (std::fabs(X.x - I.X) > 1.1f * static_cast<float>(I.Lanes)) continue;
+			const float In = (I.S - S) / std::max(6.f, Pace + (I.S - S < RollFrom ? I.Roll : 0.f)); if (In > 1.15f) break; if (std::fabs(X.x - I.X) > 1.1f * static_cast<float>(I.Lanes)) continue;
 			int& T = Taught[static_cast<int>(I.What)]; const bool bBusy = (I.What == Kind::Low && Doing == Move::Jump) || (I.What == Kind::High && Doing == Move::Slide); if (bBusy || T >= (bLearning ? 4 : 2)) break;
 			// the nearest lane with nothing in it
 			int Way = 0; if (I.What == Kind::Block) { bool bFree[3] = { true, true, true }; for (const Item& J : Items) if (J.What == Kind::Block && !J.bGone && J.On == I.On && std::fabs(J.S - I.S) < 2.f) bFree[static_cast<int>(std::round(J.X / Lane_)) + 1] = false; if (bFree[Lane + 1]) continue; for (int d = 1; d <= 2 && !Way; ++d) for (int s = -1; s <= 1; s += 2) if (Lane + s * d >= -1 && Lane + s * d <= 1 && bFree[Lane + s * d + 1]) { Way = s; break; } if (!Way) break; }
@@ -400,7 +451,7 @@ namespace Torch
 				break;
 			}
 			if (Told.IsOn() && Told.Show != Swipe::None) break;
-			if (I.What == Kind::Low) Tell(I.By == Magic::Poseidon ? "WAVE! JUMP!" : "JUMP!", "", 1.1f, Swipe::Up); else if (I.What == Kind::High) Tell(I.By == Magic::Hades ? "SHADES! SLIDE!" : "SLIDE!", "", 1.1f, Swipe::Down); else { Tell(Way < 0 ? "GO LEFT!" : "GO RIGHT!", "", 1.1f, Way < 0 ? Swipe::Left : Swipe::Right); ++T; }
+			if (I.What == Kind::Low) Tell(I.By == Magic::Poseidon ? "WAVE! JUMP!" : "JUMP!", "", 1.1f, Swipe::Up); else if (I.What == Kind::High) Tell(I.By == Magic::Hades ? "SHADES! SLIDE!" : "SLIDE!", "", 1.1f, Swipe::Down); else { Tell(Way < 0 ? "GO LEFT!" : "GO RIGHT!", I.Roll > 0.f ? "Rolling stone!" : I.By == Magic::Zeus ? "Lightning!" : "", 1.1f, Way < 0 ? Swipe::Left : Swipe::Right); ++T; }
 			break;
 		}
 	}
@@ -412,7 +463,7 @@ namespace Torch
 		{	// three, two, one
 			const int Was = static_cast<int>(std::ceil(Ready / (ReadyFor / 3.f))); Ready = std::max(0.f, Ready - Real); const int Is = static_cast<int>(std::ceil(Ready / (ReadyFor / 3.f))); Caption.Age += Real; if (Is != Was || Ready + Real >= ReadyFor) Say(Is ? "light" : "start"); Clock += Real; Pose(0.f, Real); TickGriffin(Real, 0.f); TickCamera(bCamSet ? 0.f : Real, Real); return;
 		}
-		Clock += Real; StateFor += Real; Told.Age += Real; Caption.Age += Real; Last.Age += Real; AskedFor += Real; Opening = std::max(0.f, Opening - Real); Trauma = std::max(0.f, Trauma - Real * 1.5f);
+		Clock += Real; Flash = std::max(0.f, Flash - Real * (Flash > .55f ? 3.4f : 1.1f)); StateFor += Real; Told.Age += Real; Caption.Age += Real; Last.Age += Real; AskedFor += Real; Opening = std::max(0.f, Opening - Real); Trauma = std::max(0.f, Trauma - Real * 1.5f);
 		if (Asked != AskNone) { Slow = MoveTowards(Slow, 0.f, Real * 3.2f); SlowFor = 0.f; } else if (SlowFor > 0.f) { SlowFor -= Real; Slow = SlowTo; } else Slow = MoveTowards(Slow, 1.f, Real * 6.f);
 		if (Opening > 0.f && Asked == AskNone) Slow = Lerp(1.f, .42f, Smooth01((Opening - .5f) / .9f));
 		if (Now == State::Won && !bArrived && !IsLast()) Slow = Lerp(.9f, .035f, Smooth01(StateFor / 1.3f));      // time nearly stops around her while the page is up
@@ -420,7 +471,7 @@ namespace Torch
 		switch (Now)
 		{
 		case State::Running:
-			TickRun(Dt); Foe().Tick(*this, Dt); TickItems(Dt); Tale(); if (bLearning) Teach(); if (Now == State::Running) Coach();
+			TickRun(Dt); Foe().Tick(*this, Dt); TickItems(Dt); TickStorm(Dt); Tale(); if (bLearning) Teach(); if (Now == State::Running) Coach();
 			if (Now == State::Running && Foe().Now == Battle::Phase::Over && S > StopS() - 24.f) { Lane = 0; Finish(); }
 			break;
 		case State::Won:
@@ -534,9 +585,16 @@ namespace Torch
 		static const Look Night = { { .58f, .50f, .64f }, { .68f, .84f, 1.f }, { .40f, .56f, .88f }, { .24f, .36f, .50f }, { .84f, .92f, 1.f }, { .02f, .20f, .31f }, { .10f, .56f, .62f }, .86f, .86f, 1.05f, 1.f };
 		static const Look Morning = { { -.40f, .20f, -.97f }, { 1.f, .84f, .58f }, { .80f, .84f, 1.f }, { 1.f, .80f, .64f }, { 1.05f, 1.02f, 1.f }, { .05f, .40f, .52f }, { .30f, .90f, .84f }, 1.02f, 1.0f, .7f, 0.f };
 		static const Look Starry = { { -.22f, .35f, .91f }, { .62f, .76f, 1.f }, { .40f, .48f, .84f }, { .14f, .19f, .38f }, { .50f, .66f, 1.f }, { .01f, .09f, .20f }, { .05f, .30f, .44f }, 1.20f, .90f, .80f, 1.f };      // one night, with every star there is
+		static const Look HighAir = { { -.56f, .58f, .60f }, { 1.f, .93f, .80f }, { .62f, .78f, 1.f }, { .80f, .86f, .96f }, { .94f, 1.f, 1.08f }, { .00f, .24f, .46f }, { .06f, .66f, .78f }, 1.36f, .92f, .44f, 0.f };      // the bridge: nothing up there but light
+		static const Look Thunder = { { -.72f, .30f, .62f }, { 1.f, .70f, .52f }, { .50f, .52f, .86f }, { .44f, .38f, .56f }, { .74f, .68f, .96f }, { .02f, .18f, .32f }, { .08f, .48f, .58f }, 1.02f, .84f, .95f, .82f };
+		static const Look City = { { -.48f, .70f, .52f }, { 1.f, .95f, .80f }, { .58f, .86f, 1.f }, { .70f, .90f, .94f }, { .94f, 1.04f, 1.06f }, { .00f, .34f, .50f }, { .14f, .94f, .86f }, 1.40f, .94f, .30f, 0.f };
+		static const Look Tide = { { -.80f, .17f, .58f }, { 1.f, .58f, .30f }, { .66f, .56f, .88f }, { .98f, .56f, .42f }, { 1.08f, .84f, .84f }, { .04f, .20f, .40f }, { .40f, .60f, .66f }, 1.34f, .84f, .80f, .30f };      // sunset, with weather coming in
+		static const Look Hall = { { -.30f, .86f, .42f }, { .62f, 1.f, .86f }, { .42f, .78f, .78f }, { .10f, .30f, .34f }, { .54f, .74f, .80f }, { .04f, .22f, .28f }, { .16f, .62f, .60f }, .90f, .84f, 1.2f, .7f };
+		static const Look Crystal = { { -.46f, .74f, .48f }, { .92f, .72f, 1.f }, { .62f, .50f, .96f }, { .32f, .18f, .50f }, { .78f, .56f, .98f }, { .10f, .12f, .32f }, { .36f, .40f, .78f }, .88f, .86f, 1.7f, .7f };
 		auto Mix = [](const Look& A, const Look& B, float K) { Look M; M.Sun = Lerp(A.Sun, B.Sun, K); M.SunC = Lerp(A.SunC, B.SunC, K); M.Amb = Lerp(A.Amb, B.Amb, K); M.Haze = Lerp(A.Haze, B.Haze, K); M.Sky = Lerp(A.Sky, B.Sky, K); M.Sea = Lerp(A.Sea, B.Sea, K); M.Shallow = Lerp(A.Shallow, B.Shallow, K); M.P = Lerp(A.P, B.P, K); M.A = Lerp(A.A, B.A, K); M.H = Lerp(A.H, B.H, K); M.Storm = Lerp(A.Storm, B.Storm, K); return M; };
-		Look L = Mix(Gold, bChosen && Branch == Road::Underworld ? Deep : Sea, Smooth01((S - Course::ForkAt - 6.f) / 90.f)); L = Mix(L, Night, Smooth01((S - Course::MergeAt + 50.f) / 90.f)); if (Id == LevelNight) L = Mix(Starry, Morning, .06f * static_cast<float>(3 - Giant.NailsLeft())); L = Mix(L, Morning, Smooth01(Dawn)); if (Now == State::Title) L.SunC = { 1.f, .95f, .88f };
-		Mood M; M.SunTo = Unit(L.Sun); M.Sun = L.SunC; M.Ambient = L.Amb; M.Haze = L.Haze; M.SkyTint = L.Sky; M.Sea = L.Sea; M.SeaShallow = L.Shallow; M.SunPower = L.P; M.AmbientPower = L.A; M.HazeThick = L.H; M.Storm = L.Storm; M.bStars = Id == LevelNight && Now != State::Title; M.Rain = M.bStars ? 0.f : L.Storm;
+		const bool bDown = bChosen && Branch == Road::Underworld; const float F_ = Course::ForkAt; auto Into = [this](float At, float Over) { return Smooth01((S - At) / Over); };
+		Look L = Mix(Mix(Gold, HighAir, Into(590.f, 160.f)), Thunder, Into(1080.f, 190.f)); L = Mix(L, bDown ? Deep : Sea, Into(F_ + 6.f, 90.f)); L = Mix(L, bDown ? Hall : City, Into(F_ + 590.f, 150.f)); L = Mix(L, bDown ? Crystal : Tide, Into(F_ + 1100.f, 180.f)); L = Mix(L, Night, Smooth01((S - Course::MergeAt + 50.f) / 90.f)); if (Id == LevelNight) L = Mix(Starry, Morning, .06f * static_cast<float>(3 - Giant.NailsLeft())); L = Mix(L, Morning, Smooth01(Dawn)); if (Now == State::Title) L.SunC = { 1.f, .95f, .88f };
+		Mood M; M.SunTo = Unit(L.Sun); M.Sun = L.SunC; M.Ambient = L.Amb; M.Haze = L.Haze; M.SkyTint = L.Sky; M.Sea = L.Sea; M.SeaShallow = L.Shallow; M.SunPower = L.P; M.AmbientPower = L.A; M.HazeThick = L.H; M.Storm = L.Storm; M.bStars = Id == LevelNight && Now != State::Title; M.Rain = M.bStars ? 0.f : L.Storm; if (Flash > 0.f) { const float K = Flash * Flash; M.AmbientPower *= 1.f + 1.5f * K; M.Ambient = Lerp(M.Ambient, Colour(.72f, .84f, 1.f), .7f * K); M.SkyTint = Lerp(M.SkyTint, Colour(1.5f, 1.7f, 2.f), .55f * K); M.Haze = Lerp(M.Haze, Colour(.80f, .88f, 1.f), .5f * K); }
 		M.Wake = (44.f + 44.f * Flame + 30.f * Dash) * (Foe().Now == Battle::Phase::Intro ? 1.f - .5f * Foe().Menace : 1.f) * (Now == State::Fallen ? std::max(.15f, 1.f - StateFor) : 1.f) + 1600.f * Dawn * Dawn; return M;
 	}
 }

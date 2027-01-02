@@ -50,12 +50,15 @@ namespace Torch
 		int DailyLevel(int Today) const { const int L = Today % 3; return IsOpen(L) ? L : LevelTheft; }
 		/// The village at home: seven fires lit by the embers she has carried there, and the great one that only the end of the road can light.
 		static constexpr int FireCount = 8, GreatFire = 7;
-		static int FireAt(int I) { static constexpr int At[GreatFire] = { 40, 110, 200, 320, 470, 650, 850 }; return At[I]; }
-		bool IsLit(int I) const { return I == GreatFire ? BestFlames > 0 || Best(LevelHydra) > 0 : Carried >= FireAt(I); }
+		static int FireAt(int I) { static constexpr int At[GreatFire] = { 40, 110, 200, 450, 900, 1700, 2800 }; return At[I]; }
+		bool IsLit(int I) const { return I == GreatFire ? BestFlames > 0 || Best(LevelHydra) > 0 : Carried >= FireAt(I) || (Seen >> I & 1); }      // a fire that was seen burning never goes out again
 		int Fires() const { int M = 0; for (int I = 0; I < FireCount; ++I) M |= IsLit(I) ? 1 << I : 0; return M; }      // one bit for each
 		int FiresLit() const { int N = 0; for (int I = 0; I < FireCount; ++I) N += IsLit(I); return N; }
 		/// Pip grows with the fires: 0 a hatchling, 4 a guardian.
 		int PipStage() const { int N = 0; for (int I = 0; I < GreatFire; ++I) N += IsLit(I); return (N + 1) / 2; }
+		int Last = -1;                                     // the chapter that was run last, so that it can be run again from anywhere
+		/// Where the story goes on after a chapter, or -1.
+		int After(int L) const { const int N = L == LevelTheft ? (Best(LevelSea) && !Best(LevelDead) ? LevelDead : LevelSea) : L == LevelSea || L == LevelDead ? LevelHydra : L == LevelHydra ? LevelNight : -1; return N >= 0 && IsOpen(N) ? N : -1; }
 		int Total() const { int N = 0; for (int L = 0; L < LevelCount; ++L) N += Best(L); return N; }
 		/// Puts a score on the board. Which place it took, from 0, or -1.
 		int Enter(int L, int Points, int Flames);
@@ -180,6 +183,6 @@ namespace Torch
 		void DrawFallen(const Game& G);
 		void Press(Game& G, const std::string& Id);
 
-		DrawList* Out = nullptr; Canvas C; std::vector<Button> Buttons; std::string Pressed, Focus; int Fell = 0, Place = -1, BoardOf = 0, Said = 0, Sel = 0, Spot_ = 0, Brought = 0, Newly = 0; size_t From = 0; float SelFor = 0.f, MapU = .6f, MapV = .1f; Page CameFrom = Page::None; float PageFor = 0.f; bool bTracking = false; float StartX = 0.f, StartY = 0.f, Clock = 0.f, Punch = 0.f, Flash = 0.f, Shown = .85f, Veil = 0.f;
+		DrawList* Out = nullptr; Canvas C; std::vector<Button> Buttons; std::string Pressed, Focus; int Fell = 0, Place = -1, BoardOf = 0, Onward = -1, Said = 0, Sel = 0, Spot_ = 0, Brought = 0, Newly = 0; size_t From = 0; float SelFor = 0.f, MapU = .6f, MapV = .1f; Page CameFrom = Page::None; float PageFor = 0.f; bool bTracking = false; float StartX = 0.f, StartY = 0.f, Clock = 0.f, Punch = 0.f, Flash = 0.f, Shown = .85f, Veil = 0.f;
 	};
 }

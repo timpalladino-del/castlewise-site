@@ -27,30 +27,41 @@ def fbm(x, z, size, seed=0, n=4): return sum(noise(x, z, size / 2 ** k, seed + k
 def ridge(x, z, size, seed=0, n=4): return sum((1 - np.abs(noise(x, z, size / 2 ** k, seed + k)) * 1.6) * .5 ** k for k in range(n)) / 1.9
 
 # ---------------------------------------------------------------- the lie of the land
-END = C['Causeway']['pos'][-1]
-ISLES = [(-78, 905, 26, 26), (128, 955, 40, 40), (-165, 1085, 62, 62), (100, 1170, 26, 22), (-66, 1325, 28, 30), (185, 1395, 72, 78), (-128, 1545, 50, 46), (110, 1640, 34, 30), (-150, 520, 34, 5), (-260, 260, 50, 34), (-210, 760, 44, 40), (-330, 1350, 90, 88), (330, 1750, 120, 120), (-250, 1900, 110, 96)]
+END = C['Causeway']['pos'][-1]; SPLIT, JOIN = C['Cliffs']['pos'][-1], C['Causeway']['pos'][0]; LONG = {k: (len(C[k]['pos']) - 1) * course.STEP for k in KEYS}
+ZC = lambda s: np.interp(s, np.arange(len(C['Cliffs']['pos'])) * course.STEP, C['Cliffs']['pos'][:, 2])                # how far ahead a place on the cliff road lies
+GORGE = 900; HALL = (760, 940); ISLAND = 850                          # the three big places: a bridge over a cleft in the cliffs, the great hall of the dead, the island in the middle of the sea road
+ARENA = JOIN[2] + 500
+def aside(road, s, off): c = C[road]; i = min(len(c['pos']) - 1, int(round(s / course.STEP))); p, h = c['pos'][i], c['heading'][i]; return p[0] + math.cos(h) * off, p[2] - math.sin(h) * off
+ISLES = [(-70, ARENA + 185, 26, 26), (136, ARENA + 235, 40, 40), (-157, ARENA + 365, 62, 62), (108, ARENA + 450, 26, 22), (-58, ARENA + 605, 28, 30), (193, ARENA + 675, 72, 78), (-120, ARENA + 825, 50, 46), (118, ARENA + 920, 34, 30), (-322, ARENA + 630, 90, 88), (338, ARENA + 1030, 120, 120), (-242, ARENA + 1180, 110, 96),
+         (-150, 520, 34, 5), (-260, 260, 50, 34), (-210, 760, 44, 40), (-250, 1010, 66, 56), (-150, 1330, 32, 30), (-300, 1560, 90, 84), (-215, 1900, 46, 40), (-205, 2230, 44, 42), (-262, 2620, 84, 78), (-190, 2980, 38, 36), (-20, 2120, 11, 20), (-14, 2790, 12, 24), (-92, JOIN[2] + 215, 38, 36), (124, JOIN[2] + 290, 44, 46), (-178, JOIN[2] + 450, 60, 58)] + [(*aside('Ocean', 1180, o), 21, 5) for o in (-47, 47)]
 
 def near(k, x, z): d, i = TREE[k].query(np.c_[x, z]); return d, FINE[k][i, 1], i * course.STEP * .1
 
-OFF = lambda z: np.interp(z, [-300, -20, 30, 110, 150, 200, 240, 330, 372, 420], [40, 24, 13, 12, 22, 22, 12.5, 12, 24, 27])
+OFF = lambda z: np.interp(z, [-300, -20, 30, 110, 150, 200, 240, 330, *ZC([430, 540, 620, 700, 800, 1000, 1090, 1180, 1290, 1380, 1460, 1560, 1660, 1760, 1800])], [40, 24, 13, 12, 22, 22, 12.5, 12, 13, 26, 36, 22, 13, 13, 26, 15, 12, 24, 12, 14, 28, 24, 27])
+OLD = lambda z: np.interp(z, [-400, 330, SPLIT[2] - 32, SPLIT[2] + 158, JOIN[2] - 160, JOIN[2] + 40, 9000], [-400, 330, 370, 560, 560, 760, 6411])      # how the coast bends at the crossroads and at the headland, whatever the length of the roads between
+def gorge(x, z):
+    """A cleft in the cliffs, open to the sea and closed inland. 1 inside; and how far away its edge is."""
+    r = x - np.interp(z, C['Cliffs']['pos'][:, 2], C['Cliffs']['pos'][:, 0]); w = np.interp(r, [-60, 0, 90, 175], [84, 63, 42, 15]); d = np.abs(z - ZC(GORGE) - 13 * noise(x, 0 * x, 62, 92) * sm(20, 70, np.abs(r))) + 5 * fbm(x, z, 24, 91); out = np.maximum(d - w, r - 168 + 6 * fbm(x, z, 24, 93)); return 1 - sm(-6, 6, out), out
 def land(x, z):
     """Height, and how grassy, how deep in the underworld, and how sheltered each point is."""
-    x, z = np.asarray(x, float), np.asarray(z, float); rx = np.interp(z, C['Cliffs']['pos'][:, 2], C['Cliffs']['pos'][:, 0]); coast = np.interp(z, [-400, 380, 430, 470, 540, 640, 742], [0, 0, 2, 10, 16, 17, 14]) + np.where(z < 400, rx - OFF(z), (rx - OFF(z)) * (1 - sm(380, 440, z)))
-    dn = near('Cliffs', x, z)[0]; wob = (9 * fbm(x, z, 70, 3) + 3.2 * fbm(x, z, 17, 5)) * (.28 + .72 * sm(14, 60, dn)); inland = np.minimum(x - coast + wob, 738 + .3 * np.maximum(0, x - 30) - z + wob * .8)
+    x, z = np.asarray(x, float), np.asarray(z, float); oz = OLD(z); rx = np.interp(z, C['Cliffs']['pos'][:, 2], C['Cliffs']['pos'][:, 0]); coast = np.interp(oz, [-400, 380, 430, 470, 540, 640, 742], [0, 0, 2, 10, 16, 17, 14]) + (SPLIT[0] - 25.4) * sm(380, 470, oz) + np.where(oz < 400, rx - OFF(z), (rx - OFF(z)) * (1 - sm(380, 440, oz))) + 13 * noise(0 * z, z, 210, 78) * sm(480, 555, oz) * sm(640, 565, oz)
+    dn = near('Cliffs', x, z)[0]; wob = (9 * fbm(x, z, 70, 3) + 3.2 * fbm(x, z, 17, 5)) * (.28 + .72 * sm(14, 60, dn)); inland = np.minimum(x - coast + wob, 738 + .3 * np.maximum(0, x - 30) - oz + wob * .8)
     dC, yC, sC = near('Cliffs', x, z); dO, yO, sO = near('Ocean', x, z); dU, yU, sU = near('Underworld', x, z); dW, yW, sW = near('Causeway', x, z); right = np.maximum(0, x - rx)
-    hills = (ridge(x, z, 150, 11) - .28) * 92 * sm(34, 190, right) * (1 - .6 * sm(700, 760, z)); far = ridge(x, z, 420, 21) * 150 * sm(170, 620, right)
-    top = 30.6 + 2.6 * fbm(x, z, 46, 7) + np.maximum(0, hills) + far; top = top * (1 - .25 * sm(640, 742, z) * (1 - sm(60, 160, x)))
+    hills = (ridge(x, z, 150, 11) - .28) * 92 * sm(34, 190, right) * (1 - .6 * sm(700, 760, oz)); far = ridge(x, z, 420, 21) * 150 * sm(170, 620, right)
+    top = 30.6 + (yC - 30.9) * sm(230, 50, dC) + 2.6 * fbm(x, z, 46, 7) + np.maximum(0, hills) + far; top = top * (1 - .25 * sm(640, 742, oz) * (1 - sm(60, 160, x)))
     edge = sm(-7, 7, inland + 1.5 * noise(x, z, 6, 9)); step = top * edge; step += 2.2 * np.sin(step * .9 + 2 * noise(x, z, 20, 4)) * edge * (1 - edge) * 3; h = np.where(inland > -7, step, 0) - 13 * (1 - sm(-34, -5, inland))
-    under = sm(55, 10, dU) * sm(30, 110, sU) * sm(380, 340, sU)
+    gc, gd = gorge(x, z); h = h * (1 - gc) + np.minimum(h, -12.6) * gc; LU = LONG['Underworld']; hall = sm(HALL[0] - 50, HALL[0] + 20, sU) * sm(HALL[1] + 50, HALL[1] - 20, sU)
+    under = sm(55 + 40 * hall, 10 + 30 * hall, dU) * sm(30, 110, sU) * sm(LU, LU - 40, sU)
     for ix, iz, r, ih in ISLES: d = np.hypot(x - ix, (z - iz)) + .28 * r * fbm(x, z, r * .9, 31) + 2 * noise(x, z, 9, 8); e = sm(r, r * .78, d); h = np.maximum(h, -13 + 13 * sm(r * 1.5, r, d) + (ih * (.62 + .38 * sm(r * .8, 0, d)) + 3 * noise(x, z, 14, 6)) * e)
     dE = np.hypot(x - END[0], z - END[2]) + 6 * fbm(x, z, 40, 12) + 1.6 * noise(x, z, 8, 2); h = np.maximum(h, -13 + 13 * sm(78, 50, dE) + (END[1] - .25) * sm(50, 41, dE) + 42 * np.maximum(0, ridge(x, z, 60, 15) - .1) * sm(8, 46, z - END[2] - 10) * sm(70, 40, dE))
+    ix, iz = aside('Ocean', ISLAND, 0); d = np.hypot(x - ix, (z - iz) * .86) + 11 * fbm(x, z, 46, 94) + 1.5 * noise(x, z, 8, 95); rest = sm(64, 54, d); h = np.maximum(h, -13 + 13 * sm(96, 64, d) + (4.1 + 11 * np.maximum(0, ridge(x, z, 44, 96) - .12) * sm(15, 34, dO) * sm(64, 44, d)) * rest)      # the island on the sea road
     # cuttings for the four roads
     flat = lambda d, a, b: 1 - sm(a, b, d)
-    w = flat(dC, 6, 19) * (z < 408); h = h * (1 - w) + (yC - .16) * w
-    wall = np.maximum(top, yU + 24 * sm(20, 110, sU) * sm(385, 330, sU) + 5 * fbm(x, z, 22, 17) + 3); lip = 7.4 + (4.2 + 2.6 * fbm(x, z, 16, 19)) * sm(30, 90, sU); cw = sm(3, 22, sU); u = np.where(dU < lip, yU - .16, yU + (wall - yU) * sm(0, 1, (dU - lip) / (10 + 4 * noise(x, z, 11, 23)))); inC = (dU < 36) & (inland > -4); h = np.where(inC, h * (1 - cw * flat(dU, 24, 36)) + u * cw * flat(dU, 24, 36), h)
-    k = flat(dO, 8, 15) * (sO > 4); h = np.where(k > 0, np.minimum(h, (yO - .4 - 3.4 * sm(14, 44, sO)) * k + h * (1 - k)), h); k = flat(dW, 9, 17) * (z < END[2] - 52); h = np.where(k > 0, np.minimum(h, (yW - .4 - 4.5 * sm(4, 30, sW)) * k + h * (1 - k)), h)
+    w = flat(dC, 6, 19) * (oz < 408) * (1 - gc); h = h * (1 - w) + (yC - .16) * w
+    wall = np.maximum(top, yU + 24 * sm(20, 110, sU) * sm(LU + 5, LU - 50, sU) + 5 * fbm(x, z, 22, 17) + 3); lip = 7.4 + (4.2 + 2.6 * fbm(x, z, 16, 19)) * sm(30, 90, sU) + 32 * hall; cw = sm(3, 22, sU); u = np.where(dU < lip, yU - .16, yU + (wall - yU) * sm(0, 1, (dU - lip) / (10 + 4 * noise(x, z, 11, 23)))); near_ = 1 - sm(24 + 34 * hall, 36 + 34 * hall, dU); inC = (dU < 36 + 34 * hall) & (inland > -4); h = np.where(inC, h * (1 - cw * near_) + u * cw * near_, h)
+    k = flat(dO, 8, 15) * (sO > 4); h = np.where(k > 0, np.minimum(h, (yO - .22 - (.18 + 3.4 * sm(14, 44, sO)) * (1 - rest)) * k + h * (1 - k)), h); k = flat(dW, 9, 17) * (z < END[2] - 52); h = np.where(k > 0, np.minimum(h, (yW - .4 - 4.5 * sm(4, 30, sW)) * k + h * (1 - k)), h)
     k = flat(dW, 6, 16) * (z >= END[2] - 52); h = h * (1 - k) + np.minimum(h, yW - .16) * k
-    return h, under, np.minimum(np.minimum(dC, dO), np.minimum(dU, dW)), inland
+    return h, under, np.minimum(np.minimum(dC, dO), np.minimum(dU, dW)), np.where(np.abs(gd) < 60, np.minimum(inland, gd), inland)
 
 # ---------------------------------------------------------------- meshes
 class Mesh:
@@ -159,16 +170,16 @@ def scatter(want, box, sizes, rng):
 def step_land():
     rng = np.random.default_rng(4)
     def want(x, z):
-        h, u, d, i = land(x, z); s = np.where(d < 44, 2., np.where(d < 110, 4., np.where(d < 280, 9., 24.))); s = np.where((np.abs(i) < 11) & (d < 190), np.minimum(s, 2.9), s); isl = h > -12.4; return np.where(isl | (i > -40), np.where(isl & (i < -34) & (d < 420), np.minimum(s, 4.), s), 60.)
-    q = scatter(want, (-460, 900, -260, 2040), (2., 2.9, 4., 9., 24., 60.), rng); h, u, d, inl = land(q[:, 0], q[:, 1]); T = Delaunay(q).simplices; P = np.c_[q[:, 0], h, q[:, 1]]; T = T[P[T, 1].max(1) > -5]
+        h, u, d, i = land(x, z); s = np.where(d < 44, 2., np.where(d < 110, 4.6, np.where(d < 280, 10., 24.))); s = np.where((np.abs(i) < 11) & (d < 190), np.minimum(s, 2.9), s); isl = h > -12.4; return np.where(isl | (i > -40), np.where(isl & (i < -34) & (d < 420), np.minimum(s, 4.), s), 60.)
+    q = scatter(want, (-460, 900, -260, END[2] + 330), (2., 2.9, 4., 4.6, 10., 24., 60.), rng); h, u, d, inl = land(q[:, 0], q[:, 1]); T = Delaunay(q).simplices; P = np.c_[q[:, 0], h, q[:, 1]]; T = T[P[T, 1].max(1) > -5]
     a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]; n = np.cross(b - a, c - a); T[n[:, 1] < 0] = T[n[:, 1] < 0][:, ::-1]; n[n[:, 1] < 0] *= -1; N = np.zeros_like(P); [np.add.at(N, T[:, k], n) for k in range(3)]; N /= np.maximum(1e-9, np.linalg.norm(N, axis=1, keepdims=True)); ny = N[:, 1]
     steep = sm(.86, .5, ny) * sm(8.2, 12, d); bump = 1.9 * fbm(P[:, 0] + P[:, 1] * 1.7, P[:, 2] - P[:, 1] * 1.3, 11, 41) + .9 * noise(P[:, 0] - P[:, 1] * 2.2, P[:, 2] + P[:, 1] * 2., 3.6, 43); P += N * (bump * steep)[:, None]
     dirt = sm(.25, .5, fbm(P[:, 0], P[:, 2], 13, 51)) * .55 + sm(7.6, 5.2, d + 1.3 * noise(P[:, 0], P[:, 2], 3, 52)) * .75; grass = sm(.74, .88, ny) * (1 - np.clip(dirt, 0, 1)) * sm(1.2, 3.5, P[:, 1]) * (1 - sm(.1, .5, u)); shade = np.clip(.62 + .38 * sm(0, 22, P[:, 1]) - .30 * u + .10 * noise(P[:, 0], P[:, 2], 26, 53), 0, 1)
     low = np.zeros(len(P))
     for r_, w_ in ((5., .5), (14., .5)): low += w_ * np.mean([np.clip((land(P[:, 0] + r_ * math.cos(a), P[:, 2] + r_ * math.sin(a))[0] - P[:, 1]) / r_, 0, 1.6) for a in np.arange(0, 6.28, .7854)], 0)
-    shade = np.clip(shade * (1 - .62 * np.clip(low * 1.25, 0, 1)), 0, 1); K = np.c_[grass, u, shade]; z = P[T, 2].mean(1); dd = d[T].min(1); tag = np.where(dd > 150, 90 + (z // 600).astype(int), np.clip((z + 260) // 140, 0, 30).astype(int))
+    shade = np.clip(shade * (1 - .62 * np.clip(low * 1.25, 0, 1)), 0, 1); K = np.c_[grass, u, shade]; z = P[T, 2].mean(1); dd = d[T].min(1); tag = np.where(dd > 150, 90 + (z // 600).astype(int), np.clip((z + 260) // 140, 0, 60).astype(int))
     for t in np.unique(tag): u_, i = np.unique(T[tag == t], return_inverse=True); m = Mesh(); m.add(P[u_], i.reshape(-1, 3), 'Land', K[u_], np.c_[P[u_, 0], P[u_, 2]] / 7, N[u_]); export(f'SM_Land_{t:02d}', m, 70)
-    # mountains on the horizon: painted ranges one behind the other. Each sinks into the sea at both ends, so no range ever repeats or mirrors beside itself
+    # mountains on the horizon (the host carries them along with the camera, round the point (30, 850)): painted ranges one behind the other. Each sinks into the sea at both ends, so no range ever repeats or mirrors beside itself
     m = Mesh(); rng_ = np.random.default_rng(21)
     for k, n, r0, wide, tall in ((1., 7, 5600., 1.30, .200), (0., 6, 3700., .98, .168)):
         for i in range(n):
@@ -179,7 +190,9 @@ def step_land():
 def step_falls():
     """Sheets of water that come over the edge of the high ground and drop into the sea, or into the dark."""
     m = Mesh(); made = 0
-    for road, s_, side, wide, far in (('Ocean', 44, 1, 5., 90), ('Ocean', 92, 1, 8., 110), ('Ocean', 150, 1, 5.5, 120), ('Ocean', 214, 1, 9., 130), ('Ocean', 290, 1, 6.5, 130), ('Cliffs', 120, 1, 6., 200), ('Underworld', 196, -1, 4.5, 40), ('Underworld', 268, 1, 4., 40)):
+    for road, s_, side, wide, far in (('Ocean', 44, 1, 5., 90), ('Ocean', 92, 1, 8., 130), ('Ocean', 150, 1, 5.5, 170), ('Ocean', 214, 1, 9., 190), ('Ocean', 290, 1, 6.5, 190), ('Ocean', 400, 1, 11., 190), ('Ocean', 530, 1, 7., 190), ('Ocean', 660, 1, 13., 190), ('Ocean', 800, 1, 8., 200), ('Ocean', 960, 1, 12., 200), ('Ocean', 1090, 1, 7., 200), ('Ocean', 1240, 1, 14., 200), ('Ocean', 1390, 1, 9., 200), ('Ocean', 1520, 1, 7., 170),
+                                      ('Cliffs', 120, 1, 6., 200), ('Cliffs', 884, 1, 9., 260), ('Cliffs', 902, 1, 16., 260), ('Cliffs', 921, 1, 7., 260), ('Cliffs', 1180, 1, 7., 220), ('Cliffs', 1480, 1, 9., 220),
+                                      ('Underworld', 196, -1, 4.5, 40), ('Underworld', 268, 1, 4., 40), ('Underworld', 430, -1, 5., 40), ('Underworld', 610, 1, 5., 40), ('Underworld', 800, -1, 12., 80), ('Underworld', 852, 1, 16., 80), ('Underworld', 905, -1, 9., 80), ('Underworld', 1080, 1, 5., 40), ('Underworld', 1250, -1, 5.5, 40), ('Underworld', 1430, 1, 5., 40)):
         c = C[road]; i = int(s_ / course.STEP); p, h = c['pos'][i], c['heading'][i]; o = np.arange(8.6, far, .5); X, Z = p[0] + math.cos(h) * o * side, p[2] - math.sin(h) * o * side; y = land(X, Z)[0]; base = 0. if road != 'Underworld' else p[1]; up = np.flatnonzero((y > base + 17) & (np.gradient(y, o) < .9))
         if not len(up): print('no fall at', road, s_); continue
         t = up[0]; foot = np.flatnonzero(y[:t] < base + 1.2); f = foot[-1] if len(foot) else 0; top = y[t] + .25; d = np.array([math.cos(h) * side, 0, -math.sin(h) * side]); w = np.array([-d[2], 0, d[0]])
@@ -192,7 +205,7 @@ def step_falls():
 def step_sea():
     rng = np.random.default_rng(9); piers = np.array([p[[0, 2]] for k in ('Ocean', 'Causeway') for p in C[k]['pos'][::7]]); pt = cKDTree(piers)
     def want(x, z): h, u, d, i = land(x, z); return np.where((h > -11) & (d < 260), 4.5, np.where(d < 70, 7., np.where(h > -12, 12., 45.)))
-    q = np.concatenate([scatter(want, (-520, 760, -300, 2100), (4.5, 7., 12., 45.), rng), np.array([(30 + r * math.cos(a), 900 + r * math.sin(a)) for r in (1500, 1900, 2600, 3600, 5200, 8000) for a in np.arange(0, 6.28, .1)])]); h = land(q[:, 0], q[:, 1])[0]; T = Delaunay(q).simplices; keep = h[T].min(1) < 2.5; T = T[keep]
+    q = np.concatenate([scatter(want, (-520, 760, -300, END[2] + 390), (4.5, 7., 12., 45.), rng), np.array([(-300 + r * math.cos(a), 2500 + r * math.sin(a)) for r in (3100, 3600, 4300, 5400, 7200, 10500) for a in np.arange(0, 6.28, .1)])]); h = land(q[:, 0], q[:, 1])[0]; T = Delaunay(q).simplices; keep = h[T].min(1) < 2.5; T = T[keep]
     a, b, c = q[T[:, 0]], q[T[:, 1]], q[T[:, 2]]; f = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) > 0; T[f] = T[f][:, ::-1]; dp = pt.query(q)[0]; foam = np.maximum(sm(-4.5, -.4, h), .55 * sm(6.5, 3.5, dp)); m = Mesh(); m.add(np.c_[q[:, 0], np.zeros(len(q)), q[:, 1]], T, 'Sea', np.c_[foam, np.maximum(sm(-13, -3, h), .5 * sm(22, 6, dp)), np.ones(len(q))], q / 9, (0, 1, 0)); export('SM_Sea', m)
 
 TINT = {'Cliffs': (1, 1, 1), 'Ocean': (.86, 1, 1), 'Underworld': (.66, .64, .80), 'Causeway': (.86, .90, .96), 'Harbour': (1.02, .96, .90)}
@@ -204,7 +217,7 @@ def step_roads():
         cut = s[(s > L / 2) & (near(both, P[:, 0], P[:, 2])[0] < 10.)][0] if both else 1e9        # from here the two roads grow together; this piece is only shown to who came this way
         G[..., 1] -= (.02 * (1 - fade[..., 0]) if name == 'Underworld' else 0); edge = np.array([.55, .86, 1, 1, 1, 1, .86, .55])[None]; KK = np.broadcast_to((shade * edge)[..., None] * (1 - fade + t * fade + (np.array(TINT['Causeway']) - 1) * (sm(L - 75, L - 8, s)[:, None, None] if both else 0)), G.shape); UV = np.stack([np.broadcast_to(prof[:, 0] / 6.6, G.shape[:2]), np.broadcast_to(s[:, None] / 6.6, G.shape[:2])], -1); m.grid(G[:, 1:7], 'Road', KK[:, 1:7], UV[:, 1:7])
         for sg, c0, c1 in ((-1, 0, 1), (1, 7, 6)): bu = np.stack([np.stack([s / 3.47 * sg, 0 * s + .996], -1), np.stack([s / 3.47 * sg, 0 * s + .004], -1)], 1); e_ = np.stack([G[:, c0], G[:, c1]], 1); m.grid(e_, 'Border', np.stack([KK[:, c0] * 1.25, KK[:, c1] * 1.12], 1), bu, flip=sg > 0)
-        for c_s in {'Cliffs': (17, 148, 272, 372), 'Ocean': (62, 180, 262), 'Underworld': (62, 205), 'Causeway': (26, 132, 300, 470, 640, 800, 930, 966), 'Harbour': (30, 160, 420, 700, 980, 1180, 1284)}[name]:
+        for c_s in {'Cliffs': (17, 148, 272, 372, 520, 620, 790, 1012, 1140, 1310, 1500, 1660, 1752), 'Ocean': (62, 180, 320, 480, 640, 790, 850, 910, 1060, 1180, 1340, 1500, 1600), 'Underworld': (62, 205, 360, 520, 640, 780, 850, 920, 1060, 1140, 1320, 1480, 1600), 'Causeway': (26, 132, 260, 400, 500, 632, 800, 970, 1140, 1300, 1430, 1466), 'Harbour': (30, 160, 320, 500, 660, 920, 1200, 1480, 1680, 1784)}[name]:
             rr, aa = np.meshgrid(np.r_[.001, .8, 1.6, 2.4, 3.05], np.linspace(0, 2 * np.pi, 49), indexing='ij'); off, along = rr * np.sin(aa), c_s + rr * np.cos(aa); q = np.array([np.interp(along, s, P[:, k]) for k in range(3)]).transpose(1, 2, 0); hh = np.interp(along, s, h); yy = np.interp(off, prof[:, 0], prof[:, 1]); D = q + np.stack([np.cos(hh) * off, yy + .014, -np.sin(hh) * off], -1); m.grid(D, 'Mosaic', np.broadcast_to(np.interp(c_s, s, fade.ravel() if np.ndim(fade) else 0 * s)[..., None] * (t - 1) + 1, 3), np.stack([.5 + .4915 * rr / 3.05 * np.sin(aa), .5 + .4915 * rr / 3.05 * np.cos(aa)], -1), away=D.mean((0, 1)) - [0, 5, 0])
         for sg in (-1, 1):                                          # kerb stones, each a little different, a few missing on the land roads
             a = 0.
@@ -214,15 +227,15 @@ def step_roads():
                 if other > 5.0 and (name in ('Ocean', 'Causeway', 'Harbour') or rng.random() > .18):
                     q = np.array([np.interp(mid, s, P[:, k]) for k in range(3)]); hh = np.interp(mid, s, h); st = Mesh().box((-.34, -.5, -n / 2 + .03), (.34, .24 + rng.uniform(-.06, .08), n / 2 - .03), 'Marble', np.array([.93, .89, .80]) * (t + (np.array(TINT['Causeway']) - t) * (sm(L - 75, L - 8, mid) if both else 0)) * rng.uniform(.86, 1.05), .07); m.put(st, q + np.array([math.cos(hh), 0, -math.sin(hh)]) * sg * (4.68 + rng.uniform(-.04, .07)), hh + rng.uniform(-.03, .03), roll=rng.uniform(-.04, .04), pitch=-math.asin(np.clip(np.interp(mid, np.arange(len(c['slope'])) * course.STEP, c['slope']), -.6, .6)))
                 a = b
-        if name in ('Ocean', 'Causeway'):                            # a stone viaduct with round arches, down into the sea
-            span, pier, col = 14., 3.2, np.array([.92, .90, .84]) * t; a0 = 42. if name == 'Ocean' else 6.; end = L if name == 'Ocean' else L - 40
+        if name in ('Ocean', 'Causeway', 'Cliffs'):                  # a stone viaduct with round arches, down into the sea
+            span, pier, col = (22., 4.4, np.array([.96, .90, .80])) if name == 'Cliffs' else (14., 3.2, np.array([.92, .90, .84]) * t); a0, end = {'Ocean': (42., L), 'Causeway': (6., L - 40), 'Cliffs': (GORGE - 88., GORGE + 88.1)}[name]; foot = .5 if name != 'Cliffs' else 1.6
             for k in range(int((end - a0) / span)):
                 q = a0 + k * span + np.r_[0, np.linspace(pier, span, 11)]; c_ = a0 + k * span + (pier + span) / 2; rad = (span - pier) / 2; drop = np.where(q <= a0 + k * span + pier + 1e-6, 30, 1.25 + rad - np.sqrt(np.maximum(0, rad * rad - (q - c_) ** 2))); drop[-1] = drop[1] = 1.25 + rad; p = np.array([np.interp(q, s, P[:, i]) for i in range(3)]).T; hh = np.interp(q, s, h); r = np.c_[np.cos(hh), 0 * hh, -np.sin(hh)]; up = np.array([0, 1, 0]); seg = slice(1, None)
                 for sg in (-1, 1):
                     o = p + r * sg * 4.55; top, low = o - up * .3, o - up * drop[:, None]; m.grid(np.stack([top[seg], low[seg]]), 'Rock', col, away=p.mean(0) - up)
-                    pr = np.array([top[0], top[1], top[1] * [1, 0, 1] + [0, -9, 0], top[0] * [1, 0, 1] + [0, -9, 0]]); pr[2:] += r[:2][::-1] * sg * .5; m.add(pr, [(0, 1, 2), (0, 2, 3)], 'Rock', col * .95, away=p[:2].mean(0) * [1, 0, 1])
+                    pr = np.array([top[0], top[1], top[1] * [1, 0, 1] + [0, -9, 0], top[0] * [1, 0, 1] + [0, -9, 0]]); pr[2:] += r[:2][::-1] * sg * foot; m.add(pr, [(0, 1, 2), (0, 2, 3)], 'Rock', col * .95, away=p[:2].mean(0) * [1, 0, 1])
                 lo = p - up * drop[:, None]; m.grid(np.stack([lo[seg] - r[seg] * 4.55, lo[seg] + r[seg] * 4.55]), 'Rock', col * .55, away=p.mean(0) + up * 20)
-                for i, f in ((0, 1), (1, 0)): e = p[i] - up * (.3 if i == 0 else drop[1]); w = np.array([e - r[i] * 4.55, e + r[i] * 4.55, (e + r[i] * 5.05) * [1, 0, 1] + [0, -9, 0], (e - r[i] * 5.05) * [1, 0, 1] + [0, -9, 0]]); m.add(w, [(0, 1, 2), (0, 2, 3)], 'Rock', col * .7, away=p[:2].mean(0) * [1, 0, 1])
+                for i, f in ((0, 1), (1, 0)): e = p[i] - up * (.3 if i == 0 else drop[1]); w = np.array([e - r[i] * 4.55, e + r[i] * 4.55, (e + r[i] * (4.55 + foot)) * [1, 0, 1] + [0, -9, 0], (e - r[i] * (4.55 + foot)) * [1, 0, 1] + [0, -9, 0]]); m.add(w, [(0, 1, 2), (0, 2, 3)], 'Rock', col * .7, away=p[:2].mean(0) * [1, 0, 1])
         # long roads are cut into pieces so that what is behind is not drawn
         V, T, U, K, M_, N = m.done(); mid_ = V[T].mean(1); z = mid_[:, 2]; z0 = P[0, 2]; end_ = TREE[name].query(mid_[:, [0, 2]])[1] * course.STEP * .1 >= cut
         for i in list(range(int((P[-1, 2] - z0) // 170) + 1)) + (['End'] if both else []):
@@ -338,6 +351,9 @@ def step_things():
         else: [crystal(m, (x, 0, zz), h, l, rng.uniform(0, 6)) for x, zz, h, l in ((0, .05, 2.3, .03), (-.52, -.12, 1.35, .22), (.55, -.1, 1.45, -.2), (-.1, -.5, .8, .1))]; stones(m, 12, -.95, .95, (.2, .6), tint, .6)
         export(f'SM_Block_{skin}', m, shade=(1.1, 0., .85))
     for i in range(3): z = part('Pebble', np.array([(1., .8, .7), (.7, 1., .8), (.8, .7, 1.)][i]) * (.60, .44, .34)[i]); P, T, U, K, M, N = z.done(); m = Mesh(); m.add(P - (P.min(0) + P.max(0)) / 2, T, 'Boulder', K * 1.15, U, N); export(f'SM_Chunk{i}', m, 180)
+    m = Mesh(); m.put(drum(1.86, .98, MARBLE * [1.25, 1.2, 1.1]))      # a drum of a fallen column that comes rolling down the road: its middle is its axle
+    for sg in (-1, 1): m.lathe([(.001, sg * .85), (.16, sg * .85), (.17, sg * .80), (.30, sg * .80), (.31, sg * .86), (.56, sg * .88)][::1 if sg < 0 else -1], 'Marble', MARBLE * [.92, .86, .76], 40, axis='x')
+    export('SM_Roller', m, shade=(.8, 0., .9))
     lo, hi = span('Tripod'); k = 1.60 / (hi[1] - lo[1]); m = Mesh(); m.put(part('Tripod', (k,) * 3), (0, -lo[1] * k, 0)); export('SM_Brazier', m, shade=(.9, 0., .8))
     m = Mesh(); m.lathe([(.001, -.26), (.026, -.25), (.024, .1), (.03, .22)], 'Wood', (.34, .20, .11), 12); [m.lathe([(.031, y), (.036, y + .012), (.031, y + .025)], 'Gold', GOLD, 14) for y in (-.18, .05)]; m.lathe([(.03, .20), (.05, .235), (.046, .26), (.085, .35), (.098, .41), (.082, .415), (.05, .36), (.001, .34)], 'Gold', GOLD, 18); m.lathe([(.090, .345), (.103, .352), (.103, .366), (.092, .374)], 'Gold', GOLD * .8, 24); m.lathe([(.055, .245), (.064, .255), (.055, .268)], 'Gold', GOLD * .8, 20)
     for y in np.linspace(-.15, .02, 7): m.lathe([(.027, y - .010), (.0325, y), (.027, y + .010)], 'Wood', np.array([.50, .24, .12]) * (1 if int(round(y * 1000)) % 2 else .8), 12)                       # leather wound round the grip
@@ -517,26 +533,26 @@ def harbour(s, o, y=None):
 def slope_up(s, o):
     """How high the village ground lies above the road: a broad quay, then terraces one behind the other, and the bare hill behind them."""
     o = -np.asarray(o, float); s = np.asarray(s, float); n = 6 * noise(s, o, 90, 61); t = np.maximum(0, o - 17.5 + 2.2 * noise(s, o * 0, 40, 62)); k = np.floor(t / 11.5); f = t / 11.5 - k; step = 3.3 * (k + sm(0, .10, f)) * (t > 0); hill = 27 * sm(60, 150, o + n) + 62 * sm(110, 300, o + n * 3) * (.45 + .75 * ridge(s, o, 170, 63)); h = np.where(k < 5, step, 3.3 * 5 + 3.3 * sm(0, .1, t / 11.5 - 5)) + hill
-    far = 1 - sm(330, 470, o + 3 * n); reach = 1 - sm(1085, 1150, s + .10 * o + 1.5 * n); back = sm(-330, -150, s - .2 * o + 2 * n); return (h + .0) * np.minimum(far, back) , np.minimum(np.minimum(far, reach), back)
+    far = 1 - sm(330, 470, o + 3 * n); reach = 1 - sm(1585, 1650, s + .10 * o + 1.5 * n); back = sm(-330, -150, s - .2 * o + 2 * n); return (h + .0) * np.minimum(far, back) , np.minimum(np.minimum(far, reach), back)
 def step_harbour():
-    rng = np.random.default_rng(41); S = np.arange(-340, 1221, 4.); E = np.r_[-4.6, -7., -10, -13, -16, np.arange(-17, -78, -1.25), np.arange(-80, -130, -4), np.arange(-134, -240, -9), np.arange(-250, -520, -22)]; s, o = np.meshgrid(S, E, indexing='ij'); up, on = slope_up(s, o); P, h = harbour(s, o); base = P[..., 1]
+    rng = np.random.default_rng(41); S = np.arange(-340, 1721, 4.); E = np.r_[-4.6, -7., -10, -13, -16, np.arange(-17, -78, -1.25), np.arange(-80, -130, -4), np.arange(-134, -240, -9), np.arange(-250, -520, -22)]; s, o = np.meshgrid(S, E, indexing='ij'); up, on = slope_up(s, o); P, h = harbour(s, o); base = P[..., 1]
     lift = np.where(o > -16.5, np.maximum(0, 0 * o), up); y = (base - .16 + lift) ; y = y * on + (-12.) * (1 - on); y += np.where(o < -60, 1.6 * fbm(P[..., 0], P[..., 2], 24, 64) * on, 0); P[..., 1] = y; gs, go = np.gradient(P, axis=0), np.gradient(P, axis=1); N = np.cross(go, gs); N /= np.maximum(1e-9, np.linalg.norm(N, axis=-1, keepdims=True)); N *= np.sign(N[..., 1:2] + 1e-9); flat = sm(.72, .90, N[..., 1]); paved = sm(-19, -14, o); dirt = sm(.05, .45, fbm(P[..., 0], P[..., 2], 15, 65)) * .8; grass = flat * (1 - np.clip(dirt + paved, 0, 1)) * sm(1., 3.5, y) * sm(-19, -24, o); shade = np.clip(.80 + .16 * sm(6, 40, y) + .08 * noise(P[..., 0], P[..., 2], 26, 66), 0, 1) * (1 - .35 * (1 - flat))
     K = np.stack([grass, 0 * grass, shade], -1)
     for i in range(0, len(S) - 1, 60): j = slice(i, i + 61); m = Mesh(); m.grid(P[j], 'Land', K[j], np.stack([P[j][..., 0], P[j][..., 2]], -1) / 7); m.N[-1] = N[j].reshape(-1, 3); export(f'SM_Land_H{i // 60}', m, 70)
     # the quay: flagstones beside the road on the village side, a wall down into the sea on the other, and the mole with sea on both sides and a round end
-    m = Mesh(); q = np.arange(-40, 1301, 2.); c0 = np.array(TINT['Harbour']); prof = [(4.5, .03), (5.5, .03)]
+    m = Mesh(); q = np.arange(-40, 1801, 2.); c0 = np.array(TINT['Harbour']); prof = [(4.5, .03), (5.5, .03)]
     def strip(off, mat, col, uv=6.6, ss=q): G = np.stack([harbour(ss, a)[0] + [0, b, 0] for a, b in off], 1); run = np.r_[0, np.cumsum(np.linalg.norm(np.diff(np.array(off), axis=0), axis=1))]; m.grid(G, mat, np.asarray(col) * (.93 + .07 * noise(ss[:, None], run[None] * 2, 9, 3))[..., None], np.stack([np.broadcast_to(run / uv, G.shape[:2]), np.broadcast_to(ss[:, None] / uv, G.shape[:2])], -1), away=harbour(ss, 0)[0].mean(0) - [0, 300, 0] if mat == 'Road' else None)
-    strip([(-4.9, .01), (-8, .0), (-12, -.02), (-17.6, -.04)], 'Road', c0 * .90, ss=q[q <= 1112]); strip([(4.9, .01), (5.6, .01)], 'Road', c0 * .9); far = q[q >= 1090]
+    strip([(-4.9, .01), (-8, .0), (-12, -.02), (-17.6, -.04)], 'Road', c0 * .90, ss=q[q <= 1612]); strip([(4.9, .01), (5.6, .01)], 'Road', c0 * .9); far = q[q >= 1590]
     for sg, qq in ((1, q), (-1, far)):
         for z_ in np.arange(qq[0], qq[-1] - .1, 2.):                 # big coping stones along the edge
             p, h_ = harbour(z_ + 1, sg * 6.0); m.put(Mesh().box((-.48, -.55, -.97), (.48, .16 + rng.uniform(-.03, .03), .97), 'Marble', STONE * rng.uniform(1.02, 1.25), .07), p, float(h_), roll=rng.uniform(-.015, .015))
         for a, b, tn in (((6.34, -.4), (6.62, -2.9), 1.), ((6.62, -2.9), (6.9, -5.6), .80), ((6.9, -5.6), (7.5, -13.), .55)): G = np.stack([harbour(qq, sg * r)[0] + [0, v, 0] for r, v in (a, b)], 1); m.grid(G, 'Rock', np.array([.92, .88, .82]) * tn, away=harbour(qq, 0)[0].mean(0))
         for z_ in np.arange(qq[0] + 9, qq[-1], 18.):                 # buttresses, and iron rings for the boats
             p, h_ = harbour(z_, sg * 6.95); m.put(Mesh().box((-.55, -13, -.8), (.45, -.9, .8), 'Rock', np.array([.86, .82, .76]), .12), p, float(h_)); p, h_ = harbour(z_ + 4, sg * 6.62); m.put(Mesh().lathe([(.20, -.03), (.25, 0), (.20, .03), (.17, 0), (.20, -.03)], 'Bronze', BRONZE, 14), p + [0, -1.5, 0], float(h_), roll=math.pi / 2)
-    p, h_ = harbour(1300, 0); R0 = 15.; centre = p + [0, 0, 12.5]; m.lathe([(R0, -13), (R0 - .5, -.5)], 'Rock', np.array([.9, .86, .80]), 56, at=centre); m.lathe([(R0 - .1, -.5), (R0 - .1, .14), (R0 - 1., .16)], 'Marble', STONE * 1.15, 56, at=centre)
+    p, h_ = harbour(1800, 0); R0 = 15.; centre = p + [0, 0, 12.5]; m.lathe([(R0, -13), (R0 - .5, -.5)], 'Rock', np.array([.9, .86, .80]), 56, at=centre); m.lathe([(R0 - .1, -.5), (R0 - .1, .14), (R0 - 1., .16)], 'Marble', STONE * 1.15, 56, at=centre)
     a, r = np.meshgrid(np.linspace(0, 2 * np.pi, 57), np.r_[.01, 4, 8, 11, R0 - .9], indexing='ij'); G = centre + np.stack([r * np.sin(a), 0 * r + .015, r * np.cos(a)], -1); m.grid(G, 'Road', c0 * .95, G[..., [0, 2]] / 6.6, away=centre - [0, 9, 0])
     V, T, U, KK, M_, NN = m.done(); z = V[T].mean(1)[:, 2]
-    for i, lo in enumerate(np.arange(150, 1640, 170.)):
+    for i, lo in enumerate(np.arange(150, 2160, 170.)):
         o_ = Mesh(); on_ = (z >= lo) & (z < lo + 170)
         for j, mt in enumerate(m.mats):
             tt = T[on_ & (M_ == j)]
@@ -544,7 +560,7 @@ def step_harbour():
         if o_.n: export(f'SM_Road_Quay_{i}', o_, 50)
     # foam and green shallows along the stones, laid over the wide sea
     m = Mesh(); off = np.array([6.2, 8, 10.5, 14, 20, 32, 48]); f = np.array([1., .7, .34, .12, 0, 0, 0]); g = np.array([.95, .8, .6, .42, .26, .08, 0.])
-    for sg, qq in ((1, np.arange(-60, 1290, 3.)), (-1, np.arange(1096, 1290, 3.))): G = np.stack([harbour(qq, sg * r_, .05)[0] for r_ in off], 1); m.grid(G, 'Sea', np.broadcast_to(np.stack([f, g, 0 * f + 1], -1), G.shape), G[..., [0, 2]] / 9, away=G.mean((0, 1)) - [0, 50, 0])
+    for sg, qq in ((1, np.arange(-60, 1790, 3.)), (-1, np.arange(1596, 1790, 3.))): G = np.stack([harbour(qq, sg * r_, .05)[0] for r_ in off], 1); m.grid(G, 'Sea', np.broadcast_to(np.stack([f, g, 0 * f + 1], -1), G.shape), G[..., [0, 2]] / 9, away=G.mean((0, 1)) - [0, 50, 0])
     a, r = np.meshgrid(np.linspace(-.2, math.pi + .2, 40), off + 8.3, indexing='ij'); G = centre * [1, 0, 1] + np.stack([r * np.cos(a), 0 * r + .05, r * np.sin(a)], -1); m.grid(G, 'Sea', np.broadcast_to(np.stack([f, g, 0 * f + 1], -1), G.shape), G[..., [0, 2]] / 9, away=G.mean((0, 1)) - [0, 50, 0]); m.N = [np.broadcast_to((0., 1., 0.), v.shape).copy() for v in m.P]; export('SM_Sea_Harbour', m, 180)
 
 def house(k):
@@ -702,7 +718,7 @@ def harbour_scenery():
     def put(kind, s_, o, dy=0., yaw=0., k=1., pitch=0., roll=0.): p, h = harbour(s_, o); rows.append((kind, *(p + [0, dy, 0]), math.degrees(float(h) + yaw), math.degrees(pitch), math.degrees(roll), k))
     size = {0: 8.8, 1: 9.4, 2: 6.8, 3: 12.8, 4: 9.}; last = -1
     a = -34.                                                         # the front row, along the quay
-    while a < 1084:
+    while a < 1584:
         k = int(rng.choice([q for q in range(5) if q != last])); last = k; w = size[k]; set_ = rng.uniform(0, 1.6); put(f'House{k}', a + w / 2, -(9.6 + set_), 0, rng.uniform(-.03, .03), rng.uniform(.98, 1.08)); gap = rng.uniform(.5, 1.4) if rng.random() < .6 else rng.uniform(3.2, 5.); e = a + w + gap / 2
         if gap > 3: put(rng.choice(['Cypress', 'Olive', 'Stall']), e, -(10.2 + rng.uniform(0, 1)), 0, 0., rng.uniform(.8, 1.05))
         if rng.random() < .55: put('Cargo', a + rng.uniform(1, w - 1), -8.1, 0, rng.uniform(-.4, .4), rng.uniform(.85, 1.1))
@@ -710,53 +726,60 @@ def harbour_scenery():
         a += w + gap
     for t in range(6):                                               # the terraces above it
         a = -50. + rng.uniform(0, 8); o = -(17.5 + 11.5 * t + 1.6)
-        while a < 1075 - 26 * t:
+        while a < 1575 - 26 * t:
             k = int(rng.choice([0, 1, 2, 4])); w = size[k]; lift = float(slope_up(a + w / 2, o - 4.5)[0]); on = float(slope_up(a + w / 2, o - 4.5)[1])
             if rng.random() < .80 - .09 * t and on > .97: put(f'House{k}', a + w / 2, o, lift - .25, rng.uniform(-.06, .06), rng.uniform(.9, 1.08))
             elif on > .9: put(rng.choice(['Cypress', 'Olive', 'BushPink', 'Cypress']), a + w / 2, o - rng.uniform(1, 5), lift - .3, rng.uniform(0, 6), rng.uniform(.9, 1.5))
             a += w + rng.uniform(.8, 3.6)
     n = 0
-    for _ in range(4000):                                            # the hill behind
-        s_, o = rng.uniform(-200, 1060), -rng.uniform(92, 300); up, on = slope_up(s_, o)
-        if on < .97 or n > 300: continue
+    for _ in range(6000):                                            # the hill behind
+        s_, o = rng.uniform(-200, 1560), -rng.uniform(92, 300); up, on = slope_up(s_, o)
+        if on < .97 or n > 420: continue
         n += 1; put(rng.choice(['Cypress', 'Olive', 'Olive', 'BushGreen', 'Boulder']), s_, o, float(up) - .5, rng.uniform(0, 6), rng.uniform(1., 1.9))
-    up = float(slope_up(560, -215)[0]); put('Temple', 560, -215, up - 1.5, math.pi / 2, 1.5)
-    for s_ in np.arange(-20, 1288, 9.): put('Bollard', s_, 5.55, .02, rng.uniform(0, 6))
-    for s_ in np.arange(1100, 1288, 9.): put('Bollard', s_, -5.55, .02, rng.uniform(0, 6))
+    for s_, o, k in ((330, -190, 1.1), (1060, -215, 1.5)): put('Temple', s_, o, float(slope_up(s_, o)[0]) - 1.5, math.pi / 2, k)
+    for s_ in np.arange(-20, 1788, 9.): put('Bollard', s_, 5.55, .02, rng.uniform(0, 6))
+    for s_ in np.arange(1600, 1788, 9.): put('Bollard', s_, -5.55, .02, rng.uniform(0, 6))
     s_ = -10.
-    while s_ < 1080:
+    while s_ < 1580:
         big = rng.random() < .4; p, h = harbour(s_, rng.uniform(8.3, 9.0) + .3 * big); rows.append(('BoatMast' if big else 'Boat', p[0], -.28, p[2], math.degrees(float(h) + rng.uniform(-.10, .10) + (math.pi if rng.random() < .3 else 0)), rng.uniform(-1.5, 1.5), rng.uniform(-3, 3), rng.uniform(.9, 1.1))); s_ += rng.uniform(7.6, 15)
-    p, h = harbour(1306, -21); rows.append(('OldLight', p[0], -.6, p[2], 20., 0, 0, .78))      # beside the end of the mole, so that there is room for someone to kneel
-    for s_ in np.arange(1110, 1290, 6.):                             # rocks along the foot of the mole
+    p, h = harbour(1806, -21); rows.append(('OldLight', p[0], -.6, p[2], 20., 0, 0, .78))      # beside the end of the mole, so that there is room for someone to kneel
+    for s_ in np.arange(1610, 1790, 6.):                             # rocks along the foot of the mole
         for sg in (-1, 1): r_ = rng.uniform(1.6, 3.4); p, h = harbour(s_ + rng.uniform(-2, 2), sg * rng.uniform(8.6, 10.2)); rows.append(('Boulder', p[0], -.35 * r_, p[2], rng.uniform(0, 360), rng.uniform(-14, 14), rng.uniform(-14, 14), r_))
     return rows
 
 def step_scenery():
-    rng = np.random.default_rng(33); rows = []; H = lambda x, z: float(land([x], [z])[0][0])
+    rng = np.random.default_rng(33); rows = []; meadow = []; H = lambda x, z: float(land([x], [z])[0][0])
     def put(kind, x, y, z, yaw=0., s=1., pitch=0., roll=0.): rows.append((kind, x, y, z, math.degrees(yaw), math.degrees(pitch), math.degrees(roll), s))
     def beside(road, s, off): c = C[road]; i = min(len(c['pos']) - 1, int(round(s / course.STEP))); p, h = c['pos'][i], c['heading'][i]; return p[0] + math.cos(h) * off, p[1], p[2] - math.sin(h) * off, h
     def ground(x, z): h, u, d, i = (a[0] for a in land([x], [z])); g = [land([x + a], [z + b])[0][0] for a, b in ((.8, 0), (-.8, 0), (0, .8), (0, -.8))]; return h, u, d, max(abs(g[0] - g[1]), abs(g[2] - g[3])) / 1.6
-    # meadow: worked out all at once
-    n = 52000; s = rng.uniform(0, 430, n); off = (5.15 + 34 * rng.random(n) ** 1.75) * rng.choice([-1, 1], n); c = C['Cliffs']; i = np.clip((s / 2).astype(int), 0, len(c['pos']) - 1); x = c['pos'][i, 0] + np.cos(c['heading'][i]) * off; z = c['pos'][i, 2] - np.sin(c['heading'][i]) * off + rng.uniform(-1, 1, n); h, u, d, inl = land(x, z); g = (np.abs(land(x + .7, z)[0] - land(x - .7, z)[0]) + np.abs(land(x, z + .7)[0] - land(x, z - .7)[0])) / 1.4; dirt = fbm(x, z, 13, 51); ok = (g < 1.5) & (d > 5.25) & (h > 20) & (dirt < .34) & (rng.random(n) < .30 + .7 * sm(-.3, .25, -dirt)) & (u < .1)
-    patch = fbm(x, z, 19, 81); kindp = noise(x, z, 34, 83); picks = np.flatnonzero(ok)[:17000]
+    # meadow: worked out all at once. Thick beside the road, thinner further off and further on
+    n = 200000; s = rng.uniform(0, LONG['Cliffs'] + 10, n); off = (5.15 + 30 * rng.random(n) ** 2.0) * rng.choice([-1, 1], n); c = C['Cliffs']; i = np.clip((s / 2).astype(int), 0, len(c['pos']) - 1); x = c['pos'][i, 0] + np.cos(c['heading'][i]) * off; z = c['pos'][i, 2] - np.sin(c['heading'][i]) * off + rng.uniform(-1, 1, n); h, u, d, inl = land(x, z); g = (np.abs(land(x + .7, z)[0] - land(x - .7, z)[0]) + np.abs(land(x, z + .7)[0] - land(x, z - .7)[0])) / 1.4; dirt = fbm(x, z, 13, 51); ok = (g < 1.5) & (d > 5.25) & (h > 20) & (dirt < .34) & (rng.random(n) < .30 + .7 * sm(-.3, .25, -dirt)) & (u < .1)
+    patch = fbm(x, z, 19, 81); kindp = noise(x, z, 34, 83); picks = np.flatnonzero(ok)[:50000]
     fade = sm(39, 16, np.abs(off))
     for k in picks:
         if patch[k] > .10 and rng.random() < .62: kind = 'Poppy' if kindp[k] > .12 else 'Iris' if kindp[k] < -.25 else 'Daisy'
         else: kind = 'GrassB' if noise(x[k], z[k], 12, 85) > .2 and rng.random() < .7 else 'GrassA'
         put(kind, x[k], h[k] - .02, z[k], rng.uniform(0, 6.28), rng.uniform(.85, 1.5) * (.45 + .55 * fade[k]))
-    def grove(kind, n, lo, hi, size, sink=0., tries=40, zmax=425, left=.35, s0=4, s1=418):
+    def grove(kind, n, lo, hi, size, sink=0., tries=40, zmax=SPLIT[2] + 23, left=.35, s0=4, s1=LONG['Cliffs'] - 2):
         made = 0
         for _ in range(n * tries):
             if made >= n: break
             s_ = rng.uniform(s0, s1); o = rng.uniform(lo, hi) * (-1 if rng.random() < left else 1); X, _, Z, _ = beside('Cliffs', s_, o); h, u, d, sl = ground(X, Z)
-            if h < 22 or d < lo - .5 or sl > (.75 if s0 < 300 else 1.3) or Z > zmax: continue
+            if h < 22 or d < lo - .5 or sl > (.75 if s0 < 300 or s0 > 400 and s1 < 1700 else 1.3) or Z > zmax: continue
             put(kind, X, h - sink, Z, rng.uniform(0, 6.28), rng.uniform(*size)); made += 1
-    grove('Olive', 46, 10, 75, (.8, 1.35), .15); grove('Cypress', 64, 9, 90, (.85, 1.6), .1, left=.25); grove('BushPink', 42, 7.2, 30, (.6, 1.25), .1); grove('BushGreen', 60, 7, 40, (.5, 1.2), .1); grove('Boulder', 46, 8, 46, (.7, 2.6), .25)
-    for kind, n, lo, hi, size in (('BushGreen', 26, 6.8, 30, (.6, 1.4)), ('BushPink', 16, 6.8, 26, (.6, 1.2)), ('Cypress', 9, 10, 34, (.9, 1.5)), ('Olive', 6, 11, 32, (.8, 1.2)), ('Boulder', 14, 7.2, 28, (.6, 1.9))): grove(kind, n, lo, hi, size, .15, left=.5, s0=345, s1=418)      # the shoulders of the crossroads
-    for s_ in range(16, 404, 31):                                    # ruined colonnade
+    for a_, b_, k_ in ((4, 418, 1.), (430, 830, 1.), (980, 1330, .9), (1330, 1700, .8)):     # an olive wood, an open meadow, a hill of cypresses, a field of stones
+        w_ = {4: (1, 1, 1, 1, 1), 430: (1.5, .5, 1.5, 1, .6), 980: (.5, 1.9, 1, 1, .8), 1330: (.5, .6, .5, 1.1, 2.4)}[a_]
+        for (kind, n, lo, hi, size, sink, left), w in zip((('Olive', 46, 10, 75, (.8, 1.35), .15, .35), ('Cypress', 64, 9, 90, (.85, 1.6), .1, .25), ('BushPink', 42, 7.2, 30, (.6, 1.25), .1, .35), ('BushGreen', 60, 7, 40, (.5, 1.2), .1, .35), ('Boulder', 46, 8, 46, (.7, 2.6), .25, .35)), w_): grove(kind, int(n * w * k_), lo, hi, size, sink, left=left, s0=a_, s1=b_)
+    for kind, n, lo, hi, size in (('BushGreen', 26, 6.8, 30, (.6, 1.4)), ('BushPink', 16, 6.8, 26, (.6, 1.2)), ('Cypress', 9, 10, 34, (.9, 1.5)), ('Olive', 6, 11, 32, (.8, 1.2)), ('Boulder', 14, 7.2, 28, (.6, 1.9))): grove(kind, n, lo, hi, size, .15, left=.5, s0=LONG['Cliffs'] - 75, s1=LONG['Cliffs'] - 2)      # the shoulders of the crossroads
+    for s_ in [*range(16, 404, 31), *range(440, 800, 52), *range(1010, 1300, 26), *range(1340, 1790, 62)]:      # ruined colonnade: here and there, and dense on the temple hill
         for sg in (-1, 1):
             if rng.random() < .8: X, _, Z, hh = beside('Cliffs', s_ + rng.uniform(-2, 2), sg * 7.3); put('Column' if rng.random() < .6 else 'ColumnBroken', X, H(X, Z) - .05, Z, hh, rng.uniform(.9, 1.12), rng.uniform(-.03, .03), rng.uniform(-.03, .03))
-    for X, Z, yaw, s_ in ((86, 205, -2.2, 1.), (64, 338, -2.5, .85), (-2, 312, 2.9, .5), (128, 440, -2.6, 1.3)): put('Temple', X, H(X, Z) - 1.2 * s_, Z, yaw, s_)
+    for X, Z, yaw, s_ in ((86, 205, -2.2, 1.), (64, 338, -2.5, .85), (-2, 312, 2.9, .5), (SPLIT[0] + 103, SPLIT[2] + 38, -2.6, 1.3)): put('Temple', X, H(X, Z) - 1.2 * s_, Z, yaw, s_)
+    for s_, o, k in ((470, 62, 1.), (588, -23, .55), (700, 70, 1.15), (806, 40, .8), (1030, 46, 1.), (1096, -22, .5), (1150, 58, 1.35), (1236, 44, .9), (1300, 96, 1.5), (1410, 66, 1.), (1560, 78, 1.2), (1668, -24, .55), (1700, 60, .9)):
+        X, Z = aside('Cliffs', s_, o); g = [H(X + a * k, Z + b * k) for a in (-9, 0, 9) for b in (-13, 0, 13)]
+        if min(g) > 20: put('Temple', X, min(H(X, Z), np.mean(g)) - 1.2 * k, Z, C['Cliffs']['heading'][int(s_ / 2)] - math.copysign(math.pi / 2, o) - .5 * math.copysign(1, o), k)
+    for s_ in (*range(1016, 1120, 22), 626, 648, 1146, 1168):        # statues that watch her go by, and two at the start of every stretch
+        for sg in (-1, 1): X, Y, Z, hh = beside('Cliffs', s_, sg * 7.4); put('Guardian', X, H(X, Z) - .08, Z, hh + math.pi)
     put('Temple', 25, H(25, -38) - .9, -38, -.59, .95)
     for X, Z, k in ((3.9, -14.4, 1.), (11.6, -9.2, 1.), (8.2, -22.5, 1.05), (17.5, -16.2, 1.05)): put('Column', X, H(X, Z) - .1, Z, -.59, k)
     for X, Z in ((1.5, -19), (20, -11), (9, -31), (33, -24)): put('Cypress', X, H(X, Z) - .1, Z, X, 1.3)
@@ -765,29 +788,52 @@ def step_scenery():
     for k in np.flatnonzero((d > 5.0) & (h > 20) & ~path)[:4600]: put(('Poppy' if kindp[k] > .2 else 'Daisy' if kindp[k] < -.2 else 'GrassA') if rng.random() < .5 else 'GrassB', x[k], h[k] - .02, z[k], rng.uniform(0, 6.28), rng.uniform(.85, 1.4))
     gx, gz = C['Cliffs']['pos'][-1, 0], C['Cliffs']['pos'][-1, 2] + 64; put('Goddess', gx, H(gx, gz) - .4, gz, math.pi, 1.35)
     put('Colossus', -150, 1, 520, math.pi - .35, 1.)
+    for o in (-47, 47): X, Z = aside('Ocean', 1180, o); put('Colossus', X, 1, Z, C['Ocean']['heading'][590] + math.pi - .55 * math.copysign(1, o), .92)      # two more stand in the sea on either side of the road
     for road, kind in (('Ocean', 'GateOcean'), ('Underworld', 'GateUnderworld')): X, Y, Z, hh = beside(road, 46, 0); put(kind, X, Y - .2, Z, hh)
     # cliffs, shores and islands get boulders, so that no edge is a smooth slope
-    n = 26000; x = rng.uniform(-320, 260, n); z = rng.uniform(-60, 1900, n); h, u, d, inl = land(x, z); g = (np.abs(land(x + 1.5, z)[0] - land(x - 1.5, z)[0]) + np.abs(land(x, z + 1.5)[0] - land(x, z - 1.5)[0])) / 3; w = ((g > 1.1) & (h > -3) & (h < 15) & (d > 13) & (u < .05) & (d < 330)) | ((h > -4) & (h < 1.5) & (d > 11))
-    for k in np.flatnonzero(w)[:420]: r_ = rng.uniform(3., 8.5) * (1 + .5 * (d[k] > 90)); put('Boulder', x[k], h[k] - .32 * r_, z[k], rng.uniform(0, 6.28), r_, rng.uniform(-.25, .25), rng.uniform(-.25, .25))
+    n = 74000; x = rng.uniform(-340, 270, n); z = rng.uniform(-60, END[2] + 190, n); h, u, d, inl = land(x, z); g = (np.abs(land(x + 1.5, z)[0] - land(x - 1.5, z)[0]) + np.abs(land(x, z + 1.5)[0] - land(x, z - 1.5)[0])) / 3; w = ((g > 1.1) & (h > -3) & (h < 15) & (d > 13) & (u < .05) & (d < 330)) | ((h > -4) & (h < 1.5) & (d > 11))
+    for k in np.flatnonzero(w)[:1050]: r_ = rng.uniform(3., 8.5) * (1 + .5 * (d[k] > 90)); put('Boulder', x[k], h[k] - .32 * r_, z[k], rng.uniform(0, 6.28), r_, rng.uniform(-.25, .25), rng.uniform(-.25, .25))
     for ix, iz, r, ih in ISLES:
-        if (ix, iz) == (-150, 520): continue
+        if ih == 5: continue
         for _ in range(int(r / 2.4)): a, q = rng.uniform(0, 6.28), r * .62 * math.sqrt(rng.random()); X, Z = ix + q * math.cos(a), iz + q * math.sin(a); put(rng.choice(['Cypress', 'Olive', 'Cypress']), X, H(X, Z) - .3, Z, rng.uniform(0, 6.28), rng.uniform(1.2, 2.2))
-        if r > 36: put('Temple', ix, H(ix, iz) - 1, iz, math.atan2(33 - ix, 1000 - iz), .7 + r / 110)
+        if r > 36: put('Temple', ix, H(ix, iz) - 1, iz, math.atan2(33 - ix, 60.), .7 + r / 110)
     # the sea road
-    for s_, k in ((118, 38.), (206, 42.), (296, 39.)): X, Y, Z, hh = beside('Ocean', s_, 0); put('Coral', X, Y - 4.6, Z, hh, k)       # Tools/check_world.py knows whether the camera fits through
-    for _ in range(84): s_ = rng.uniform(60, 375); o = rng.uniform(9, 60) * rng.choice([-1, 1]); X, _, Z, hh = beside('Ocean', s_, o); h = H(X, Z); put('Coral' if rng.random() < .45 else 'Boulder', X, -2.2, Z, rng.uniform(0, 6.28), rng.uniform(4, 11)) if h < -3 else None
+    for s_, k in ((206, 42.), (296, 39.), (392, 40.), (684, 40.), (1016, 41.), (1346, 42.), (1430, 39.), (1520, 41.)): X, Y, Z, hh = beside('Ocean', s_, 0); put('Coral', X, Y - 4.6, Z, hh, k)       # Tools/check_world.py knows whether the camera fits through
+    for _ in range(330): s_ = rng.uniform(60, LONG['Ocean'] - 5); o = rng.uniform(9, 60) * rng.choice([-1, 1]); X, _, Z, hh = beside('Ocean', s_, o); h = H(X, Z); put('Coral' if rng.random() < .28 else 'Boulder', X, -2.2, Z, rng.uniform(0, 6.28), rng.uniform(4, 11)) if h < -3 else None
+    # a city the sea has taken: columns, roofs and statues that still look out of the water, thickest before the island
+    for _ in range(120): s_ = rng.choice([rng.uniform(430, 790), rng.uniform(920, 1420)]); o = rng.uniform(11, 74) * rng.choice([-1, 1]); X, _, Z, hh = beside('Ocean', s_, o); put('ColumnBroken' if rng.random() < .45 else 'Column', X, -rng.uniform(.5, 5), Z, rng.uniform(0, 6.28), rng.uniform(1.3, 2.9), rng.uniform(-.2, .2), rng.uniform(-.2, .2)) if H(X, Z) < -3 else None
+    for s_, o, k, y in ((470, -44, .9, .4), (545, 36, .8, -.5), (610, -60, 1.3, .8), (700, 52, 1., -.3), (752, -38, .7, .2), (960, 48, 1.1, -.6), (1070, -56, 1.2, .5), (1290, 44, .9, -.4), (1400, -50, 1., .7)): X, _, Z, hh = beside('Ocean', s_, o); put('Temple', X, -2.4 * k, Z, hh - math.copysign(math.pi / 2, o) + y, k, rng.uniform(-.06, .06), rng.uniform(-.06, .06)) if H(X, Z) < -3 else None
+    for s_ in range(560, 760, 40):
+        for sg in (-1, 1): X, Y, Z, hh = beside('Ocean', s_, sg * 15.); put('Guardian', X, -1.2, Z, hh + math.pi, 1.9)
+    # the island in the middle: a garden with a temple on either side of the road
+    for o, k in ((-36, 1.05), (33, .9)): X, Z = aside('Ocean', ISLAND + 6, o); put('Temple', X, H(X, Z) - .9, Z, C['Ocean']['heading'][ISLAND // 2] - math.copysign(math.pi / 2, o), k)
+    for _ in range(420):
+        s_, o = rng.uniform(ISLAND - 66, ISLAND + 66), (5.6 + 52 * rng.random() ** 1.5) * rng.choice([-1, 1]); X, Z = aside('Ocean', s_, o); h, u, d, sl = ground(X, Z)
+        if h > 1.6 and sl < .9 and not 20 < abs(o) < 50 or h > 1.6 and sl < .9 and abs(s_ - ISLAND - 6) > 20: put(rng.choice(['Cypress', 'Olive', 'BushPink', 'BushGreen', 'Boulder'] if abs(o) > 9 else ['BushPink', 'BushGreen', 'GrassA', 'Poppy']), X, h - .12, Z, rng.uniform(0, 6.28), rng.uniform(.8, 1.4))
+    for s_ in range(ISLAND - 48, ISLAND + 49, 12):
+        for sg in (-1, 1): X, Y, Z, hh = beside('Ocean', s_, sg * 7.2); put('Column' if rng.random() < .75 else 'ColumnBroken', X, H(X, Z) - .1, Z, hh, rng.uniform(.9, 1.1))
+    for _ in range(5200): s_, o = rng.uniform(ISLAND - 62, ISLAND + 62), (5.2 + 30 * rng.random() ** 1.8) * rng.choice([-1, 1]); X, Z = aside('Ocean', s_, o); meadow.append((X, Z))
+    M_ = np.array(meadow); mh, mu, md, mi = land(M_[:, 0], M_[:, 1])
+    for k in np.flatnonzero((mh > 2.2) & (md > 5.2))[:3600]: put(rng.choice(['GrassA', 'GrassA', 'GrassB', 'Daisy', 'Iris']), M_[k, 0], mh[k] - .02, M_[k, 1], rng.uniform(0, 6.28), rng.uniform(.8, 1.3))
     # the underworld: crystals along the foot of the walls, bigger ones high up, and bridges of rock overhead
-    for _ in range(230): s_ = rng.uniform(40, 366); o = (7.2 + abs(rng.normal()) * 3.4) * rng.choice([-1, 1]); X, Y, Z, hh = beside('Underworld', s_, o); put('Crystal', X, min(H(X, Z), Y + 3) - .15, Z, rng.uniform(0, 6.28), rng.uniform(.8, 3.1), 0, -np.sign(o) * rng.uniform(-.1, .35))
-    for _ in range(70): s_ = rng.uniform(70, 340); o = rng.uniform(15, 23) * rng.choice([-1, 1]); X, Y, Z, hh = beside('Underworld', s_, o); put('Crystal', X, H(X, Z) - .6, Z, rng.uniform(0, 6.28), rng.uniform(3, 7.5), 0, -np.sign(o) * rng.uniform(.1, .5))
-    for s_, k in ((92, 1.45), (168, 1.7), (240, 1.5), (306, 1.6)): X, Y, Z, hh = beside('Underworld', s_, 0); put('Bridge', X, Y, Z, hh + rng.uniform(-.2, .2), k)
-    for s_ in (14, 40, 690, 726, 762, 798, 834, 870, 906):            # guardians on both sides, kept out of the water where the Hydra fights
+    L_ = LONG['Underworld']; wide = lambda s_: 32 * float(sm(HALL[0] - 50, HALL[0] + 20, s_) * sm(HALL[1] + 50, HALL[1] - 20, s_))
+    for _ in range(980): s_ = rng.uniform(40, L_ - 14); o = (7.2 + abs(rng.normal()) * (3.4 + .45 * wide(s_))) * rng.choice([-1, 1]); X, Y, Z, hh = beside('Underworld', s_, o); put('Crystal', X, min(H(X, Z), Y + 3) - .15, Z, rng.uniform(0, 6.28), rng.uniform(.8, 3.1), 0, -np.sign(o) * rng.uniform(-.1, .35))
+    for _ in range(330): s_ = rng.uniform(70, L_ - 40); o = (rng.uniform(15, 23) + wide(s_)) * rng.choice([-1, 1]); X, Y, Z, hh = beside('Underworld', s_, o); put('Crystal', X, H(X, Z) - .6, Z, rng.uniform(0, 6.28), rng.uniform(3, 7.5), 0, -np.sign(o) * rng.uniform(.1, .5))
+    for s_, k in ((92, 1.45), (168, 1.7), (240, 1.5), (306, 1.6), (388, 1.45), (452, 1.7), (540, 1.55), (600, 1.7), (660, 1.5), (1034, 1.6), (1110, 1.5), (1176, 1.7), (1262, 1.5), (1340, 1.65), (1420, 1.5), (1500, 1.7), (1584, 1.5)): X, Y, Z, hh = beside('Underworld', s_, 0); put('Bridge', X, Y, Z, hh + rng.uniform(-.2, .2), k)
+    # the great hall: two rows of giant columns, and the house of Hades on either side
+    for s_ in range(HALL[0] - 6, HALL[1] + 12, 22):
+        for o in (-15.5, 15.5, -30, 30): X, Y, Z, hh = beside('Underworld', s_, o); put('Column', X, H(X, Z) - .3, Z, hh, (2.9 if abs(o) < 20 else 3.7) * rng.uniform(.96, 1.04))
+    for o, k in ((-40, 1.25), (40, 1.25)): X, Y, Z, hh = beside('Underworld', 850, o); put('Temple', X, H(X, Z) - .9, Z, hh - math.copysign(math.pi / 2, o), k)
+    for s_ in (596, 1092, *range(HALL[0] - 16, HALL[1] + 20, 36)):
+        for sg in (-1, 1): X, Y, Z, hh = beside('Underworld', s_, sg * 8.2); put('Guardian', X, H(X, Z) - .1, Z, hh + math.pi, 1.15)
+    for s_ in (14, 40, *range(112, 480, 72), 1190, 1226, 1262, 1298, 1334, 1370, 1406):            # guardians on both sides, kept out of the water where the Hydra fights
         for sg in (-1, 1): X, Y, Z, hh = beside('Causeway', s_, sg * 7.2); put('Guardian', X, Y, Z, hh + math.pi)
     # what the sea has taken: leaning giant columns, rocks and arches, far enough out for the Hydra
-    for _ in range(46): s_ = rng.uniform(30, 900); o = rng.uniform(34, 120) * rng.choice([-1, 1]); X, _, Z, hh = beside('Causeway', s_, o); h = H(X, Z); (put('ColumnBroken' if rng.random() < .55 else 'Column', X, -rng.uniform(3, 9), Z, rng.uniform(0, 6.28), rng.uniform(2.2, 4.2), rng.uniform(-.28, .28), rng.uniform(-.28, .28)) if rng.random() < .6 else put('Coral' if rng.random() < .3 else 'Boulder', X, -2.6, Z, rng.uniform(0, 6.28), rng.uniform(6, 15))) if h < -3 else None
-    for s_, o, k, y in ((96, -46, 1.1, .5), (330, 62, 1.3, .9), (560, -58, 1.2, .7)): X, _, Z, hh = beside('Causeway', s_, o); put('Temple', X, -2.2, Z, hh + y, k, .05, .06) if H(X, Z) < -3 else None
-    X, Y, Z, hh = beside('Causeway', 984, 0); put('Beacon', X, Y - .05, Z, hh); ex, ez = END[0], END[2]
+    for _ in range(78): s_ = rng.uniform(30, 1400); o = rng.uniform(34, 120) * rng.choice([-1, 1]); X, _, Z, hh = beside('Causeway', s_, o); h = H(X, Z); (put('ColumnBroken' if rng.random() < .55 else 'Column', X, -rng.uniform(3, 9), Z, rng.uniform(0, 6.28), rng.uniform(2.2, 4.2), rng.uniform(-.28, .28), rng.uniform(-.28, .28)) if rng.random() < .6 else put('Coral' if rng.random() < .3 else 'Boulder', X, -2.6, Z, rng.uniform(0, 6.28), rng.uniform(6, 15))) if h < -3 else None
+    for s_, o, k, y in ((120, 44, 1., -.5), (230, -50, 1.2, .4), (360, 46, .9, .2), (596, -46, 1.1, .5), (830, 62, 1.3, .9), (1060, -58, 1.2, .7)): X, _, Z, hh = beside('Causeway', s_, o); put('Temple', X, -2.2, Z, hh + y, k, .05, .06) if H(X, Z) < -3 else None
+    X, Y, Z, hh = beside('Causeway', LONG['Causeway'] - 16, 0); put('Beacon', X, Y - .05, Z, hh); ex, ez = END[0], END[2]
     for _ in range(46): a, q = rng.uniform(0, 6.28), rng.uniform(15, 44); X, Z = ex + q * math.cos(a), ez + 6 + q * math.sin(a); h, u, d, sl = ground(X, Z); put(rng.choice(['Cypress', 'Olive', 'BushPink', 'Cypress']), X, h - .2, Z, rng.uniform(0, 6.28), rng.uniform(.9, 1.7)) if h > 4 and d > 8.5 and sl < .9 else None
-    for sg in (-1, 1): [put('Column', *(lambda b: (b[0], b[1] - .1, b[2], b[3]))(beside('Causeway', s_, sg * 6.9))) for s_ in (938, 952, 966)]
+    for sg in (-1, 1): [put('Column', *(lambda b: (b[0], b[1] - .1, b[2], b[3]))(beside('Causeway', s_, sg * 6.9))) for s_ in (1438, 1452, 1466)]
     # nothing may stand in a road that it was not meant for
     def clear(r):
         if r[0] in ('Guardian', 'Bridge', 'Coral', 'GateOcean', 'GateUnderworld', 'Beacon', 'Colossus'): return True

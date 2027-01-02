@@ -28,7 +28,7 @@ namespace Torch
 		struct Bit { Vec3 P, V; float Age = 0.f, Life = .5f, Size = .1f, Grow = 0.f, Fall = 0.f, Drag = 2.f, Stretch = 0.f; Colour A, B; bool bGlow = true, bRide = false; };     // bRide: thrown forward with her, so it must wait when she waits
 		struct Streak { float Age, Life, S, X, Side, Length, Height; int Hue; bool bBolt; };
 		struct Rock { Vec3 P, V, Spin; float Age, Life, Size; int Key = -1; };        // a piece of stone, tumbling
-		struct Strike { Vec3 From, To; float Age, Life; Colour C; uint32_t Seed; };   // a bolt out of the sky
+		struct Strike { Vec3 From, To; float Age, Life; Colour C; uint32_t Seed; float Big = 1.f; bool bFar = false; Vec3 Right = Vec3(1.f, 0.f, 0.f), Ahead = Vec3(0.f, 0.f, 1.f); };      // Right and Ahead lie on the road it strikes   // a bolt out of the sky
 		struct Ring { Vec3 P; float Age, Life, Size; Colour C; bool bFlat, bStar = true; };
 		void Throw(const Vec3& At, int Count, const Vec3& Drift, float Wide, float High, float Big);
 		void Dust(const Vec3& At, int Count, float Big, const Vec3& Drift, const Colour& C);
@@ -37,6 +37,8 @@ namespace Torch
 		Past PathAt(float SecondsAgo) const;
 		void Ribbon(std::vector<FxVertex>& O, const Vec3& Eye, const std::vector<Vec3>& P, const std::vector<float>& Width, const std::vector<float>& Bright, const Colour& C) const;
 		void Arc(std::vector<FxVertex>& O, const Vec3& Eye, const Vec3& A, const Vec3& B, float Wild, float Width, float Bright, const Colour& C, uint32_t Seed) const;
+		void Bolt(std::vector<FxVertex>& O, const Vec3& Eye, const Vec3& X, const Vec3& Y, const Strike& S) const;
+		void Shrines(const Game& G, FxLayer& O, const Vec3& X, const Vec3& Y, const Vec3& Eye) const;
 		void Tongue(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Foot, const Vec3& Tip, float Wide, float Bright, int Seed, const Colour& C = Colour(1.f, 1.f, 1.f)) const;
 		void Fire(FxLayer& O, const Vec3& X, const Vec3& Y, const Vec3& At, float Size, float Bright, float Seed) const;
 		static void Sprite(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Y, const Vec3& P, float Size, const Colour& C, int Seed = 0);
