@@ -8,7 +8,15 @@ for f in films:
     rows += [(at + float(a), b, float(c)) for a, b, c in (l.split() for l in open(f + '/sound.txt') if l.strip())]; at += sum(n.endswith('.png') for n in os.listdir(f)) / 30
 secs = at; N = int(secs * R); mix = np.zeros((N + R, 2), np.float32); clips = {}; START = {'music_run': 14., 'music_under': 6.}      # as in Sim/TorchMix.h
 def load(n):
-    w = wave.open(f'{wavs}/S_{n}.wav'); x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32).reshape(-1, w.getnchannels()) / 32768.; return x if x.shape[1] == 2 else np.repeat(x, 2, 1)
+    """Read by hand: the recorded sounds have the longer kind of header, which older Pythons refuse."""
+    b = open(f'{wavs}/S_{n}.wav', 'rb').read(); i = 12; wide = x = None
+    while i + 8 <= len(b):
+        name, size = b[i:i + 4], int.from_bytes(b[i + 4:i + 8], 'little'); part = b[i + 8:i + 8 + size]; i += 8 + size + size % 2
+        if name == b'fmt ':
+            wide, rate, bits = int.from_bytes(part[2:4], 'little'), int.from_bytes(part[4:8], 'little'), int.from_bytes(part[14:16], 'little')
+            if rate != R or bits != 16: sys.exit(f'S_{n}.wav is {rate} Hz with {bits} bits, expected {R} and 16')
+        elif name == b'data': x = np.frombuffer(part[:len(part) // (2 * wide) * 2 * wide], np.int16).astype(np.float32).reshape(-1, wide) / 32768.
+    return x if wide == 2 else np.repeat(x, 2, 1)
 used = []
 for n in sorted({b for _, b, _ in rows if b[0] == '~'}):
     K = sorted((t, v) for t, b, v in rows if b == n); t = [0.] + [k[0] for k in K] + [secs + 1]; v = [0.] + [max(0., k[1]) for k in K] + [max(0., K[-1][1])]; n = n[1:]; env = np.interp(np.arange(N) / R, t, v).astype(np.float32)
