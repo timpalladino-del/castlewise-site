@@ -170,7 +170,7 @@ def step_land():
     for t in np.unique(tag): u_, i = np.unique(T[tag == t], return_inverse=True); m = Mesh(); m.add(P[u_], i.reshape(-1, 3), 'Land', K[u_], np.c_[P[u_, 0], P[u_, 2]] / 7, N[u_]); export(f'SM_Land_{t:02d}', m, 70)
     # mountains on the horizon: painted ranges one behind the other. Each sinks into the sea at both ends, so no range ever repeats or mirrors beside itself
     m = Mesh(); rng_ = np.random.default_rng(21)
-    for k, n, r0, wide, tall in ((1., 7, 5600., 1.30, .135), (0., 6, 3700., .98, .118)):
+    for k, n, r0, wide, tall in ((1., 7, 5600., 1.30, .200), (0., 6, 3700., .98, .168)):
         for i in range(n):
             mid, r, flip = 2 * math.pi * (i + .5 * k) / n + rng_.uniform(-.06, .06), r0 + 160 * (i % 3), (i + int(k)) % 2; u = np.linspace(0, 1, 33); H_ = r * tall * rng_.uniform(.84, 1.14); a_ = mid + (u - .5) * wide; sink = H_ * 1.02 * (1 - sm(0, .30, u) * sm(0, .30, 1 - u)); X, Z = r * np.sin(a_) + 30, r * np.cos(a_) + 850; low_ = -.05 * H_ - sink
             G = np.stack([np.stack([X, low_ + H_ * 1.05 * t_, Z], -1) for t_ in (0., 1.)], 1); m.grid(G, 'Far', np.broadcast_to((k, 0., 1.), G.shape), np.stack([np.stack([.01 + .98 * (1 - u if flip else u), 0 * u + v_], -1) for v_ in (.002, .998)], 1))
@@ -440,14 +440,15 @@ def step_scenery():
         if patch[k] > .10 and rng.random() < .62: kind = 'Poppy' if kindp[k] > .12 else 'Iris' if kindp[k] < -.25 else 'Daisy'
         else: kind = 'GrassB' if noise(x[k], z[k], 12, 85) > .2 and rng.random() < .7 else 'GrassA'
         put(kind, x[k], h[k] - .02, z[k], rng.uniform(0, 6.28), rng.uniform(.85, 1.5) * (.45 + .55 * fade[k]))
-    def grove(kind, n, lo, hi, size, sink=0., tries=40, zmax=425, left=.35):
+    def grove(kind, n, lo, hi, size, sink=0., tries=40, zmax=425, left=.35, s0=4, s1=418):
         made = 0
         for _ in range(n * tries):
             if made >= n: break
-            s_ = rng.uniform(4, 418); o = rng.uniform(lo, hi) * (-1 if rng.random() < left else 1); X, _, Z, _ = beside('Cliffs', s_, o); h, u, d, sl = ground(X, Z)
+            s_ = rng.uniform(s0, s1); o = rng.uniform(lo, hi) * (-1 if rng.random() < left else 1); X, _, Z, _ = beside('Cliffs', s_, o); h, u, d, sl = ground(X, Z)
             if h < 22 or d < lo - .5 or sl > .75 or Z > zmax: continue
             put(kind, X, h - sink, Z, rng.uniform(0, 6.28), rng.uniform(*size)); made += 1
     grove('Olive', 46, 10, 75, (.8, 1.35), .15); grove('Cypress', 64, 9, 90, (.85, 1.6), .1, left=.25); grove('BushPink', 42, 7.2, 30, (.6, 1.25), .1); grove('BushGreen', 60, 7, 40, (.5, 1.2), .1); grove('Boulder', 46, 8, 46, (.7, 2.6), .25)
+    for kind, n, lo, hi, size in (('BushGreen', 26, 6.8, 30, (.6, 1.4)), ('BushPink', 16, 6.8, 26, (.6, 1.2)), ('Cypress', 9, 10, 34, (.9, 1.5)), ('Olive', 6, 11, 32, (.8, 1.2)), ('Boulder', 14, 7.2, 28, (.6, 1.9))): grove(kind, n, lo, hi, size, .15, left=.5, s0=345, s1=418)      # the shoulders of the crossroads
     for s_ in range(16, 404, 31):                                    # ruined colonnade
         for sg in (-1, 1):
             if rng.random() < .8: X, _, Z, hh = beside('Cliffs', s_ + rng.uniform(-2, 2), sg * 7.3); put('Column' if rng.random() < .6 else 'ColumnBroken', X, H(X, Z) - .05, Z, hh, rng.uniform(.9, 1.12), rng.uniform(-.03, .03), rng.uniform(-.03, .03))

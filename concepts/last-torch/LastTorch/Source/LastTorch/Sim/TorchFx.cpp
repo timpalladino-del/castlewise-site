@@ -236,7 +236,7 @@ namespace Torch
 		if (Big > .01f)
 		{	// three flames that share one foot; they lean back when she runs and away from where she leaps
 			const float Fast = Clamp01(G.Speed() / 16.f) * (G.Now == State::Running ? 1.f : 0.f); const Vec3 Lean = Up * (.92f * Big) - F.Ahead * (.30f * Fast * Big) - X * Clamp(G.X.v * .030f, -.34f, .34f), Foot = Head - Up * (.075f * Big), L = X * (.085f * Big);
-			Sprite(Out.Glow, X, Y, Head + Up * .16f, .78f * Big * Flick, Orange.WithAlpha(.26f)); Sprite(Out.Glow, X, Y, Head + Up * .16f, 2.3f * Big, Orange.WithAlpha(.075f));
+			Sprite(Out.Glow, X, Y, Head + Up * .16f, .78f * Big * Flick, Orange.WithAlpha(.15f)); Sprite(Out.Glow, X, Y, Head + Up * .16f, 2.3f * Big, Orange.WithAlpha(.075f));
 			Tongue(Out.Flame, X, Foot - L, Foot - L * 1.9f + Lean * .58f, .17f * Big, 1.f, 3); Tongue(Out.Flame, X, Foot + L, Foot + L * 2.1f + Lean * .66f, .17f * Big, 1.f, 5); Tongue(Out.Flame, X, Foot, Foot + Lean * Flick, .30f * Big, 1.f, 1);
 		}
 

@@ -117,12 +117,12 @@ float F = min(0.02 + 0.98 * pow(1 - saturate(dot(N, See)), 5), 0.26); float High
 float3 Light = Soft * 0.60 + Sun * 0.62; Light = lerp(Light, dot(Light, 0.3333), 0.6) * 1.2;
 float3 Body = lerp(Deep * 1.35, Shallow, saturate(V.g * 1.05 + (High - 0.5) * 0.9 * (0.35 + V.g))); float Through = saturate(dot(N.xy, See.xy) * 2.2) * smoothstep(0.45, 0.85, High);
 float3 C = lerp(Body * Light * (0.42 + 1.02 * High * High), Sky, F) + Shallow * Light * Through * 0.55;
-float3 DN = reflect(-See, N); DN.z = abs(DN.z); float Spark = pow(saturate(dot(DN, SunTo)), 420); C += Sun * (Spark * 9 + pow(saturate(dot(DN, SunTo)), 40) * 0.16) * (1 - 0.55 * Storm);
+float3 DN = reflect(-See, N); DN.z = abs(DN.z); float Spark = pow(saturate(dot(DN, SunTo)), 420); C += Sun * (Spark * 9 + pow(saturate(dot(DN, SunTo)), 40) * 0.05) * (1 - 0.55 * Storm);
 float Lace = Texture2DSample(Foam, FoamSampler, Q / 1050 + S * 0.05 + T * float2(0.004, -0.008)).r, Lace2 = Texture2DSample(Foam, FoamSampler, Q / 520 - S * 0.04 + T * float2(-0.006, -0.010)).r;
 float Roll = 0.5 + 0.5 * sin(V.r * 11 - T * 0.9 + FH.g * 9); float Edge = saturate(V.r * 1.3 - 0.08 + (FH.g - 0.5) * 0.5 * step(0.01, V.r)); float White = Edge * Edge * (0.35 + 1.3 * Lace) + Edge * Roll * (0.25 + Lace2) * 0.8;
 float Crest = smoothstep(0.66 - 0.10 * Storm, 0.90, High) * (0.15 + 1.25 * Lace2 * (0.4 + Lace)) * lerp(0.55, 1.25, Storm); White = saturate(White + Crest * lerp(0.35, 1, Calm));
 C = lerp(C, float3(0.90, 0.97, 1.0) * (Soft * 0.62 + Sun * 0.62), White);
-return lerp(C, lerp(Haze, Body * Light * 1.2, 0.30), pow(smoothstep(20000, 400000, Far), 0.8) * 0.80);'''
+return lerp(C, lerp(Haze, Body * Light * 1.2, 0.45), pow(smoothstep(20000, 400000, Far), 0.8) * 0.80);'''
 BL, SM = unreal.BlendMode, unreal.MaterialShadingModel
 MODELS = ('Goddess', 'Colossus', 'Temple', 'Olive', 'Boulder', 'Coral', 'Crystal', 'Dolphin', 'Seahorse', 'Tripod', 'Thunder', 'Amphora')
 ON_ROAD = ('Fallen', 'Mast', 'DarkColumn', 'Garland', 'Yardarm', 'Lintel', 'Lion', 'Treasure', 'Boulder', 'Crystal', 'Seahorse')
@@ -243,7 +243,7 @@ def make_materials(tex):
     g = Graph('M_Flame', tex, shading_model=SM.MSM_UNLIT, blend_mode=BL.BLEND_TRANSLUCENT, two_sided=True, use_translucency_vertex_fog=False); v = g.node(E.MaterialExpressionVertexColor); pins = dict(UV=g.uv(), A=(v, 'A'), Noise=g.sheet('Noise', 'T_Noise', 'MASKS'), T=g.node(E.MaterialExpressionTime))
     flame = '''float I = floor(UV.x), X = frac(UV.x) * 2 - 1, Y = 1 - UV.y; float2 O = I * float2(0.377, 0.213); float N1 = Texture2DSampleLevel(Noise, NoiseSampler, float2(X * 0.10, Y * 0.16 - T * 0.55) + O, 2).r, N2 = Texture2DSampleLevel(Noise, NoiseSampler, float2(X * 0.24, Y * 0.30 - T * 0.95) + O.yx, 2).r;
 X += (N1 - 0.5) * 1.9 * Y + (N2 - 0.5) * 0.7 * Y * Y; float Wide = 0.78 * pow(saturate(1 - Y), 0.72) * pow(saturate(Y * 5 + 0.28), 0.55) + 0.02; float K = 1 - abs(X) / Wide - saturate(Y - 0.18) * (N2 * 1.35 - 0.18) * 1.1; K *= smoothstep(0.0, 0.05, Y); '''
-    g.out(EMISSIVE_COLOR=g.code(flame + 'float3 F = lerp(float3(0.55, 0.05, 0.01), float3(2.6, 0.55, 0.05), smoothstep(0.02, 0.16, K)); F = lerp(F, float3(4.0, 1.75, 0.22), smoothstep(0.24, 0.36, K)); F = lerp(F, float3(5.2, 4.0, 1.9), smoothstep(0.50, 0.66, K + 0.10 * (1 - Y))); return F * pow(max(C, 0.0001), 2.2) * Power;', F3, C=(v, ''), Power=g.scalar('Power', .85), **pins), OPACITY=g.code(flame + 'return smoothstep(0.0, 0.07, K) * A;', F1, **pins))
+    g.out(EMISSIVE_COLOR=g.code(flame + 'float3 F = lerp(float3(0.45, 0.03, 0.005), float3(1.7, 0.26, 0.02), smoothstep(0.02, 0.20, K)); F = lerp(F, float3(2.3, 0.78, 0.06), smoothstep(0.28, 0.44, K)); F = lerp(F, float3(2.8, 1.75, 0.55), smoothstep(0.62, 0.84, K + 0.10 * (1 - Y))); return F * pow(max(C, 0.0001), 2.2) * Power;', F3, C=(v, ''), Power=g.scalar('Power', .85), **pins), OPACITY=g.code(flame + 'return smoothstep(0.0, 0.07, K) * A;', F1, **pins))
     return out
 
 
