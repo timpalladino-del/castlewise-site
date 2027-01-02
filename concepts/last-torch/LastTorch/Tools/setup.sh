@@ -12,7 +12,6 @@ project="$here/LastTorch.uproject"
 case "$(uname)" in Darwin) platform=Mac; editor="$ue/Engine/Binaries/Mac/UnrealEditor-Cmd"; build="$ue/Engine/Build/BatchFiles/Mac/Build.sh";; *) platform=Linux; editor="$ue/Engine/Binaries/Linux/UnrealEditor-Cmd"; build="$ue/Engine/Build/BatchFiles/Linux/Build.sh";; esac
 [ -x "$build" ] || { echo "Unreal not found at $ue. Set UE_ROOT to your engine folder." >&2; exit 2; }
 mkdir -p "$here/Saved/Logs"
-[ "$(uname)" = Darwin ] && { caffeinate -u -t 2; caffeinate -di -w $$ & } 2>/dev/null      # a sleeping screen draws nothing, so keep it awake for as long as this runs
 
 # NO_BUILD=1 or NO_ART=1 skips a step that has not changed.
 if [ -z "${NO_BUILD:-}" ]; then
@@ -30,14 +29,16 @@ fi
 #   Tools/setup.sh learn [s] [from]  film the menus and the first run, pressing real keys, into Saved/TorchFilm_learn_<from>
 #   Tools/setup.sh page <story|lesson|moves|howto|settings|map|scores|pause>   one picture of that page into Saved/TorchPages   (SIZE=1728x1080 for a wide screen)
 size="${SIZE:-1080x1920}"; window=(-game -windowed "-ResX=${size%x*}" "-ResY=${size#*x}" -ForceRes -nosplash -NoLiveCoding "-ExecCmds=DisableAllScreenMessages")
+# pictures are drawn without a window: nothing pops up, and a covered window would not be drawn at all
+hidden=("${window[@]}" -RenderOffScreen)
 case "${1:-}" in
-	shots) rm -rf "$here/Saved/TorchShots"; "$editor" "$project" "${window[@]}" "-TorchShots=${2:-1.5+7+14}" "-TorchRoad=${3:-ocean}" "-TorchOut=$here/Saved/TorchShots" -unattended -nosound -stdout > "$here/Saved/Logs/shots.log" 2>&1 || true
+	shots) rm -rf "$here/Saved/TorchShots"; "$editor" "$project" "${hidden[@]}" "-TorchShots=${2:-1.5+7+14}" "-TorchRoad=${3:-ocean}" "-TorchOut=$here/Saved/TorchShots" -unattended -nosound -stdout > "$here/Saved/Logs/shots.log" 2>&1 || true
 		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/shots.log" | tail -20; ls "$here/Saved/TorchShots" ;;
-	film) road="${3:-ocean}"; from="${4:-0}"; to="$here/Saved/TorchFilm_${road}_$from"; rm -rf "$to"; "$editor" "$project" "${window[@]}" "-TorchFilm=${2:-20}" "-TorchRoad=$road" "-TorchFrom=$from" "-TorchOut=$to" -unattended -nosound -stdout > "$here/Saved/Logs/film_${road}_$from.log" 2>&1 || true
+	film) road="${3:-ocean}"; from="${4:-0}"; to="$here/Saved/TorchFilm_${road}_$from"; rm -rf "$to"; "$editor" "$project" "${hidden[@]}" "-TorchFilm=${2:-20}" "-TorchRoad=$road" "-TorchFrom=$from" "-TorchOut=$to" -unattended -nosound -stdout > "$here/Saved/Logs/film_${road}_$from.log" 2>&1 || true
 		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/film_${road}_$from.log" | tail -20; ls "$to" | wc -l ;;
-	learn) from="${3:-0}"; to="$here/Saved/TorchFilm_learn_$from"; rm -rf "$to"; "$editor" "$project" "${window[@]}" "-TorchFilm=${2:-60}" -TorchRoad=ocean -TorchLearn "-TorchFrom=$from" "-TorchOut=$to" -unattended -nosound -stdout > "$here/Saved/Logs/film_learn_$from.log" 2>&1 || true
+	learn) from="${3:-0}"; to="$here/Saved/TorchFilm_learn_$from"; rm -rf "$to"; "$editor" "$project" "${hidden[@]}" "-TorchFilm=${2:-60}" -TorchRoad=ocean -TorchLearn "-TorchFrom=$from" "-TorchOut=$to" -unattended -nosound -stdout > "$here/Saved/Logs/film_learn_$from.log" 2>&1 || true
 		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/film_learn_$from.log" | tail -20; ls "$to" | wc -l ;;
-	page) to="$here/Saved/TorchPages/$2-$size"; rm -rf "$to"; at=0; [ "$2" = pause ] && at=8; "$editor" "$project" "${window[@]}" "-TorchShots=$at" "-TorchPage=$2" "-TorchOut=$to" -unattended -nosound -stdout > "$here/Saved/Logs/page_$2_$size.log" 2>&1 || true
+	page) to="$here/Saved/TorchPages/$2-$size"; rm -rf "$to"; at=0; [ "$2" = pause ] && at=8; "$editor" "$project" "${hidden[@]}" "-TorchShots=$at" "-TorchPage=$2" "-TorchOut=$to" -unattended -nosound -stdout > "$here/Saved/Logs/page_$2_$size.log" 2>&1 || true
 		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/page_$2_$size.log" | tail -5; ls "$to" ;;
 	timed) # timed [s] [road] [from]: how fast it runs, in real time
 		"$editor" "$project" "${window[@]}" "-ExecCmds=DisableAllScreenMessages, t.MaxFPS 0, r.VSync 0" "-TorchFilm=${2:-15}" "-TorchRoad=${3:-ocean}" "-TorchFrom=${4:-0}" -TorchTimed "-TorchOut=$here/Saved/TorchTimed" -unattended -nosound -stdout > "$here/Saved/Logs/timed.log" 2>&1 || true

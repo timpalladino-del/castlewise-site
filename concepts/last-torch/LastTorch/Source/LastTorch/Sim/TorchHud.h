@@ -40,12 +40,14 @@ namespace Torch
 	/// What the player has chosen and done. The host keeps it between visits.
 	struct Prefs
 	{
-		int Music = 7, Sound = 8; bool bEasy = false, bHints = true, bLearned = false, bStory = false, bGuide = true; int BestEmbers = 0, BestFlames = 0;      // bStory: has heard how it begins. bGuide: wants to be shown things
+		int Music = 7, Sound = 8; bool bEasy = false, bHints = true, bLearned = false, bStory = false, bGuide = true; int BestEmbers = 0, BestFlames = 0, Runs = 0, Day = 0, DayBest = 0, Streak = 0;      // bStory: has heard how it begins. bGuide: wants to be shown things
 		struct Entry { int Points = 0, Flames = 0; };
 		static constexpr int Places = 10; std::array<std::array<Entry, Places>, LevelCount> Board{};      // the best scores of every level, best first
 		int Best(int L) const { return Board[static_cast<size_t>(L)][0].Points; }
 		int Flames(int L) const { int N = 0; for (const Entry& E : Board[static_cast<size_t>(L)]) N = std::max(N, E.Flames); return N; }
 		bool IsOpen(int L) const { return L == LevelTheft || BestFlames > 0 || Best(L) > 0 || (L == LevelHydra ? Best(LevelSea) > 0 || Best(LevelDead) > 0 : Best(LevelTheft) > 0); }
+		/// Today's run: the same road for everyone on the same day, and a count of days in a row.
+		int DailyLevel(int Today) const { const int L = Today % 3; return IsOpen(L) ? L : LevelTheft; }
 		int Total() const { int N = 0; for (int L = 0; L < LevelCount; ++L) N += Best(L); return N; }
 		/// Puts a score on the board. Which place it took, from 0, or -1.
 		int Enter(int L, int Points, int Flames);
@@ -65,6 +67,8 @@ namespace Torch
 		std::function<void(const char*)> Host;             // "save", "quit", "fullscreen", "hush", "say:<voice>"
 		bool bKeys = false, bDesktop = false, bFullscreen = false;     // which controls to picture: keys or a finger
 		Page Open = Page::None;
+		int Today = 0;                                     // the date as 20270131, set by the host. 0: no daily run
+		bool bDaily = false;                               // this run is today's run
 		void Show(Page P);
 		const std::string& Focused() const { return Focus; }
 		/// An arrow key on a page.

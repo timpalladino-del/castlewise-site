@@ -160,6 +160,32 @@ static void Soak(int From, int To)
 	}
 }
 
+/// Roads that change: the same number gives the same road, another number another road, and every one of them can be run without a scratch.
+static void Woven(int From, int To)
+{
+	int Hits = 0, Events[3] = { 0, 0, 0 }; long long Least = 1LL << 60, Most = 0; for (int Seed = From; Seed <= To; ++Seed) for (int L : { LevelTheft, LevelSea, LevelDead })
+	{
+		Game G; G.Seed = static_cast<uint64_t>(Seed); AutoPilot A(Seed % 2 ? Road::Ocean : Road::Underworld); G.Begin(L); { Game H; H.Seed = G.Seed; H.Begin(L); bool bSame = H.Items.size() == G.Items.size(); for (size_t i = 0; bSame && i < H.Items.size(); ++i) bSame = H.Items[i].S == G.Items[i].S && H.Items[i].X == G.Items[i].X && H.Items[i].What == G.Items[i].What; CHECK(bSame, "seed %d gives two roads", Seed); H.Seed += 1; H.Begin(L); CHECK(H.Items.size() != G.Items.size() || !std::equal(H.Items.begin(), H.Items.end(), G.Items.begin(), [](const Item& X, const Item& Y) { return X.S == Y.S && X.X == Y.X; }), "seeds %d and %d give one road", Seed, Seed + 1); }
+		for (const auto& U : G.Surprises) ++Events[U.Big[0] == 'E' ? 0 : U.Big[0] == 'T' ? 1 : 2]; float T = 0.f, HitAt = 0.f; while (G.Now == State::Running && T < 90.f) { A.Drive(G, 1 / 60.f); const int Was = G.Tally.Hits; G.Tick(1 / 60.f); G.TakeEvents(); if (G.Tally.Hits > Was) HitAt = G.S; T += 1 / 60.f; }
+		CHECK(G.Now == State::Won, "seed %d: %s was not finished", Seed, Level(L).Name); CHECK(G.Tally.Hits == 0, "seed %d: %d hits in %s, the last at S %.0f", Seed, G.Tally.Hits, Level(L).Name, static_cast<double>(HitAt)); Hits += G.Tally.Hits; Least = std::min(Least, G.Tally.Total()); Most = std::max(Most, G.Tally.Total());
+	}
+	CHECK(Events[0] && Events[1] && Events[2], "surprises: %d %d %d", Events[0], Events[1], Events[2]); std::printf("woven %d to %d: %d hits, %s to %s points, surprises %d rain %d fury %d gift\n", From, To, Hits, std::to_string(Least).c_str(), std::to_string(Most).c_str(), Events[0], Events[1], Events[2]);
+}
+
+/// Today's run: offered once the first chapter is done, one road a day, and days in a row are counted right.
+static void Daily()
+{
+	Player P; auto Go = [&P](float S) { for (int i = 0; i < static_cast<int>(S * 60.f); ++i) P.Step(1 / 60.f, true); }; auto Tap = [&P](const char* Id) { for (const Hud::Button& B : P.Pages.Laid()) if (B.Id == Id) { const float X = B.X + B.W * .5f, Y = B.Y + B.H * .5f; P.Pages.PointerDown(P.G, X, Y); P.Pages.PointerUp(P.G, X, Y); return true; } return false; };
+	P.Pages.Today = 20270130; P.G.ToTitle(); Go(1.f); CHECK(!Tap("daily"), "today's run before the first chapter is done"); P.Pages.Chosen.Enter(LevelTheft, 1000, 1); size_t Road_ = 0; uint64_t Was = 0;
+	const int Days[6][2] = { { 20270130, 1 }, { 20270130, 1 }, { 20270131, 2 }, { 20270201, 3 }, { 20270203, 1 }, { 20280101, 1 } };
+	for (const auto& D : Days)
+	{
+		P.Pages.Today = D[0]; P.G.ToTitle(); Go(1.f); CHECK(Tap("daily") && P.G.Now == State::Running && P.Pages.bDaily, "today's run did not start"); CHECK(P.G.Seed == static_cast<uint64_t>(D[0]), "a road from another day"); if (Was == P.G.Seed) CHECK(Road_ == P.G.Items.size(), "one day, two roads"); Was = P.G.Seed; Road_ = P.G.Items.size();
+		AutoPilot A(P.G.Branch); for (int i = 0; i < 60 * 90 && P.G.Now == State::Running; ++i) { A.Drive(P.G, 1 / 60.f); P.Step(1 / 60.f, i % 9 == 0); } Go(3.f); CHECK(P.G.Now == State::Won && P.Pages.Chosen.Streak == D[1] && P.Pages.Chosen.Day == D[0], "%d: %d days in a row, not %d", D[0], P.Pages.Chosen.Streak, D[1]); CHECK(P.Pages.Chosen.DayBest == P.G.Tally.Total(), "%d: best today %d, this run %d", D[0], P.Pages.Chosen.DayBest, static_cast<int>(P.G.Tally.Total()));
+	}
+	Prefs Q; Q.Read(P.Pages.Chosen.Write()); CHECK(Q.Streak == 1 && Q.Day == 20280101 && Q.DayBest == P.Pages.Chosen.DayBest, "today is not remembered"); CHECK(Tap("restart") && P.Pages.bDaily && P.G.Seed == 20280101u, "again is another road"); P.G.ToTitle(); P.Pages.Show(Page::Map); Go(1.f); CHECK(Tap("go") && !P.Pages.bDaily && P.G.Seed != 20280101u, "the map starts today's run"); std::printf("today's run: counted right\n");
+}
+
 /// Where the eye and the runner go, for Tools/check_world.py
 static void PrintPath(Road B)
 {
@@ -171,6 +197,8 @@ int main(int N, char** V)
 	if (N == 3 && !std::strcmp(V[1], "path")) { PrintPath(std::strcmp(V[2], "ocean") ? Road::Underworld : Road::Ocean); return 0; }
 	{ std::ifstream F("Tools/advances.txt"); int f, c, M = 0; float w; while (F >> f >> c >> w) { Wide[static_cast<size_t>(f)][static_cast<size_t>(c)] = w; ++M; } CHECK(M > 150, "letter widths are missing"); }
 	if (N == 4 && !std::strcmp(V[1], "soak")) Soak(std::atoi(V[2]), std::atoi(V[3]));
+	else if (N == 2 && !std::strcmp(V[1], "daily")) Daily();
+	else if (N == 4 && !std::strcmp(V[1], "woven")) Woven(std::atoi(V[2]), std::atoi(V[3]));
 	else if (N == 2 && !std::strcmp(V[1], "ocean")) { WholeRun(Road::Ocean, 1 / 60.f); WholeRun(Road::Ocean, 1 / 30.f); WholeRun(Road::Ocean, 1 / 60.f, true); }
 	else if (N == 2 && !std::strcmp(V[1], "underworld")) { WholeRun(Road::Underworld, 1 / 60.f); WholeRun(Road::Underworld, 1 / 120.f); WholeRun(Road::Underworld, 1 / 60.f, true); }
 	else { Roads(); Mixing(); Falls(); Pausing(); Lessons(); Menus(); Lanes(); Scenery(); }

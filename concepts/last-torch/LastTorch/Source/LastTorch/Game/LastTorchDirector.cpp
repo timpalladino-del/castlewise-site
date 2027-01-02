@@ -297,8 +297,7 @@ void ALastTorchDirector::Tick(float DeltaSeconds)
 /// Plays by itself at a fixed 30 frames a second, however long each takes to draw, and saves every frame or only the chosen moments.
 void ALastTorchDirector::TickFilm()
 {
-	if (FScreenshotRequest::IsScreenshotRequested() && ++FilmStuck < 6000) { FPlatformProcess::Sleep(.01f); return; }      // the last picture has not been drawn yet: the screen may be asleep
-	FilmStuck = 0; if (FilmHold > 0) { FilmHold--; return; }                               // time for shaders and textures to arrive
+	if (FilmHold > 0) { FilmHold--; return; }                               // time for shaders and textures to arrive
 	if (bTimed)
 	{
 		const float Dt = GetWorld()->GetDeltaSeconds(); if (Game.Now == Torch::State::Title) Game.Journey(false); if (FilmFrame++ > 30) Times.Add(Dt); Step(FMath::Min(Dt, .1f)); if (FilmTime - FilmFrom < static_cast<float>(FilmFrames) / 30.f) return;
@@ -335,6 +334,7 @@ void ALastTorchDirector::TickFilm()
 
 void ALastTorchDirector::TickPages(float Seconds)
 {
+	if (FilmFrames == 0 && Pages.Today == 0) { const FDateTime Now = FDateTime::Now(); Pages.Today = Now.GetYear() * 10000 + Now.GetMonth() * 100 + Now.GetDay(); }
 	Game.Tick(Seconds); const std::vector<Torch::Event> E = Game.TakeEvents(); Fx.Tick(Game, E, Seconds); Pages.Tick(Game, E, Seconds); TickTracks(Seconds);
 }
 

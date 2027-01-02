@@ -86,6 +86,10 @@ namespace Torch
 		Glide X; int Lane = 0; float Y = 0.f; Road Branch = Road::Ocean; bool bChosen = false;
 		Score Tally; Notice Told, Caption; Popup Last; int Id = LevelTheft; bool bTutorial = false, bJourney = false; float Opening = 0.f, Checkpoint = 0.f; std::vector<Item> Items; std::vector<Brazier> Braziers; Hydra Boss;
 
+		/// 0: the road as the story first tells it. Anything else: a road of its own, the same every time for the same number.
+		uint64_t Seed = 0;
+		struct Surprise { Road On; float S; const char *Big, *Small; int Tone; bool bDone = false; }; std::vector<Surprise> Surprises;
+
 		// settings and lessons
 		bool bEasy = false, bLearning = false;
 		static constexpr float ReadyFor = 2.4f; float Ready = 0.f;         // counting 3, 2, 1 before the run goes on
@@ -140,6 +144,7 @@ namespace Torch
 
 	private:
 		void Place();
+		void Weave(Road R, float A, float B, Random& Dice, int Event);
 		void TickRun(float Dt);
 		void TickItems(float Dt);
 		void TickMoves(float Dt);
