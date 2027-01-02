@@ -200,6 +200,7 @@ namespace Torch
 		}
 		if (S > Course::MergeAt && Checkpoint < Course::MergeAt) { Checkpoint = Course::MergeAt; Flame = std::max(Flame, .6f); Events.push_back({ EventType::Save, "checkpoint", {}, 1.f }); }
 		if (bTutorial && S > 322.f) { Finish(); return; }
+		if (bJourney) Id = S > Course::MergeAt ? LevelHydra : S < Course::ForkAt + 9.f ? LevelTheft : Branch == Road::Underworld ? LevelDead : LevelSea;      // one chapter flows into the next
 		if (!bJourney && Id != LevelHydra && S > Level(Id).To) { Finish(); return; }
 		if (S > BossAt && Boss.Now == Hydra::Phase::Away) Boss.Start(*this);
 	}
