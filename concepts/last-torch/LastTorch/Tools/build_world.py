@@ -235,9 +235,9 @@ def step_roads():
 # ---- what stands about ----
 MARBLE, BRONZE, GOLD = np.array([.93, .88, .78]), np.array([.62, .38, .18]), np.array([1., .74, .26])
 def column(h=7., r=.55, broken=0.):
-    m = Mesh(); m.box((-r * 1.5, 0, -r * 1.5), (r * 1.5, .28, r * 1.5), 'Marble', MARBLE, .05); m.lathe([(r * 1.42, .28), (r * 1.48, .38), (r * 1.3, .52), (r * 1.18, .60)], 'Marble', MARBLE, 24); n = 48; y = np.linspace(.6, h - .7, 8); prof = [(r * (1.08 - .18 * t), yy) for t, yy in zip(np.linspace(0, 1, 8), y)]; a = np.linspace(0, 2 * np.pi, n + 1); cut = (.5 + .5 * np.sin(a * 2 + 1) * .7 + .3 * np.sin(a * 5)) * broken
+    m = Mesh(); m.box((-r * 1.5, 0, -r * 1.5), (r * 1.5, .28, r * 1.5), 'Marble', MARBLE, .05); m.lathe([(r * 1.42, .28), (r * 1.48, .38), (r * 1.3, .52), (r * 1.18, .60), (r * .9, .61)], 'Marble', MARBLE, 24); n = 48; y = np.linspace(.6, h - .7, 8); prof = [(r * (1.08 - .18 * t), yy) for t, yy in zip(np.linspace(0, 1, 8), y)]; a = np.linspace(0, 2 * np.pi, n + 1); jag = np.repeat(np.random.default_rng(3).normal(0, 1, (5, n // 4)), 4, 1); jag = (jag + np.roll(jag, 1, 1) + np.roll(jag, 2, 1)) / 3; jag = np.c_[jag, jag[:, :1]]; slope = lambda k, q: broken * (.52 + .40 * k * np.sin(a + 1.1) + q * .085 * jag[int(4 * k)]); cut = slope(1., 1.)      # snapped off at a slant, with a rough face
     G = np.array([[(rr * (1 - .075 * (i % 4 < 2)) * math.sin(t), yy - (cut[i] if k == 7 else 0), rr * (1 - .075 * (i % 4 < 2)) * math.cos(t)) for i, t in enumerate(a)] for k, (rr, yy) in enumerate(prof)]); m.grid(G, 'Marble', MARBLE, flip=True)
-    if broken: m.add(np.vstack([G[-1], [[0, y[-1] - broken * .6, 0]]]), [(i, i + 1, n + 1) for i in range(n)], 'Marble', MARBLE * .92); return m
+    if broken: rr = prof[-1][0]; m.grid(np.array([G[-1]] + [np.stack([rr * k * np.sin(a), y[-1] - slope(k, 1.1) * (1 if k else 0) - (broken * .52 if not k else 0), rr * k * np.cos(a)], -1) for k in (.78, .5, .26, .001)]), 'Marble', MARBLE * .90, flip=True); return m
     t = h - .7; m.lathe([(r * .92, t), (r * 1.05, t + .06), (r * .95, t + .12), (r * 1.3, t + .34), (r * 1.36, t + .42)], 'Marble', MARBLE, 24); m.box((-r * 1.42, t + .42, -r * 1.42), (r * 1.42, h, r * 1.42), 'Marble', MARBLE, .05); return m
 
 def leaves(m, P, N, size, cols, rng, droop=.3):

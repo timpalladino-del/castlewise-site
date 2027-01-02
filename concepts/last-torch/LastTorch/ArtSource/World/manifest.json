@@ -112,7 +112,7 @@
    "Bronze",
    "Gold"
   ],
-  "tris": 15776
+  "tris": 16160
  },
  "SM_Block_Cliffs": {
   "max": [
@@ -341,13 +341,13 @@
   "slots": [
    "Marble"
   ],
-  "tris": 1096
+  "tris": 1144
  },
  "SM_ColumnBroken": {
   "max": [
    82.5,
    82.5,
-   380.4
+   362.0
   ],
   "min": [
    -82.5,
@@ -357,7 +357,7 @@
   "slots": [
    "Marble"
   ],
-  "tris": 908
+  "tris": 1292
  },
  "SM_Coral": {
   "max": [
