@@ -42,10 +42,13 @@ def material(k, mood):
     if k == 'Land': s = n.nodes.new('ShaderNodeSeparateColor'); l(c, s.inputs[0]); r = mixc(n, boxmap(n, 'T_Cliff.jpg', 9), (.40, .34, .62, 1), s.outputs[1], 'MULTIPLY'); g = mixc(n, r, boxmap(n, 'T_Grass.jpg', 7), s.outputs[0]); l(mixc(n, g, s.outputs[2], .6, 'MULTIPLY'), p.inputs[0])
     elif k == 'Road': l(mixc(n, image(n, 'T_Road.jpg').outputs[0], c, 1., 'MULTIPLY'), p.inputs[0])
     elif k in ('Marble', 'Rock'): l(mixc(n, c, boxmap(n, 'T_Cliff.jpg', 3.5 if k == 'Marble' else 8), .5 if k == 'Marble' else 1., 'MULTIPLY'), p.inputs[0])
+    elif k == 'Plaster': l(mixc(n, c, boxmap(n, 'T_Marble.jpg', 6.), .22, 'MULTIPLY'), p.inputs[0])
     elif k in ('Gold', 'Bronze'): l(c, p.inputs[0]); p.inputs['Metallic'].default_value = .9; p.inputs['Roughness'].default_value = .35
     elif k in ('Glow', 'Glass'): l(c, p.inputs[0]); l(c, p.inputs['Emission Color']); p.inputs['Emission Strength'].default_value = 2.5 if k == 'Glow' else .8
     elif k == 'Sky': e = n.nodes.new('ShaderNodeEmission'); l(mixc(n, image(n, 'T_SkyGold.jpg').outputs[0], image(n, 'T_SkyStorm.jpg').outputs[0], mood), e.inputs[0]); l(e.outputs[0], n.nodes['Material Output'].inputs[0])
     elif k == 'Sea': s = n.nodes.new('ShaderNodeSeparateColor'); l(c, s.inputs[0]); w = mixc(n, (.01, .13, .20, 1), (.03, .48, .48, 1), s.outputs[1]); f = n.nodes.new('ShaderNodeMath'); f.operation = 'MULTIPLY'; fo = image(n, 'T_Sea_Foam.jpg', True); fs = n.nodes.new('ShaderNodeSeparateColor'); l(fo.outputs[0], fs.inputs[0]); l(fs.outputs[0], f.inputs[0]); l(s.outputs[0], f.inputs[1]); l(mixc(n, w, (.9, .97, 1, 1), f.outputs[0]), p.inputs[0]); p.inputs['Roughness'].default_value = .12; nm = n.nodes.new('ShaderNodeNormalMap'); nm.inputs[0].default_value = .45; l(image(n, 'T_Sea_Normal.jpg', True).outputs[0], nm.inputs[1]); l(nm.outputs[0], p.inputs['Normal'])
+    elif k == 'Window':      # lit behind her and a little way ahead, each pane in its own moment
+        s = n.nodes.new('ShaderNodeSeparateColor'); l(c, s.inputs[0]); g = n.nodes.new('ShaderNodeNewGeometry'); x = n.nodes.new('ShaderNodeSeparateXYZ'); l(g.outputs['Position'], x.inputs[0]); a = n.nodes.new('ShaderNodeMath'); a.operation = 'MULTIPLY_ADD'; l(s.outputs[0], a.inputs[0]); a.inputs[1].default_value = 34; l(x.outputs[0], a.inputs[2]); b = n.nodes.new('ShaderNodeMath'); b.operation = 'LESS_THAN'; l(a.outputs[0], b.inputs[0]); b.inputs[1].default_value = HERE[0] + 62; l(mixc(n, (.02, .04, .09, 1), (1., .55, .16, 1), b.outputs[0]), p.inputs[0]); l(mixc(n, (.01, .02, .05, 1), (1., .50, .13, 1), b.outputs[0]), p.inputs['Emission Color']); p.inputs['Emission Strength'].default_value = 1.9
     elif k == 'Feather': l(c, p.inputs[0]); l(c, p.inputs['Emission Color']); p.inputs['Emission Strength'].default_value = .45
     elif k == 'Wave': l(c, p.inputs[0]); p.inputs['Roughness'].default_value = .12
     elif k in ('Border', 'Mosaic', 'Shield'): l(mixc(n, image(n, f'T_{k}.jpg').outputs[0], c, 1., 'MULTIPLY'), p.inputs[0]); p.inputs['Roughness'].default_value = .35
@@ -53,9 +56,9 @@ def material(k, mood):
         e, t, x = (n.nodes.new('ShaderNode' + q) for q in ('Emission', 'BsdfTransparent', 'MixShader')); i = image(n, 'T_Mountains.png' if k == 'Far' else 'T_Falls.jpg'); l(mixc(n, i.outputs[0], (.62, .58, .66, 1) if k == 'Far' else (.9, .97, 1, 1), .45), e.inputs[0]); l(i.outputs[1] if k == 'Far' else i.outputs[0], x.inputs[0]); l(t.outputs[0], x.inputs[1]); l(e.outputs[0], x.inputs[2]); l(x.outputs[0], n.nodes['Material Output'].inputs[0])
     else: l(c, p.inputs[0])
     return m
-PBR = ('Goddess', 'Colossus', 'Temple', 'Olive', 'Boulder', 'Coral', 'Crystal', 'Dolphin', 'Fallen', 'Mast', 'DarkColumn', 'Garland', 'Yardarm', 'Lintel', 'Lion', 'Treasure', 'Seahorse', 'Tripod', 'Thunder', 'Amphora'); MESHES = {}
+PBR = ('Goddess', 'Colossus', 'Temple', 'Olive', 'Boulder', 'Coral', 'Crystal', 'Dolphin', 'Fallen', 'Mast', 'DarkColumn', 'Garland', 'Yardarm', 'Lintel', 'Lion', 'Treasure', 'Seahorse', 'Tripod', 'Thunder', 'Amphora'); MESHES = {}; HERE = [0.]
 def world(eye, mood, g):
-    MESHES.clear(); mats = {}; W = os.path.join(ART, 'Work')
+    MESHES.clear(); HERE[0] = float(g['heroat'][2]) if 'heroat' in g else 0.; mats = {}; W = os.path.join(ART, 'Work')
     def get(n):
         if n not in MESHES:
             d = np.load(os.path.join(W, f'mesh_SM_{n}.npz')); me = bpy.data.meshes.new(n); me.from_pydata(B(d['pos']).tolist(), [], d['tri'].tolist()); L = d['tri'].ravel(); me.uv_layers.new().data.foreach_set('uv', d['uv'][L].ravel()); me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER').data.foreach_set('color', np.c_[d['col'][L] ** 2.2 if n[:4] not in ('Land', 'Sea') else d['col'][L], np.ones(len(L))].astype(np.float32).ravel()); me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool)); me.polygons.foreach_set('material_index', d['mat'].astype(np.int32))

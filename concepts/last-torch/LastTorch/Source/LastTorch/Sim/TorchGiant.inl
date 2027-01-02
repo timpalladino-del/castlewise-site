@@ -1,0 +1,35 @@
+// Written by Tools/build_talos.py: the joints of Talos at rest, in metres.
+enum GiantJoint : size_t { GHips, GSpine, GChest, GNeck, GHead, GClavL, GPadL, GArmL, GForeL, GHandL, GFingL, GTipL, GThumbL, GThighL, GShinL, GFootL, GToeL, GClavR, GPadR, GArmR, GForeR, GHandR, GFingR, GTipR, GThumbR, GThighR, GShinR, GFootR, GToeR, GiantJoints };
+static const std::array<const char*, GiantJoints> GiantNames = { { "Hips", "Spine", "Chest", "Neck", "Head", "ClavL", "PadL", "ArmL", "ForeL", "HandL", "FingL", "TipL", "ThumbL", "ThighL", "ShinL", "FootL", "ToeL", "ClavR", "PadR", "ArmR", "ForeR", "HandR", "FingR", "TipR", "ThumbR", "ThighR", "ShinR", "FootR", "ToeR" } };
+static const std::array<int, GiantJoints> GiantParent = { { -1, 0, 1, 2, 3, 2, 5, 5, 7, 8, 9, 10, 9, 0, 13, 14, 15, 2, 17, 17, 19, 20, 21, 22, 21, 0, 25, 26, 27 } };
+static const std::array<Vec3, GiantJoints> GiantRest = { {
+	Vec3(0.0000f, 16.0500f, 0.0000f),
+	Vec3(0.0000f, 18.0000f, 0.0000f),
+	Vec3(0.0000f, 19.6500f, -0.1500f),
+	Vec3(0.0000f, 23.8500f, -0.1500f),
+	Vec3(0.0000f, 25.3500f, 0.3600f),
+	Vec3(-1.3500f, 22.9500f, -0.3600f),
+	Vec3(-3.4500f, 23.1000f, -0.4500f),
+	Vec3(-4.0500f, 22.2600f, -0.4200f),
+	Vec3(-7.7400f, 22.1100f, -0.3600f),
+	Vec3(-12.0600f, 21.8400f, 1.0800f),
+	Vec3(-13.5600f, 21.8400f, 1.5600f),
+	Vec3(-14.1900f, 21.4800f, 1.8000f),
+	Vec3(-12.8400f, 21.6600f, 2.1000f),
+	Vec3(-2.3400f, 15.1500f, 0.0000f),
+	Vec3(-3.1500f, 8.5500f, 0.2400f),
+	Vec3(-3.7500f, 2.0400f, -0.6600f),
+	Vec3(-4.2900f, 0.6600f, 1.2000f),
+	Vec3(1.3500f, 22.9500f, -0.3600f),
+	Vec3(3.4500f, 23.1000f, -0.4500f),
+	Vec3(4.0500f, 22.2600f, -0.4200f),
+	Vec3(7.7400f, 22.1100f, -0.3600f),
+	Vec3(12.0600f, 21.8400f, 1.0800f),
+	Vec3(13.5600f, 21.8400f, 1.5600f),
+	Vec3(14.1900f, 21.4800f, 1.8000f),
+	Vec3(12.8400f, 21.6600f, 2.1000f),
+	Vec3(2.3400f, 15.1500f, 0.0000f),
+	Vec3(3.1500f, 8.5500f, 0.2400f),
+	Vec3(3.7500f, 2.0400f, -0.6600f),
+	Vec3(4.2900f, 0.6600f, 1.2000f),
+} };

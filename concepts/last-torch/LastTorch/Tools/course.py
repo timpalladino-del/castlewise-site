@@ -28,10 +28,12 @@ SEGMENTS = {
     'Ocean': (380, mirrored(TURN, 380), [(0, 31), (18, 31), (170, 2.6), (300, 2.6), (380, 6)]),
     'Underworld': (380, mirrored([(a, -v) for a, v in TURN], 380), [(0, 31), (18, 31), (150, 9), (300, 7), (380, 6)]),
     'Causeway': (1000, [(0, 0), (120, 0), (260, 7), (420, -6), (600, 6), (760, -4), (880, 0), (960, 0)], [(0, 6), (880, 6), (960, 9)]),
+    # the long night: along the harbour of the village and out on the mole, far from the other roads, with the village on her left and the sea on her right
+    'Harbour': (1300, [(0, 0), (90, 0), (260, 8), (440, -7), (640, 6), (840, -6), (1030, 4), (1150, 0), (1300, 0)], [(0, 6), (200, 6.6), (420, 6), (700, 6.5), (980, 6), (1300, 6)]),
 }
 
 def build():
-    out = {}; start = {'Cliffs': (0., 0.)}
+    out = {}; start = {'Cliffs': (0., 0.), 'Harbour': (-1500., 250.)}
     for name, (L, hk, yk) in SEGMENTS.items():
         n = int(L / STEP) + 1; s = np.arange(n) * STEP; y = track(yk, s); fine = np.arange(int(L / .1) + 1) * .1; h = np.radians(track(hk, fine)); slope = np.gradient(track(yk, fine), .1); flat = np.sqrt(np.maximum(0, 1 - np.clip(slope, -.8, .8) ** 2))
         x0, z0 = start[name]; dx, dz = np.sin(h) * flat * .1, np.cos(h) * flat * .1

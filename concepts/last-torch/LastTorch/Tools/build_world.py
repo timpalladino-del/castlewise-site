@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = os.pat
 for d in (OUT, WORK, DATA): os.makedirs(d, exist_ok=True)
 manifest = {}; B = lambda v: np.c_[v[:, 2], -v[:, 0], v[:, 1]]; rgb = lambda h: np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)])
 sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
-C = course.build(); KEYS = ('Cliffs', 'Ocean', 'Underworld', 'Causeway'); FINE = {k: np.array([np.interp(np.arange(0, len(C[k]['pos']) - 1 + 1e-6, .1), np.arange(len(C[k]['pos'])), C[k]['pos'][:, j]) for j in range(3)]).T for k in KEYS}; TREE = {k: cKDTree(FINE[k][:, [0, 2]]) for k in KEYS}
+C = course.build(); KEYS = ('Cliffs', 'Ocean', 'Underworld', 'Causeway', 'Harbour'); FINE = {k: np.array([np.interp(np.arange(0, len(C[k]['pos']) - 1 + 1e-6, .1), np.arange(len(C[k]['pos'])), C[k]['pos'][:, j]) for j in range(3)]).T for k in KEYS}; TREE = {k: cKDTree(FINE[k][:, [0, 2]]) for k in KEYS}
 
 # ---------------------------------------------------------------- noise
 def noise(x, z, size, seed=0):
@@ -138,7 +138,7 @@ def export(name, m, smooth=42, weld=True, shade=None, part=False):
         # the world turned inside out? corners run the other way in game axes, so the way out is told by the finished triangles
         a = dim(P, T[:, ::-1], N, reach=shade[0], floor=shade[1]); K = K * (1 - shade[2] * (1 - a))[:, None]
     if part: np.savez(os.path.join(WORK, 'mesh_' + name + '.npz'), pos=P.astype(np.float32), tri=T.astype(np.int32), uv=U.astype(np.float32), col=K.astype(np.float32), mat=M.astype(np.int8), slots=m.mats, nor=N.astype(np.float32)); print(f'{name:20s}{len(T):8d} tris  (a part)', flush=True); return
-    slots = [x + '_Near' if x in ('Marble', 'Bronze', 'Gold', 'Glow', 'Glass', 'Leaf') + PAINTED and name.startswith(('SM_Low', 'SM_High', 'SM_Block', 'SM_Gate')) else x for x in m.mats]; me = bpy.data.meshes.new(name)
+    slots = [x + '_Near' if x in ('Marble', 'Bronze', 'Gold', 'Glow', 'Glass', 'Leaf') + PAINTED + (('Wood', 'Window') if 'Harbour' in name else ()) and name.startswith(('SM_Low', 'SM_High', 'SM_Block', 'SM_Gate')) else x for x in m.mats]; me = bpy.data.meshes.new(name)
     if weld and np.isnan(N).all():                                   # join what touches, so light runs smoothly over it
         key = np.round(np.c_[P / 1e-3, U / 1e-3, K / .01]).astype(np.int64); _, i, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); P, U, K, N, T = P[i], U[i], K[i], N[i], inv[T]
     ok = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2]); T, M = T[ok], M[ok]; np.savez(os.path.join(WORK, 'mesh_' + name + '.npz'), pos=P.astype(np.float32), tri=T.astype(np.int32), uv=U.astype(np.float32), col=K.astype(np.float32), mat=M.astype(np.int8), slots=slots, nor=N.astype(np.float32))
@@ -195,23 +195,23 @@ def step_sea():
     q = np.concatenate([scatter(want, (-520, 760, -300, 2100), (4.5, 7., 12., 45.), rng), np.array([(30 + r * math.cos(a), 900 + r * math.sin(a)) for r in (1500, 1900, 2600, 3600, 5200, 8000) for a in np.arange(0, 6.28, .1)])]); h = land(q[:, 0], q[:, 1])[0]; T = Delaunay(q).simplices; keep = h[T].min(1) < 2.5; T = T[keep]
     a, b, c = q[T[:, 0]], q[T[:, 1]], q[T[:, 2]]; f = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) > 0; T[f] = T[f][:, ::-1]; dp = pt.query(q)[0]; foam = np.maximum(sm(-4.5, -.4, h), .55 * sm(6.5, 3.5, dp)); m = Mesh(); m.add(np.c_[q[:, 0], np.zeros(len(q)), q[:, 1]], T, 'Sea', np.c_[foam, np.maximum(sm(-13, -3, h), .5 * sm(22, 6, dp)), np.ones(len(q))], q / 9, (0, 1, 0)); export('SM_Sea', m)
 
-TINT = {'Cliffs': (1, 1, 1), 'Ocean': (.86, 1, 1), 'Underworld': (.66, .64, .80), 'Causeway': (.86, .90, .96)}
+TINT = {'Cliffs': (1, 1, 1), 'Ocean': (.86, 1, 1), 'Underworld': (.66, .64, .80), 'Causeway': (.86, .90, .96), 'Harbour': (1.02, .96, .90)}
 def step_roads():
-    for name in KEYS:
+    for name in os.environ.get('ROADS', '').split() or KEYS:
         c = C[name]; L = (len(c['pos']) - 1) * course.STEP; s = np.arange(0, L + .01, 1.); P = np.array([np.interp(s, np.arange(len(c['pos'])) * course.STEP, c['pos'][:, k]) for k in range(3)]).T; h = np.interp(s, np.arange(len(c['pos'])) * course.STEP, c['heading']); R = np.c_[np.cos(h), 0 * h, -np.sin(h)]; t = np.array(TINT[name]); rng = np.random.default_rng(5); m = Mesh()
         prof = np.array([(-4.45, .02), (-3.80, .025), (-3, .03), (-1.1, .05), (1.1, .05), (3, .03), (3.80, .025), (4.45, .02)]); worn = lambda q, sg: .35 + .65 * sm(-.45, -.1, noise(q, q * 0 + 7 * sg, 11, 44)); G = P[:, None] + R[:, None] * prof[None, :, :1] + np.array([0, 1, 0]) * prof[None, :, 1:]; shade = .93 + .07 * noise(s[:, None] + 0 * prof[:, 0], prof[:, 0][None] * 3 + 0 * s[:, None], 9, 3); fade = (sm(8, 60, s) * (1 - sm(L - 75, L - 8, s)))[:, None, None] if name in ('Ocean', 'Underworld') else 1.; both = {'Ocean': 'Underworld', 'Underworld': 'Ocean'}.get(name)
         if name == 'Ocean': d_, y_, a_ = near(both, G[..., 0].ravel(), G[..., 2].ravel()); hi = (d_ < 4.6) & (a_ < 120) & (G[..., 1].ravel() > y_ + .04); G[..., 1] = np.where(hi, (G[..., 1].ravel() + y_) / 2 + .01, G[..., 1].ravel()).reshape(G.shape[:2])
         cut = s[(s > L / 2) & (near(both, P[:, 0], P[:, 2])[0] < 10.)][0] if both else 1e9        # from here the two roads grow together; this piece is only shown to who came this way
         G[..., 1] -= (.02 * (1 - fade[..., 0]) if name == 'Underworld' else 0); edge = np.array([.55, .86, 1, 1, 1, 1, .86, .55])[None]; KK = np.broadcast_to((shade * edge)[..., None] * (1 - fade + t * fade + (np.array(TINT['Causeway']) - 1) * (sm(L - 75, L - 8, s)[:, None, None] if both else 0)), G.shape); UV = np.stack([np.broadcast_to(prof[:, 0] / 6.6, G.shape[:2]), np.broadcast_to(s[:, None] / 6.6, G.shape[:2])], -1); m.grid(G[:, 1:7], 'Road', KK[:, 1:7], UV[:, 1:7])
         for sg, c0, c1 in ((-1, 0, 1), (1, 7, 6)): bu = np.stack([np.stack([s / 3.47 * sg, 0 * s + .996], -1), np.stack([s / 3.47 * sg, 0 * s + .004], -1)], 1); e_ = np.stack([G[:, c0], G[:, c1]], 1); m.grid(e_, 'Border', np.stack([KK[:, c0] * 1.25, KK[:, c1] * 1.12], 1), bu, flip=sg > 0)
-        for c_s in {'Cliffs': (17, 148, 272, 372), 'Ocean': (62, 180, 262), 'Underworld': (62, 205), 'Causeway': (26, 132, 300, 470, 640, 800, 930, 966)}[name]:
+        for c_s in {'Cliffs': (17, 148, 272, 372), 'Ocean': (62, 180, 262), 'Underworld': (62, 205), 'Causeway': (26, 132, 300, 470, 640, 800, 930, 966), 'Harbour': (30, 160, 420, 700, 980, 1180, 1284)}[name]:
             rr, aa = np.meshgrid(np.r_[.001, .8, 1.6, 2.4, 3.05], np.linspace(0, 2 * np.pi, 49), indexing='ij'); off, along = rr * np.sin(aa), c_s + rr * np.cos(aa); q = np.array([np.interp(along, s, P[:, k]) for k in range(3)]).transpose(1, 2, 0); hh = np.interp(along, s, h); yy = np.interp(off, prof[:, 0], prof[:, 1]); D = q + np.stack([np.cos(hh) * off, yy + .014, -np.sin(hh) * off], -1); m.grid(D, 'Mosaic', np.broadcast_to(np.interp(c_s, s, fade.ravel() if np.ndim(fade) else 0 * s)[..., None] * (t - 1) + 1, 3), np.stack([.5 + .4915 * rr / 3.05 * np.sin(aa), .5 + .4915 * rr / 3.05 * np.cos(aa)], -1), away=D.mean((0, 1)) - [0, 5, 0])
         for sg in (-1, 1):                                          # kerb stones, each a little different, a few missing on the land roads
             a = 0.
             while a < L - 1.5:
                 n = rng.uniform(1.3, 2.3); b = min(L, a + n); mid = (a + b) / 2
                 kp = np.array([np.interp(mid, s, P[:, 0]) + math.cos(np.interp(mid, s, h)) * sg * 4.68, np.interp(mid, s, P[:, 2]) - math.sin(np.interp(mid, s, h)) * sg * 4.68]); other = min(TREE[q].query(kp)[0] for q in KEYS if q != name)
-                if other > 5.0 and (name in ('Ocean', 'Causeway') or rng.random() > .18):
+                if other > 5.0 and (name in ('Ocean', 'Causeway', 'Harbour') or rng.random() > .18):
                     q = np.array([np.interp(mid, s, P[:, k]) for k in range(3)]); hh = np.interp(mid, s, h); st = Mesh().box((-.34, -.5, -n / 2 + .03), (.34, .24 + rng.uniform(-.06, .08), n / 2 - .03), 'Marble', np.array([.93, .89, .80]) * (t + (np.array(TINT['Causeway']) - t) * (sm(L - 75, L - 8, mid) if both else 0)) * rng.uniform(.86, 1.05), .07); m.put(st, q + np.array([math.cos(hh), 0, -math.sin(hh)]) * sg * (4.68 + rng.uniform(-.04, .07)), hh + rng.uniform(-.03, .03), roll=rng.uniform(-.04, .04), pitch=-math.asin(np.clip(np.interp(mid, np.arange(len(c['slope'])) * course.STEP, c['slope']), -.6, .6)))
                 a = b
         if name in ('Ocean', 'Causeway'):                            # a stone viaduct with round arches, down into the sea
@@ -443,7 +443,7 @@ def loose(name, H, names):
     K[:, 2] = np.clip(.5 + .9 * x / 1.0 + .25 * (y - .9) + .5 * z, 0, 1); print(name, 'loose', (K[:, :2] > .3).sum(0)); return K
 
 def step_figures():
-    for name in ('Hero', 'Hydra', 'Griffin'):
+    for name in ('Hero', 'Hydra', 'Griffin', 'Talos'):
         H = dict(np.load(os.path.join(WORK, name + '.npz'))); _, first, same = np.unique(np.round(H['pos'] / 1e-4).astype(np.int64), axis=0, return_index=True, return_inverse=True); H.update({k: H[k][first] for k in ('pos', 'bone', 'weight')}, tri=same.ravel()[H['tri']]); flat_ = (H['tri'][:, 0] == H['tri'][:, 1]) | (H['tri'][:, 1] == H['tri'][:, 2]) | (H['tri'][:, 0] == H['tri'][:, 2]); H['uv'] = H['uv'].reshape(-1, 3, 2)[~flat_]; H['tri'] = H['tri'][~flat_]; scene(cm=True); v = B(H['pos'].astype(float)) * 100; J = B(H['joints'].astype(float)) * 100; names = [str(x) for x in H['names']]; parent = [int(p) for p in H['parent']]
         me = bpy.data.meshes.new('SK_' + name); me.from_pydata(v.tolist(), [], H['tri'].tolist()); me.uv_layers.new(name='UVMap').data.foreach_set('uv', H['uv'].reshape(-1)); me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool)); me.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER').data.foreach_set('color', np.c_[loose(name, H, names), np.ones(len(v))][H['tri'].ravel()].astype(np.float32).ravel()); me.materials.append(bpy.data.materials.new(name)); me.update()
         ob = bpy.data.objects.new('SK_' + name, me); bpy.context.scene.collection.objects.link(ob); ad = bpy.data.armatures.new('Rig'); ao = bpy.data.objects.new('Rig', ad); bpy.context.scene.collection.objects.link(ao); bpy.context.view_layer.objects.active = ao; ao.select_set(True); bpy.ops.object.mode_set(mode='EDIT')
@@ -507,6 +507,208 @@ def step_textures():
     v, w = np.mgrid[0:64, 0:128]; e = 90 - (v + .5) / 64 * 180; k = lambda a, b: np.clip((e - a) / (b - a), 0, 1)[..., None]; C_ = np.array([.62, .52, .44]) * (1 - k(-25, 2)) + k(-25, 2) * (np.array([1.15, .98, .84]) * (1 - k(5, 60)) + np.array([.78, .88, 1.12]) * k(5, 60)); m_ = C_.max(2); ex = np.ceil(np.log2(m_)).astype(int); rgbe = np.dstack([np.clip(C_ / 2. ** ex[..., None] * 256, 0, 255), ex + 128]).astype(np.uint8)
     with open(os.path.join(OUT, 'T_Ambient.hdr'), 'wb') as f: f.write(b'#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 64 +X 128\n' + rgbe.tobytes())
     print('textures done')
+
+# ---------------------------------------------------------------- the harbour of the long night
+WHITE, TILE, STONE, WOODS = np.array([.95, .92, .86]), np.array([.72, .33, .19]), np.array([.66, .60, .52]), [np.array(c) for c in ((.16, .36, .56), (.20, .46, .44), (.62, .22, .16), (.30, .40, .22), (.66, .46, .20))]
+def harbour(s, o, y=None):
+    """A point s metres along the harbour road and o metres to its right (the sea), and the heading there."""
+    c = C['Harbour']; n = np.arange(len(c['pos'])) * course.STEP; s, o = np.broadcast_arrays(np.asarray(s, float), np.asarray(o, float)); q = np.clip(s, 0, n[-1]); p = [np.interp(q, n, c['pos'][:, k]) for k in range(3)]; h = np.interp(q, n, c['heading']); e = s - q
+    return np.stack([p[0] + np.cos(h) * o + np.sin(h) * e, p[1] if y is None else np.broadcast_to(y, s.shape), p[2] - np.sin(h) * o + np.cos(h) * e], -1), h
+def slope_up(s, o):
+    """How high the village ground lies above the road: a broad quay, then terraces one behind the other, and the bare hill behind them."""
+    o = -np.asarray(o, float); s = np.asarray(s, float); n = 6 * noise(s, o, 90, 61); t = np.maximum(0, o - 17.5 + 2.2 * noise(s, o * 0, 40, 62)); k = np.floor(t / 11.5); f = t / 11.5 - k; step = 3.3 * (k + sm(0, .10, f)) * (t > 0); hill = 27 * sm(60, 150, o + n) + 62 * sm(110, 300, o + n * 3) * (.45 + .75 * ridge(s, o, 170, 63)); h = np.where(k < 5, step, 3.3 * 5 + 3.3 * sm(0, .1, t / 11.5 - 5)) + hill
+    far = 1 - sm(330, 470, o + 3 * n); reach = 1 - sm(1085, 1150, s + .10 * o + 1.5 * n); back = sm(-330, -150, s - .2 * o + 2 * n); return (h + .0) * np.minimum(far, back) , np.minimum(np.minimum(far, reach), back)
+def step_harbour():
+    rng = np.random.default_rng(41); S = np.arange(-340, 1221, 4.); E = np.r_[-4.6, -7., -10, -13, -16, np.arange(-17, -78, -1.25), np.arange(-80, -130, -4), np.arange(-134, -240, -9), np.arange(-250, -520, -22)]; s, o = np.meshgrid(S, E, indexing='ij'); up, on = slope_up(s, o); P, h = harbour(s, o); base = P[..., 1]
+    lift = np.where(o > -16.5, np.maximum(0, 0 * o), up); y = (base - .16 + lift) ; y = y * on + (-12.) * (1 - on); y += np.where(o < -60, 1.6 * fbm(P[..., 0], P[..., 2], 24, 64) * on, 0); P[..., 1] = y; gs, go = np.gradient(P, axis=0), np.gradient(P, axis=1); N = np.cross(go, gs); N /= np.maximum(1e-9, np.linalg.norm(N, axis=-1, keepdims=True)); N *= np.sign(N[..., 1:2] + 1e-9); flat = sm(.72, .90, N[..., 1]); paved = sm(-19, -14, o); dirt = sm(.05, .45, fbm(P[..., 0], P[..., 2], 15, 65)) * .8; grass = flat * (1 - np.clip(dirt + paved, 0, 1)) * sm(1., 3.5, y) * sm(-19, -24, o); shade = np.clip(.80 + .16 * sm(6, 40, y) + .08 * noise(P[..., 0], P[..., 2], 26, 66), 0, 1) * (1 - .35 * (1 - flat))
+    K = np.stack([grass, 0 * grass, shade], -1)
+    for i in range(0, len(S) - 1, 60): j = slice(i, i + 61); m = Mesh(); m.grid(P[j], 'Land', K[j], np.stack([P[j][..., 0], P[j][..., 2]], -1) / 7); m.N[-1] = N[j].reshape(-1, 3); export(f'SM_Land_H{i // 60}', m, 70)
+    # the quay: flagstones beside the road on the village side, a wall down into the sea on the other, and the mole with sea on both sides and a round end
+    m = Mesh(); q = np.arange(-40, 1301, 2.); c0 = np.array(TINT['Harbour']); prof = [(4.5, .03), (5.5, .03)]
+    def strip(off, mat, col, uv=6.6, ss=q): G = np.stack([harbour(ss, a)[0] + [0, b, 0] for a, b in off], 1); run = np.r_[0, np.cumsum(np.linalg.norm(np.diff(np.array(off), axis=0), axis=1))]; m.grid(G, mat, np.asarray(col) * (.93 + .07 * noise(ss[:, None], run[None] * 2, 9, 3))[..., None], np.stack([np.broadcast_to(run / uv, G.shape[:2]), np.broadcast_to(ss[:, None] / uv, G.shape[:2])], -1), away=harbour(ss, 0)[0].mean(0) - [0, 300, 0] if mat == 'Road' else None)
+    strip([(-4.9, .01), (-8, .0), (-12, -.02), (-17.6, -.04)], 'Road', c0 * .90, ss=q[q <= 1112]); strip([(4.9, .01), (5.6, .01)], 'Road', c0 * .9); far = q[q >= 1090]
+    for sg, qq in ((1, q), (-1, far)):
+        for z_ in np.arange(qq[0], qq[-1] - .1, 2.):                 # big coping stones along the edge
+            p, h_ = harbour(z_ + 1, sg * 6.0); m.put(Mesh().box((-.48, -.55, -.97), (.48, .16 + rng.uniform(-.03, .03), .97), 'Marble', STONE * rng.uniform(1.02, 1.25), .07), p, float(h_), roll=rng.uniform(-.015, .015))
+        for a, b, tn in (((6.34, -.4), (6.62, -2.9), 1.), ((6.62, -2.9), (6.9, -5.6), .80), ((6.9, -5.6), (7.5, -13.), .55)): G = np.stack([harbour(qq, sg * r)[0] + [0, v, 0] for r, v in (a, b)], 1); m.grid(G, 'Rock', np.array([.92, .88, .82]) * tn, away=harbour(qq, 0)[0].mean(0))
+        for z_ in np.arange(qq[0] + 9, qq[-1], 18.):                 # buttresses, and iron rings for the boats
+            p, h_ = harbour(z_, sg * 6.95); m.put(Mesh().box((-.55, -13, -.8), (.45, -.9, .8), 'Rock', np.array([.86, .82, .76]), .12), p, float(h_)); p, h_ = harbour(z_ + 4, sg * 6.62); m.put(Mesh().lathe([(.20, -.03), (.25, 0), (.20, .03), (.17, 0), (.20, -.03)], 'Bronze', BRONZE, 14), p + [0, -1.5, 0], float(h_), roll=math.pi / 2)
+    p, h_ = harbour(1300, 0); R0 = 15.; centre = p + [0, 0, 12.5]; m.lathe([(R0, -13), (R0 - .5, -.5)], 'Rock', np.array([.9, .86, .80]), 56, at=centre); m.lathe([(R0 - .1, -.5), (R0 - .1, .14), (R0 - 1., .16)], 'Marble', STONE * 1.15, 56, at=centre)
+    a, r = np.meshgrid(np.linspace(0, 2 * np.pi, 57), np.r_[.01, 4, 8, 11, R0 - .9], indexing='ij'); G = centre + np.stack([r * np.sin(a), 0 * r + .015, r * np.cos(a)], -1); m.grid(G, 'Road', c0 * .95, G[..., [0, 2]] / 6.6, away=centre - [0, 9, 0])
+    V, T, U, KK, M_, NN = m.done(); z = V[T].mean(1)[:, 2]
+    for i, lo in enumerate(np.arange(150, 1640, 170.)):
+        o_ = Mesh(); on_ = (z >= lo) & (z < lo + 170)
+        for j, mt in enumerate(m.mats):
+            tt = T[on_ & (M_ == j)]
+            if len(tt): u_, inv = np.unique(tt, return_inverse=True); o_.add(V[u_], inv.reshape(-1, 3), mt, KK[u_], U[u_])
+        if o_.n: export(f'SM_Road_Quay_{i}', o_, 50)
+    # foam and green shallows along the stones, laid over the wide sea
+    m = Mesh(); off = np.array([6.2, 8, 10.5, 14, 20, 32, 48]); f = np.array([1., .7, .34, .12, 0, 0, 0]); g = np.array([.95, .8, .6, .42, .26, .08, 0.])
+    for sg, qq in ((1, np.arange(-60, 1290, 3.)), (-1, np.arange(1096, 1290, 3.))): G = np.stack([harbour(qq, sg * r_, .05)[0] for r_ in off], 1); m.grid(G, 'Sea', np.broadcast_to(np.stack([f, g, 0 * f + 1], -1), G.shape), G[..., [0, 2]] / 9, away=G.mean((0, 1)) - [0, 50, 0])
+    a, r = np.meshgrid(np.linspace(-.2, math.pi + .2, 40), off + 8.3, indexing='ij'); G = centre * [1, 0, 1] + np.stack([r * np.cos(a), 0 * r + .05, r * np.sin(a)], -1); m.grid(G, 'Sea', np.broadcast_to(np.stack([f, g, 0 * f + 1], -1), G.shape), G[..., [0, 2]] / 9, away=G.mean((0, 1)) - [0, 50, 0]); m.N = [np.broadcast_to((0., 1., 0.), v.shape).copy() for v in m.P]; export('SM_Sea_Harbour', m, 180)
+
+def house(k):
+    """Five houses with their fronts to +x, the street running along z. Window panes carry a number of their own in the colour, so that they light up one after another."""
+    rng = np.random.default_rng(70 + k); m = Mesh(); Q = math.pi / 2
+    wood = WOODS[k]; wall = [WHITE, WHITE * [1, .99, .97], WHITE * [1., .90, .74], WHITE * [.98, .95, .90], WHITE * [1., .84, .76]][k]
+    def arch(w, h, n=10): a = np.linspace(0, math.pi, n + 1); r = w / 2; return np.r_[[(-r, 0)], np.c_[-r * np.cos(a), h - r + r * np.sin(a)], [(r, 0)]]
+    def face(o, pts, x, mat, col, uv=None): c = pts.mean(0); o.add(np.r_[[(x, c[1], c[0])], np.c_[np.full(len(pts), x), pts[:, 1], pts[:, 0]]], [(0, i + 1, i + 2) for i in range(len(pts) - 1)] + [(0, len(pts), 1)], mat, col, N=(1, 0, 0))
+    def trim(o, pts, x0, x1, t, mat, col):                            # a band round an opening
+        c = np.array([0, pts[:, 1].max() * .5]); d = pts - c; d /= np.linalg.norm(d, axis=1, keepdims=True); q = pts + d * t; G = np.array([[(x0, a[1], a[0]), (x1, a[1], a[0]), (x1, b[1], b[0]), (x0, b[1], b[0])] for a, b in zip(pts, q)]); o.grid(G, mat, col)
+    def window(w=.95, h=1.35, shut=True, box=False, round_=False):
+        o = Mesh(); pts = arch(w, h) if round_ else np.array([(-w / 2, 0), (-w / 2, h), (w / 2, h), (w / 2, 0)]); face(o, pts, .025, 'Window', (rng.random(), rng.random(), .0)); trim(o, pts, 0, .10, .10, 'Plaster', STONE * 1.25); o.box((0, -.13, -w / 2 - .16), (.20, -.01, w / 2 + .16), 'Plaster', STONE * 1.3, .02)
+        o.box((.02, 0, -.025), (.07, h, .025), 'Wood', wood * .8, 0); [o.box((.02, y - .02, -w / 2), (.065, y + .02, w / 2), 'Wood', wood * .8, 0) for y in (h * .38, h * .72)]
+        if shut:
+            for sg in (-1, 1):
+                z0 = sg * (w / 2 + .08 + w * .26); o.box((.01, .0, z0 - w * .26), (.06, h, z0 + w * .26), 'Wood', wood, .015); [o.box((.06, y, z0 - w * .20), (.085, y + .055, z0 + w * .20), 'Wood', wood * 1.18, 0) for y in np.arange(.08, h - .1, .15)]
+        if box: o.box((.12, -.30, -w / 2), (.40, -.06, w / 2), 'Wood', (.42, .22, .12), .02); n = 34; leaves(o, np.c_[rng.uniform(.14, .42, n), rng.uniform(-.10, .14, n), rng.uniform(-w / 2, w / 2, n)], np.tile([.6, .8, 0], (n, 1)), .17, [np.array((.95, .25, .45) if rng.random() < .5 else (.28, .50, .18)) * rng.uniform(.8, 1.2) for _ in range(n)], rng)
+        return o
+    def door(w=1.25, h=2.4):
+        o = Mesh(); pts = arch(w, h); face(o, pts, .03, 'Wood', wood * .9); trim(o, pts, 0, .14, .16, 'Plaster', STONE * 1.3); [o.box((.03, .05, z - .012), (.055, h - .35 * abs(z) * 2 / w - .1, z + .012), 'Wood', wood * .55, 0) for z in np.linspace(-w / 2 + .2, w / 2 - .2, 4)]; [o.box((.03, y, -w / 2), (.07, y + .09, w / 2), 'Bronze', BRONZE * .8, 0) for y in (.5, 1.5)]; o.box((-.1, -.02, -w / 2 - .3), (.55, .16, w / 2 + .3), 'Plaster', STONE * 1.2, .03); o.box((-.1, -.16, -w / 2 - .5), (.95, .07, w / 2 + .5), 'Plaster', STONE * 1.1, .03); return o
+    def lamp(): o = Mesh(); o.box((0, -.03, -.03), (.42, .03, .03), 'Bronze', BRONZE * .7, 0); o.lathe([(.02, .02), (.13, -.06), (.15, -.09), (.02, -.09)], 'Bronze', BRONZE * .8, 8, at=(.38, 0, 0)); o.lathe([(.09, -.10), (.12, -.20), (.08, -.36), (.01, -.38)], 'Window', (rng.random(), rng.random(), 1.), 8, at=(.38, 0, 0)); return o
+    def roof(x0, x1, z0, z1, y, rise, over=.38):                      # ridge along z, rows of round tiles
+        mid = (x0 + x1) / 2; n = int((z1 - z0 + 2 * over) / .36); zz = np.linspace(z0 - over, z1 + over, n * 3 + 1); bump = .075 * np.abs(np.sin(np.pi * np.arange(n * 3 + 1) / 3)); rows = 7
+        for sg, xe in ((-1, x0 - over), (1, x1 + over)):
+            G, K = [], []
+            for r in range(rows):
+                for e in (0, 1): t = (r + e) / rows; x = mid + (xe - mid) * t; yy = y + rise * (1 - t) - (over * rise / (x1 - x0) * 2) * t + .05 * e; G.append(np.c_[np.full(len(zz), x), yy + bump, zz]); K.append(TILE * (.86 + .22 * np.repeat(np.random.default_rng(r * 7 + k).random(n + 1), 3)[:len(zz)])[:, None] * (1. if e else .72))
+            m.grid(np.array(G), 'Plaster', np.array(K), away=np.array([mid, y - 9, (z0 + z1) / 2]))
+            m.box((min(xe, xe - sg * .10), y - over * rise / (x1 - x0) * 2 - .07, z0 - over), (max(xe, xe - sg * .10), y - over * rise / (x1 - x0) * 2 + .05, z1 + over), 'Wood', (.40, .24, .14), 0)
+        for z_ in np.arange(z0 - over, z1 + over - .2, .40): m.put(Mesh().lathe([(.13, -.21), (.15, .21)], 'Plaster', TILE * rng.uniform(.8, 1.1), 8, axis='x'), (mid, y + rise + .04, z_ + .2), Q)
+        for z_, sg in ((z0, -1), (z1, 1)): m.add([(x0, y - .02, z_), (x1, y - .02, z_), (mid, y + rise, z_)], [(0, 1, 2)], 'Plaster', wall, N=(0, 0, sg))
+    def body(x0, x1, z0, z1, y, h, foot=True): m.box((x0, y, z0), (x1, y + h, z1), 'Plaster', wall * rng.uniform(.97, 1.02), .06); foot and m.box((x0 - .08, y - 1.2, z0 - .08), (x1 + .08, y + .55, z1 + .08), 'Plaster', STONE * 1.05, .05)
+    def flat(x0, x1, z0, z1, y): [m.box(a, b, 'Plaster', wall * 1.02, .05) for a, b in (((x1 - .22, y, z0), (x1, y + .55, z1)), ((x0, y, z0), (x0 + .22, y + .55, z1)), ((x0 + .20, y, z0), (x1 - .20, y + .548, z0 + .22)), ((x0 + .20, y, z1 - .22), (x1 - .20, y + .548, z1)))]
+    F = lambda o, y, z, x=0.: m.put(o, (x, y, z)); A = lambda o, y, x, z: m.put(o, (x, y, z), Q)      # on the front; on the side that she sees as she comes
+    def pergola(x0, x1, z0, z1, y, h=2.3):
+        for z_ in np.linspace(z0, z1, 3): m.box((x1 - .09, y, z_ - .09), (x1 + .09, y + h, z_ + .09), 'Wood', (.44, .28, .16), .02)
+        for z_ in np.arange(z0 - .2, z1 + .3, .45): m.box((x0, y + h, z_ - .05), (x1 + .35, y + h + .12, z_ + .05), 'Wood', (.48, .31, .18), 0)
+        n = 260; leaves(m, np.c_[rng.uniform(x0, x1 + .4, n), y + h + rng.uniform(-.25, .32, n), rng.uniform(z0 - .3, z1 + .3, n)], np.tile([.2, 1., 0], (n, 1)), .36, [np.array((.66, .20, .62) if rng.random() < .34 else (.24, .44, .15)) * rng.uniform(.7, 1.25) for _ in range(n)], rng)
+        for z_ in np.linspace(z0 + .6, z1 - .6, 3): m.lathe([(.01, .16), (.11, .08), (.13, 0), (.09, -.12), (.01, -.14)], 'Window', (rng.random(), rng.random(), 1.), 8, at=((x0 + x1) / 2 + .2, y + h - .32, z_))
+    if k == 0:                                                       # two floors under a tiled roof, a balcony over the door
+        body(-6.4, 0, -4, 4, 0, 6.1); roof(-6.4, 0, -4, 4, 6.1, 1.75); F(door(), 0, 1.2); F(window(box=True), .95, -1.7); [F(window(round_=True, shut=False, h=2.2, w=1.1), 3.25, 1.2), F(window(box=True), 3.6, -1.9)]; F(lamp(), 2.95, .1)
+        m.box((0, 3.0, -.3), (1.25, 3.2, 2.7), 'Plaster', STONE * 1.25, .04); [m.box((.06 + .9 * i, 2.55, z_ - .1), (.36 + .5 * i, 3.0, z_ + .1), 'Wood', (.40, .24, .14), 0) for i in (0,) for z_ in (0., 2.4)]
+        for a, b in [((1.2, z_), (1.2, z_)) for z_ in np.linspace(-.25, 2.65, 13)] + [((x_, e), (x_, e)) for x_ in (.3, .75) for e in (-.25, 2.65)]: m.box((a[0] - .018, 3.2, a[1] - .018), (a[0] + .018, 4.05, a[1] + .018), 'Bronze', BRONZE * .55, 0)
+        for lo, hi in (((1.17, 4.03, -.3), (1.24, 4.10, 2.7)), ((0, 4.03, -.29), (1.2, 4.10, -.22)), ((0, 4.03, 2.62), (1.2, 4.10, 2.69))): m.box(lo, hi, 'Bronze', BRONZE * .6, 0)
+        [A(window(box=i == 1), y_, x_, -4) for i, (x_, y_) in enumerate(((-1.7, 1.0), (-1.7, 3.7), (-4.4, 3.7)))]; m.box((-5.2, 6.3, 1.5), (-4.5, 8.7, 2.3), 'Plaster', wall, .05)
+    elif k == 1:                                                     # white cubes and a blue dome
+        body(-7, 0, -4.4, 4.4, 0, 4.3); flat(-7, 0, -4.4, 4.4, 4.3); body(-6.6, -1.4, -3.9, 1.0, 4.3, 3.4, False); dome = np.array([.14, .34, .62]); m.lathe([(2.35, 7.6), (2.35, 8.0), (2.45, 8.06), (2.45, 8.16), (2.3, 8.2)], 'Plaster', wall, 28, at=(-4, 0, -1.45)); a = np.linspace(0, Q, 11); m.lathe([(2.3 * math.cos(t) + .005, 8.18 + 2.15 * math.sin(t)) for t in a], 'Plaster', dome, 28, at=(-4, 0, -1.45)); m.lathe([(.12, 10.3), (.16, 10.4), (.05, 10.5), (.04, 11.0), (.01, 11.1)], 'Gold', GOLD, 10, at=(-4, 0, -1.45))
+        F(door(), 0, -1.6); F(window(box=True), 1.1, 1.0); F(window(box=True), 1.1, 3.0); F(lamp(), 2.9, -.55); F(window(round_=True, shut=False), 5.3, -2.6, -1.4); F(window(round_=True, shut=False), 5.3, -.4, -1.4); A(window(), 1.2, -1.9, -4.4); A(window(), 1.2, -4.8, -4.4); A(window(round_=True, shut=False), 5.4, -4.0, -3.9); pergola(-1.3, -.3, 1.3, 4.0, 4.3, 2.1)
+    elif k == 2:                                                     # three narrow floors with a shop below
+        body(-6, 0, -3, 3, 0, 8.9); roof(-6, 0, -3, 3, 8.9, 1.6); m.box((-.05, 3.05, -3.06), (.10, 3.25, 3.06), 'Plaster', STONE * 1.25, .03); m.box((-.05, 5.95, -3.06), (.10, 6.12, 3.06), 'Plaster', STONE * 1.25, .03); F(door(1.1, 2.3), 0, -1.75); F(window(2.2, 1.5, False), 1.0, 1.1); F(lamp(), 2.75, -.75)
+        [F(window(box=i % 2 == 0), 3.95 + 2.8 * (i // 2), -1.45 + 2.9 * (i % 2)) for i in range(4)]; [A(window(), y_, x_, -3) for x_, y_ in ((-1.6, 3.9), (-4.2, 3.9), (-1.6, 6.7), (-4.2, 1.1))]
+        z_ = np.linspace(-.45, 2.65, 9); G = np.array([[(x_, y_ - .05 * (i % 2) * (x_ > 1.4), zz) for i, zz in enumerate(z_)] for x_, y_ in ((.02, 2.98), (.9, 2.72), (1.65, 2.42), (1.68, 2.16))])
+        for i in range(8): c_ = np.array((.78, .20, .15) if i % 2 else (.96, .92, .82)); m.grid(G[:, i:i + 2], 'Wood', c_, away=np.array([0, 0, 1.])); m.grid(G[:, i:i + 2] - [0, .02, 0], 'Wood', c_ * .55, away=np.array([0, 9, 1.]))
+        [m.box((1.58, 0, e - .03), (1.64, 2.4, e + .03), 'Wood', (.40, .25, .15), 0) for e in (-.4, 2.6)]
+        for i in range(4): b = (.35 + .0 * i, .0, -.15 + .72 * i); m.box(b, (b[0] + .75, .55, b[2] + .64), 'Wood', (.52, .36, .20), .02); [m.lathe([(.001, .09), (.08, .05), (.09, 0), (.001, -.08)], 'Leaf', np.array(((.95, .52, .10), (.80, .16, .12), (.60, .70, .20), (.92, .78, .22))[i]), 6, at=(b[0] + rng.uniform(.12, .62), .60, b[2] + rng.uniform(.1, .54))) for _ in range(9)]
+    elif k == 3:                                                     # the tavern: three arches, and a terrace with vines above them
+        body(-7.5, -2.6, -6, 6, 0, 4.0); body(-7.5, -3.4, -6, 1.2, 4.0, 3.2, False); roof(-7.5, -3.4, -6, 1.2, 7.2, 1.3); m.box((-2.7, 3.55, -6), (0, 4.0, 6), 'Plaster', wall, .05); m.box((-2.7, -.5, -6.1), (.3, .08, 6.1), 'Plaster', STONE * 1.15, .04)
+        pts = arch(3.3, 3.25, 14)
+        for z0 in (-4, 0, 4):
+            for x_ in (0., -.55): top = np.c_[pts[:, 0], np.full(len(pts), 3.6)]; G = np.array([[(x_, a[1], a[0] + z0) for a in (p, t)] for p, t in zip(pts[1:-1], top[1:-1])]); m.grid(G, 'Plaster', wall, away=np.array([-.27, 2, z0]))
+            m.grid(np.array([[(0, p[1], p[0] + z0), (-.55, p[1], p[0] + z0)] for p in pts]), 'Plaster', wall * .9, away=np.array([-.27, 9., z0])); m.put(lamp(), (-.5, 3.3, z0 + .0), 0)
+        for z0 in (-6, -2, 2, 6): w0, w1 = max(-6, z0 - .36), min(6, z0 + .36); m.box((-.55, 0, w0), (0, 3.6, w1), 'Plaster', wall, .03); m.box((-.62, 0, w0 - .04), (.07, .45, w1 + .04), 'Plaster', STONE * 1.2, .03); m.box((-.62, 1.85, w0 - .04), (.05, 1.98, w1 + .04), 'Plaster', STONE * 1.25, .02)
+        F(door(1.3, 2.5), .08, 0, -2.6); F(window(1.4, 1.5, False), 1.0, -4, -2.6); F(window(1.4, 1.5, False), 1.0, 4, -2.6); flat(-3.4, 0, -6, 6, 4.0); pergola(-3.2, -.4, -5.4, 5.4, 4.0, 2.5); [F(window(round_=True, shut=False), 4.7, z_, -3.4) for z_ in (-4.4, -1.8)]; A(window(), 1.1, -5, -6); A(window(), 5.0, -5.4, -6)
+        for z_ in (-4, 4): m.lathe([(.35, .08), (.06, .12), (.05, .75), (.55, .78), (.55, .84), (.01, .85)], 'Wood', (.46, .30, .18), 14, at=(-1.5, 0, z_)); [m.box((-1.5 + .8 * math.sin(t) - .18, .08, z_ + .8 * math.cos(t) - .18), (-1.5 + .8 * math.sin(t) + .18, .52, z_ + .8 * math.cos(t) + .18), 'Wood', (.50, .33, .19), .02) for t in (.6, 2.7, 4.8)]
+    else:                                                            # steps up the front to the upper door, a blue jar on every step
+        body(-6.2, 0, -4.2, 4.2, 0, 3.1); flat(-6.2, 0, -4.2, 4.2, 3.1); body(-6.2, -1.9, -4.2, 2.2, 3.1, 3.3, False); roof(-6.2, -1.9, -4.2, 2.2, 6.4, 1.45)
+        for i in range(10): m.box((0, -.3, -4.1 + .42 * i), (1.15, .31 * (i + 1), -3.68 + .42 * i), 'Plaster', wall * (.96 if i % 2 else 1.), .03)
+        m.box((0, -.3, .1), (1.15, 3.1, 1.3), 'Plaster', wall, .04)
+        for i in range(1, 10, 2): m.lathe([(.07, 0), (.12, .08), (.15, .22), (.09, .33), (.12, .38), (.10, .38)], 'Plaster', (.74, .36, .22), 12, at=(.98, .31 * (i + 1), -3.9 + .42 * i)); n = 12; leaves(m, np.c_[.98 + rng.normal(0, .07, n), .31 * (i + 1) + rng.uniform(.38, .58, n), -3.9 + .42 * i + rng.normal(0, .07, n)], np.tile([.2, 1, 0], (n, 1)), .17, [np.array((.95, .30, .40) if rng.random() < .6 else (.28, .5, .18)) for _ in range(n)], rng)
+        F(door(1.15, 2.3), 3.1, .2, -1.9); F(window(round_=True, shut=False), 4.1, -2.4, -1.9); F(door(1.5, 2.5), 0, 2.9); F(window(box=True), 1.0, 3.95) if False else None; F(lamp(), 2.75, 1.95); A(window(), 1.0, -2.0, -4.2); A(window(box=True), 4.2, -3.0, -4.2); A(window(), 1.0, -4.6, -4.2)
+    export(f'SM_House{k}', m, 40, shade=(1.5, -.1, .62))
+
+def step_quay():
+    """Small things of the harbour: boats, mooring posts, barrels, a market stall, the lighthouse that fell, and what lies in her way."""
+    rng = np.random.default_rng(91); hullc = np.array([.20, .42, .60])
+    def boat(m, L=5.2, W_=1.9, col=hullc, sail=False, cut=0.):
+        t = np.linspace(-1, 1, 17); a = np.linspace(-1, 1, 11); w = W_ / 2 * np.maximum(0, 1 - np.abs(t) ** 2.6) ** .75 + .02; keel = .05 + .55 * np.abs(t) ** 3.2; rim = .78 + .42 * np.abs(t) ** 2.4; hull = lambda q, g: np.array([[(w[i] * q * math.sin(u * 1.5) / math.sin(1.5), keel[i] + g + (rim[i] - keel[i]) * (1 - math.cos(u * 1.5)) / (1 - math.cos(1.5)), t[i] * L / 2 * (1 - .02 * (q < 1))) for u in a] for i in range(len(t))]); G = hull(1., 0.); K = np.broadcast_to(col, G.shape).copy(); K[:, [0, -1]] = (.94, .90, .80); K[:, [1, -2]] = (.86, .26, .16) if col[2] > .4 else (.95, .78, .30); m.grid(G, 'Wood', K, away=np.array([0, 1.6, 0])); I_ = hull(.93, .05); m.grid(I_, 'Wood', (.50, .34, .20), away=np.array([0, -60, 0]))
+        for e in (0, -1): m.grid(np.stack([G[:, e], I_[:, e] + [0, -.02, 0]], 1) + [0, .01, 0], 'Wood', (.62, .44, .26), away=np.array([0, -9, 0]))
+        for z_ in (-.30, .05, .38): j = int(np.argmin(abs(t - z_ * 2 * .9))); m.box((-w[j] * .92, .56, t[j] * L / 2 - .12), (w[j] * .92, .62, t[j] * L / 2 + .12), 'Wood', (.58, .40, .24), .01)
+        for sg in (-1, 1): m.put(Mesh().box((-.035, -.035, -1.35), (.035, .035, 1.1), 'Wood', (.66, .50, .32), .01).box((-.02, -.12, 1.05), (.02, .12, 1.65), 'Wood', (.66, .50, .32), .01), (sg * .34, .72, -.1), sg * .10, pitch=.03)
+        e = .17; [m.lathe([(.001, .02), (e * .5, .02), (e * .55, 0), (.001, 0)], 'Marble', (.96, .94, .88), 10, at=(0, 0, 0)) for _ in range(0)]
+        return m
+    m = Mesh(); boat(m); export('SM_Boat', m, 50, shade=(1., None, .6)); m = Mesh(); boat(m, 6.8, 2.3, np.array([.74, .24, .16])); m.lathe([(.075, .2), (.06, 3.4), (.03, 5.2), (.001, 5.25)], 'Wood', (.52, .36, .22), 10, at=(0, 0, .5)); m.put(Mesh().lathe([(.10, -1.5), (.17, -1.2), (.19, 0), (.17, 1.2), (.10, 1.5)], 'Marble', (.93, .88, .76), 10, axis='x'), (0, 4.1, .58), .0, roll=.06); m.lathe([(.05, .30), (.12, .22), (.14, .10), (.10, 0), (.02, -.02)], 'Window', (.3, .6, 1.), 8, at=(0, 1.55, -3.15)); m.box((-.025, .9, -3.18), (.025, 1.9, -3.13), 'Wood', (.4, .26, .16), 0); export('SM_BoatMast', m, 50, shade=(1., None, .6))
+    m = Mesh(); m.lathe([(.26, -.1), (.24, .5), (.20, .62), (.30, .74), (.31, .86), (.18, .95), (.001, .97)], 'Bronze', BRONZE * .55, 16)
+    for i in range(3): r = .27 + .03 * (i % 2); a = np.linspace(0, 2 * np.pi, 17); b = np.linspace(0, 2 * np.pi, 7); m.grid(np.array([[((r + .045 * math.cos(q)) * math.sin(t), .16 + .085 * i + .045 * math.sin(q), (r + .045 * math.cos(q)) * math.cos(t)) for q in b] for t in a]), 'Wood', (.72, .58, .38))
+    export('SM_Bollard', m, 50, shade=(.6, 0., .7))
+    def barrel(o, at, lay=False, tint=1., yaw=0.):
+        b = Mesh(); pr = [(.24, 0), (.29, .02), (.345, .28), (.36, .46), (.345, .64), (.29, .90), (.24, .92), (.235, .87), (.001, .87)]; b.lathe(pr, 'Wood', np.array([.50, .32, .17]) * tint, 20, flutes=20, depth=.03); [b.lathe([(r - .01, y - .035), (r + .015, y - .03), (r + .015, y + .03), (r - .01, y + .035)], 'Bronze', BRONZE * .6, 20) for y, r in ((.12, .312), (.34, .354), (.58, .354), (.80, .312))]; o.put(b, at, yaw, roll=Q_ if lay else 0.)
+    Q_ = math.pi / 2
+    def crate(o, at, s=(.9, .62, .7), yaw=0., tint=1.):
+        x, y, z = np.array(s) / 2; c = np.array([.60, .42, .24]) * tint; b = Mesh(); b.box((-x * .94, 0, -z * .94), (x * .94, 2 * y * .97, z * .94), 'Wood', c * .62, 0)
+        for sg in (-1, 1):
+            for j in range(4): h = 2 * y * (j + .06) / 4; b.box((-x, h, sg * z - .02), (x, h + 2 * y * .21, sg * z + .02), 'Wood', c * rng.uniform(.85, 1.1), .008); b.box((sg * x - .02, h, -z), (sg * x + .02, h + 2 * y * .21, z), 'Wood', c * rng.uniform(.85, 1.1), .008)
+            for e in (-1, 1): b.box((sg * x - .05, 0, e * z - .05), (sg * x + .05, 2 * y + .01, e * z + .05), 'Wood', c * 1.15, .01)
+        for j in range(4): b.box((-x, 2 * y * .96, -z + 2 * z * (j + .05) / 4), (x, 2 * y, -z + 2 * z * (j + .92) / 4), 'Wood', c * rng.uniform(.9, 1.15), .008)
+        o.put(b, at, yaw)
+    def rope(o, p, q, sag, r=.022, n=12, col=(.74, .60, .40)):
+        t = np.linspace(0, 1, n); P = np.array(p)[None] * (1 - t)[:, None] + np.array(q)[None] * t[:, None]; P[:, 1] -= sag * 4 * t * (1 - t); d = np.gradient(P, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); u = np.cross(d, [0, 0, 1.]); u /= np.linalg.norm(u, axis=1, keepdims=True); v = np.cross(d, u); a = np.linspace(0, 2 * np.pi, 6); o.grid(P[:, None] + r * (np.cos(a)[None, :, None] * u[:, None] + np.sin(a)[None, :, None] * v[:, None]), 'Wood', col); return P
+    m = Mesh(); [barrel(m, a) for a in ((0, 0, 0), (.78, 0, .1), (.35, 0, .72))]; barrel(m, (.38, .92, .28), tint=1.1); crate(m, (-.95, 0, .3), yaw=.2); crate(m, (-.9, .62, .28), (.7, .45, .55), yaw=-.25); [m.lathe([(.001, .0), (.10, .02), (.16, .14), (.20, .34), (.15, .52), (.07, .60), (.07, .70), (.11, .74)], 'Plaster', TILE * 1.05, 14, at=a) for a in ((-.3, 0, -.5), (.1, 0, -.62), (-1.5, 0, -.2))]; export('SM_Cargo', m, 45, shade=(.9, 0., .7))
+    m = Mesh()                                                       # a market stall, closed for the night, with its lamp burning
+    for z_ in (-1.5, 1.5): [m.box((x_ - .05, 0, z_ - .05), (x_ + .05, h, z_ + .05), 'Wood', (.44, .28, .17), .01) for x_, h in ((-.9, 2.9), (.9, 2.35))]
+    m.box((-.85, .78, -1.55), (.95, .88, 1.55), 'Wood', (.56, .38, .22), .02); z_ = np.linspace(-1.75, 1.75, 11)
+    for i in range(10): c_ = np.array((.16, .40, .62) if i % 2 else (.96, .92, .82)); G = np.array([[(x_, y_, zz) for zz in z_[i:i + 2]] for x_, y_ in ((-1.05, 2.98), (0, 2.74), (1.15, 2.36), (1.2, 2.08))]); m.grid(G, 'Wood', c_, away=np.array([0, 0, 0.])); m.grid(G - [0, .02, 0], 'Wood', c_ * .5, away=np.array([0, 9, 0.]))
+    for i in range(3): crate(m, (.35, .88, -1.05 + i * 1.02), (.7, .28, .85)); [m.lathe([(.001, .08), (.08, .04), (.08, -.02), (.001, -.07)], 'Leaf', np.array(((.95, .52, .10), (.82, .18, .12), (.55, .68, .20))[i]), 6, at=(.35 + rng.uniform(-.28, .28), 1.20, -1.05 + i * 1.02 + rng.uniform(-.34, .34))) for _ in range(12)]
+    m.lathe([(.01, .18), (.11, .10), (.13, 0), (.09, -.12), (.01, -.14)], 'Window', (.1, .4, 1.), 8, at=(.5, 2.1, 0)); export('SM_Stall', m, 45, shade=(1.1, 0., .7))
+    # the old lighthouse at the end of the mole: only its foot still stands
+    m = Mesh(); [m.lathe([(8.6 - i * .8, .34 * i), (8.6 - i * .8, .34 * (i + 1)), (7.8 - i * .8, .34 * (i + 1))], 'Marble', STONE * 1.2, 40) for i in range(3)]; n = 48; a = np.linspace(0, 2 * np.pi, n + 1); jag = 5.2 + 1.8 * np.sin(a + .6) + .9 * np.sin(3 * a + 1) + np.r_[np.repeat(rng.uniform(-.7, .7, 16), 3), 0]; jag[-1] = jag[0]
+    for r0, r1, fl in ((5.1, 4.55, False), (4.1, 3.8, True)): G = np.array([[((r0 + (r1 - r0) * v) * math.sin(t), 1.0 + (j_ - 1.) * v, (r0 + (r1 - r0) * v) * math.cos(t)) for t, j_ in zip(a, jag)] for v in np.linspace(0, 1, 9)]); course_ = np.array([[1. - .14 * ((i + (j // 4) % 2) % 2) for j in range(n + 1)] for i in range(9)]); m.grid(G, 'Marble', np.array([.90, .86, .78]) * course_[..., None], away=np.array([0, 3, 0]) if not fl else np.array([0, 3, 0]))
+    G = np.array([[(r_ * math.sin(t), j_, r_ * math.cos(t)) for t, j_ in zip(a, jag)] for r_ in (4.55, 3.8)]); m.grid(G, 'Marble', STONE * 1.3, away=np.array([0, -9, 0]))
+    for _ in range(26): t, r_, s_ = rng.uniform(0, 6.28), rng.uniform(5.8, 9.5), rng.uniform(.25, .75); m.put(Mesh().box((-s_, -s_ * .6, -s_ * .7), (s_, s_ * .6, s_ * .7), 'Marble', np.array([.88, .84, .76]) * rng.uniform(.85, 1.05), .08), (r_ * math.sin(t), .35 + s_ * .4, r_ * math.cos(t)), rng.uniform(0, 6), pitch=rng.uniform(-.5, .5), roll=rng.uniform(-.5, .5))
+    export('SM_OldLight', m, 40, shade=(2., 0., .7))
+    # jump it: fish crates and barrels tipped over across the road
+    m = Mesh(); x = -4.3
+    while x < 4.2:
+        if rng.random() < .45: barrel(m, (x + .95, .36, rng.uniform(-.1, .1)), True, rng.uniform(.9, 1.15)); x += .98
+        else: w_ = rng.uniform(.8, 1.05); crate(m, (x + w_ / 2, 0, rng.uniform(-.06, .06)), (w_, rng.uniform(.58, .76), .72), rng.uniform(-.07, .07), rng.uniform(.9, 1.15)); x += w_ + .04
+    for _ in range(26): c_ = (rng.uniform(-4, 4), .06, rng.choice([-1, 1]) * rng.uniform(.5, .95)); m.put(Mesh().lathe([(.001, -.17), (.05, -.10), (.065, 0), (.045, .10), (.012, .16), (.06, .22)], 'Bronze', (.62, .70, .76), 6, axis='x'), c_, rng.uniform(0, 6))
+    export('SM_Low_Harbour', m, 45, shade=(.9, 0., .85))
+    # slide under it: the boom of a harbour crane with a net full of cargo and sheets hung out to dry
+    m = Mesh(); [m.box((sg * 4.55 - .5, 0, -.5), (sg * 4.55 + .5, .24, .5), 'Marble', STONE * 1.2, .05) for sg in (-1, 1)]; [m.lathe([(.17, .2), (.15, 3.3), (.18, 3.34), (.10, 3.5), (.001, 3.52)], 'Wood', (.50, .33, .20), 12, at=(sg * 4.55, 0, 0)) for sg in (-1, 1)]; m.put(Mesh().lathe([(.10, -4.9), (.13, -4.6), (.14, 0), (.13, 4.6), (.10, 4.9)], 'Wood', (.56, .38, .22), 12, axis='x'), (0, 2.72, 0)); cols_ = ((.96, .93, .86), (.82, .24, .18), (.96, .93, .86), (.20, .44, .62), (.95, .78, .34))
+    for i, (x0, x1) in enumerate(((-4.1, -2.5), (-2.35, -.95), (-.8, .8), (.95, 2.35), (2.5, 4.1))):
+        u = np.linspace(0, 1, 9); v = np.linspace(0, 1, 6); G = np.array([[(x0 + (x1 - x0) * a_, 2.66 - (1.22 + .05 * math.sin(a_ * 9 + i)) * b_, .10 * math.sin(a_ * 11 + i * 2) * b_ + .05 * math.sin(b_ * 5 + i)) for a_ in u] for b_ in v]); c_ = np.array(cols_[i]); KK = np.array([[c_ * (.86 + .14 * math.cos(a_ * 11 + i * 2)) * (1.0 if b_ < .78 or i % 2 == 0 else .8) for a_ in u] for b_ in v]); m.grid(G, 'Wood', KK, away=np.array([0, 2, 9.])); m.grid(G + [0, 0, .03], 'Wood', KK * .9, away=np.array([0, 2, -9.]))
+        for x_ in (x0 + .12, x1 - .12): m.box((x_ - .03, 2.60, -.17), (x_ + .03, 2.90, .17), 'Wood', (.78, .60, .36), 0)
+    for sg in (-1, 1): m.lathe([(.01, .22), (.13, .12), (.16, 0), (.11, -.15), (.01, -.17)], 'Window', (.0, .5, 1.), 10, at=(sg * 4.55, 3.0, -.32))
+    export('SM_High_Harbour', m, 45, shade=(1.1, 0., .7))
+    # go round it: a cart stacked with jars and barrels
+    m = Mesh(); m.box((-.86, .52, -.95), (.86, .62, .85), 'Wood', (.56, .38, .22), .02); [m.box((-.90 if sg < 0 else .84, .62, -.95), (-.84 if sg < 0 else .90, .98, .85), 'Wood', WOODS[0] * 1.1, .015) for sg in (-1, 1)]
+    for sg in (-1, 1):
+        r_ = .50; w = Mesh(); a = np.linspace(0, 2 * np.pi, 25); w.grid(np.array([[(h_, rr * math.cos(t), rr * math.sin(t)) for rr, h_ in ((r_ - .09, -.045), (r_, -.045), (r_, .045), (r_ - .09, .045), (r_ - .09, -.045))] for t in a]), 'Wood', (.46, .29, .17)); w.lathe([(.10, -.09), (.10, .09), (.001, .10)], 'Bronze', BRONZE * .7, 12, axis='x'); [w.put(Mesh().box((-.025, .06, -.03), (.025, r_ - .06, .03), 'Wood', (.60, .42, .25), 0), (0, 0, 0), 0, pitch=j * math.pi / 4) for j in range(8)]; m.put(w, (sg * .98, r_, -.1))
+    [barrel(m, a_, tint=t_) for a_, t_ in (((-.42, .62, -.45), 1.), ((.42, .62, -.45), 1.12), ((.0, .62, .35), .92))]; barrel(m, (.0, 1.54, -.3), tint=1.08); [m.lathe([(.001, .0), (.10, .02), (.16, .14), (.20, .34), (.15, .52), (.07, .60), (.07, .70), (.11, .74)], 'Plaster', TILE * 1.1, 14, at=a_) for a_ in ((-.60, .62, .30), (.62, .62, .35), (-.3, .62, .62), (.34, .62, .66))]; m.put(Mesh().box((-.04, -.04, 0), (.04, .04, 1.1), 'Wood', (.56, .38, .22), .01), (-.5, .55, .8), pitch=.38).put(Mesh().box((-.04, -.04, 0), (.04, .04, 1.1), 'Wood', (.56, .38, .22), .01), (.5, .55, .8), pitch=.38); export('SM_Block_Harbour', m, 45, shade=(1., 0., .8))
+
+def harbour_scenery():
+    rng = np.random.default_rng(55); rows = []
+    def put(kind, s_, o, dy=0., yaw=0., k=1., pitch=0., roll=0.): p, h = harbour(s_, o); rows.append((kind, *(p + [0, dy, 0]), math.degrees(float(h) + yaw), math.degrees(pitch), math.degrees(roll), k))
+    size = {0: 8.8, 1: 9.4, 2: 6.8, 3: 12.8, 4: 9.}; last = -1
+    a = -34.                                                         # the front row, along the quay
+    while a < 1084:
+        k = int(rng.choice([q for q in range(5) if q != last])); last = k; w = size[k]; set_ = rng.uniform(0, 1.6); put(f'House{k}', a + w / 2, -(9.6 + set_), 0, rng.uniform(-.03, .03), rng.uniform(.98, 1.08)); gap = rng.uniform(.5, 1.4) if rng.random() < .6 else rng.uniform(3.2, 5.); e = a + w + gap / 2
+        if gap > 3: put(rng.choice(['Cypress', 'Olive', 'Stall']), e, -(10.2 + rng.uniform(0, 1)), 0, 0., rng.uniform(.8, 1.05))
+        if rng.random() < .55: put('Cargo', a + rng.uniform(1, w - 1), -8.1, 0, rng.uniform(-.4, .4), rng.uniform(.85, 1.1))
+        if rng.random() < .30: put('BushPink', a + rng.uniform(1, w - 1), -8.3, -.1, 0, rng.uniform(.4, .6))
+        a += w + gap
+    for t in range(6):                                               # the terraces above it
+        a = -50. + rng.uniform(0, 8); o = -(17.5 + 11.5 * t + 1.6)
+        while a < 1075 - 26 * t:
+            k = int(rng.choice([0, 1, 2, 4])); w = size[k]; lift = float(slope_up(a + w / 2, o - 4.5)[0]); on = float(slope_up(a + w / 2, o - 4.5)[1])
+            if rng.random() < .80 - .09 * t and on > .97: put(f'House{k}', a + w / 2, o, lift - .25, rng.uniform(-.06, .06), rng.uniform(.9, 1.08))
+            elif on > .9: put(rng.choice(['Cypress', 'Olive', 'BushPink', 'Cypress']), a + w / 2, o - rng.uniform(1, 5), lift - .3, rng.uniform(0, 6), rng.uniform(.9, 1.5))
+            a += w + rng.uniform(.8, 3.6)
+    n = 0
+    for _ in range(4000):                                            # the hill behind
+        s_, o = rng.uniform(-200, 1060), -rng.uniform(92, 300); up, on = slope_up(s_, o)
+        if on < .97 or n > 300: continue
+        n += 1; put(rng.choice(['Cypress', 'Olive', 'Olive', 'BushGreen', 'Boulder']), s_, o, float(up) - .5, rng.uniform(0, 6), rng.uniform(1., 1.9))
+    up = float(slope_up(560, -215)[0]); put('Temple', 560, -215, up - 1.5, math.pi / 2, 1.5)
+    for s_ in np.arange(-20, 1288, 9.): put('Bollard', s_, 5.55, .02, rng.uniform(0, 6))
+    for s_ in np.arange(1100, 1288, 9.): put('Bollard', s_, -5.55, .02, rng.uniform(0, 6))
+    s_ = -10.
+    while s_ < 1080:
+        big = rng.random() < .4; p, h = harbour(s_, rng.uniform(8.3, 9.0) + .3 * big); rows.append(('BoatMast' if big else 'Boat', p[0], -.28, p[2], math.degrees(float(h) + rng.uniform(-.10, .10) + (math.pi if rng.random() < .3 else 0)), rng.uniform(-1.5, 1.5), rng.uniform(-3, 3), rng.uniform(.9, 1.1))); s_ += rng.uniform(7.6, 15)
+    p, h = harbour(1300, 0); rows.append(('OldLight', p[0], p[1], p[2] + 17., 20., 0, 0, .78))
+    for s_ in np.arange(1110, 1290, 6.):                             # rocks along the foot of the mole
+        for sg in (-1, 1): r_ = rng.uniform(1.6, 3.4); p, h = harbour(s_ + rng.uniform(-2, 2), sg * rng.uniform(8.6, 10.2)); rows.append(('Boulder', p[0], -.35 * r_, p[2], rng.uniform(0, 360), rng.uniform(-14, 14), rng.uniform(-14, 14), r_))
+    return rows
 
 def step_scenery():
     rng = np.random.default_rng(33); rows = []; H = lambda x, z: float(land([x], [z])[0][0])
@@ -572,10 +774,11 @@ def step_scenery():
             d, i = TREE[k].query((r[1], r[3]))
             if d < 5.0 + (.5 * r[7] if r[0] in ('Crystal', 'Boulder', 'BushPink', 'BushGreen') else 0) and abs(FINE[k][i, 1] - r[2]) < 6: return False
         return True
-    rows = [r for r in rows if clear(r)]
+    rows = [r for r in rows if clear(r)] + harbour_scenery()
     with open(os.path.join(DATA, 'Scenery.txt'), 'w') as f: f.write(''.join('%s %.2f %.2f %.2f %.1f %.1f %.1f %.3f\n' % r for r in rows))
     from collections import Counter; print(len(rows), 'pieces of scenery', dict(Counter(r[0] for r in rows)))
 
+for i_ in range(5): globals()[f'step_house{i_}'] = lambda k=i_: house(k)
 STEPS = {k[5:]: v for k, v in list(globals().items()) if k.startswith('step_')}
 if __name__ == '__main__':
     want = sys.argv[1:] or list(STEPS)

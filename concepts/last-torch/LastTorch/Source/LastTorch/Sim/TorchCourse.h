@@ -4,7 +4,7 @@
 
 namespace Torch
 {
-	enum class Road : uint8_t { Cliffs, Ocean, Underworld, Causeway, Count };
+	enum class Road : uint8_t { Cliffs, Ocean, Underworld, Causeway, Harbour, Count };
 
 	struct Spot
 	{
@@ -16,6 +16,7 @@ namespace Torch
 	namespace Course
 	{
 		constexpr float LaneWidth = 2.2f, HalfRoad = 4.3f, ForkAt = 420.f, MergeAt = 800.f, EndAt = 1800.f, BeaconAt = EndAt - 16.f;
+		constexpr float HarbourAt = 2400.f, HarbourEnd = HarbourAt + 1300.f;      // the long night lies apart from the other roads
 		float Length(Road R);
 		float StartOf(Road R);
 		/// A point on one road; before its start and after its end the road simply carries on straight.

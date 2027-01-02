@@ -14,13 +14,14 @@ namespace Torch
 			case Road::Ocean: return { OceanPath, static_cast<int>(sizeof(OceanPath) / sizeof(OceanPath[0])) };
 			case Road::Underworld: return { UnderworldPath, static_cast<int>(sizeof(UnderworldPath) / sizeof(UnderworldPath[0])) };
 			case Road::Causeway: return { CausewayPath, static_cast<int>(sizeof(CausewayPath) / sizeof(CausewayPath[0])) };
+			case Road::Harbour: return { HarbourPath, static_cast<int>(sizeof(HarbourPath) / sizeof(HarbourPath[0])) };
 			default: return { CliffsPath, static_cast<int>(sizeof(CliffsPath) / sizeof(CliffsPath[0])) };
 			}
 		}
 		constexpr float Step = 2.f;
 
 		float Length(Road R) { return static_cast<float>(Of(R).N - 1) * Step; }
-		float StartOf(Road R) { return R == Road::Cliffs ? 0.f : R == Road::Causeway ? MergeAt : ForkAt; }
+		float StartOf(Road R) { return R == Road::Cliffs ? 0.f : R == Road::Harbour ? HarbourAt : R == Road::Causeway ? MergeAt : ForkAt; }
 
 		Spot On(Road R, float Along)
 		{
@@ -29,7 +30,7 @@ namespace Torch
 			S.Heading = Lerp(A[3], B[3], K); S.Ahead = Vec3(std::sin(S.Heading), 0.f, std::cos(S.Heading)); S.Right = Vec3(S.Ahead.z, 0.f, -S.Ahead.x); return S;
 		}
 
-		Road At(float S, Road Branch) { return S < ForkAt ? Road::Cliffs : S < MergeAt ? Branch : Road::Causeway; }
+		Road At(float S, Road Branch) { return S < ForkAt ? Road::Cliffs : S < MergeAt ? Branch : S < HarbourAt - 100.f ? Road::Causeway : Road::Harbour; }
 		Spot Where(float S, Road Branch) { const Road R = At(S, Branch); return On(R, S - StartOf(R)); }
 	}
 }
