@@ -121,7 +121,7 @@ private:
 	TUniquePtr<Torch::AutoPilot> Pilot;                                       // -TorchFilm=<seconds>: play itself and save every frame at 30 a second
 	TArray<float> Shots;                                                      // -TorchShots=1.5+7+14: play itself and save these moments only
 	FString FilmFolder, SoundLog, FilmPage;
-	bool bFilmLearns = false, bFits = false;                                  // -TorchLearn: from the first page through the lesson, with real key presses
+	int32 FitIn = 0, CentreIn = 0; bool bFilmLearns = false;                                  // -TorchLearn: from the first page through the lesson, with real key presses
 	float FilmTime = 0.f, FilmFrom = 0.f;
 	int32 FilmHold = 0, FilmFrames = 0, FilmFrame = 0;
 };

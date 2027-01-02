@@ -210,7 +210,7 @@ void ALastTorchDirector::BeginPlay()
 	}
 	if (FSlateApplication::IsInitialized()) FSlateApplication::Get().SetAllUserFocusToGameViewport();      // the keys work without a click first
 	if (FSlateApplication::IsInitialized()) ActivationHandle = FSlateApplication::Get().OnApplicationActivationStateChanged().AddUObject(this, &ALastTorchDirector::OnActivation);
-	if (!Pilot) FitWindow();
+	if (!Pilot) FitIn = 5;                                                  // the engine still sets its own size during the first frames
 	ShowAll();
 	UE_LOG(LogLastTorch, Display, TEXT("The Last Torch ready, %d missing assets"), MissingAssets);
 }
@@ -239,7 +239,7 @@ void ALastTorchDirector::FitWindow()
 {
 	if (!Pages.bDesktop || GIsEditor || !FSlateApplication::IsInitialized()) return;
 	FDisplayMetrics M; FSlateApplication::Get().GetDisplayMetrics(M); const FPlatformRect& R = M.PrimaryDisplayWorkAreaRect; const int32 High = FMath::Max(480, R.Bottom - R.Top - 44), Wide = FMath::RoundToInt(High * 9.f / 16.f);
-	FSystemResolution::RequestResolutionChange(Wide, High, EWindowMode::Windowed); Frame = 0; bFits = true;
+	FSystemResolution::RequestResolutionChange(Wide, High, EWindowMode::Windowed); CentreIn = 12;
 }
 
 void ALastTorchDirector::TapKey(const FKey& Key)
@@ -281,9 +281,9 @@ void ALastTorchDirector::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	Frame++;
-	if (bFits && Frame == 12 && GEngine && GEngine->GameViewport)
+	if (FitIn > 0 && --FitIn == 0) FitWindow();
+	if (CentreIn > 0 && --CentreIn == 0 && GEngine && GEngine->GameViewport)
 	{	// by now the window has its new size; put it in the middle of the screen
-		bFits = false;
 		if (const TSharedPtr<SWindow> W = GEngine->GameViewport->GetWindow())
 		{
 			FDisplayMetrics M; FSlateApplication::Get().GetDisplayMetrics(M); const FPlatformRect& R = M.PrimaryDisplayWorkAreaRect; const FVector2f Size(W->GetSizeInScreen());

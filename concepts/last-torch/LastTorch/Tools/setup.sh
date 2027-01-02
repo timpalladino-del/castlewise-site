@@ -36,7 +36,7 @@ case "${1:-}" in
 		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/film_learn.log" | tail -20; ls "$to" | wc -l ;;
 	page) to="$here/Saved/TorchPages/$2-$size"; rm -rf "$to"; at=0; [ "$2" = pause ] && at=8; "$editor" "$project" "${window[@]}" "-TorchShots=$at" "-TorchPage=$2" "-TorchOut=$to" -unattended -nosound -stdout > "$here/Saved/Logs/page_$2_$size.log" 2>&1 || true
 		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/page_$2_$size.log" | tail -5; ls "$to" ;;
-	play) "$editor" "$project" -game -windowed -ResX=720 -ResY=1280 -nosplash -stdout -ExecCmds=DisableAllScreenMessages ;;
+	play) "$editor" "$project" -game -windowed -ResX=540 -ResY=960 -nosplash -stdout -ExecCmds=DisableAllScreenMessages ;;
 	app) "$ue/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun -project="$project" -platform="$platform" -clientconfig=Shipping -build -cook -stage -pak -package -archive -archivedirectory="$here/Saved/App" -nop4 -utf8output -unattended -noxge > "$here/Saved/Logs/package.log" 2>&1 || { grep -E "error|ERROR|Error:" "$here/Saved/Logs/package.log" | tail -30; exit 1; }
 		find "$here/Saved/App" -maxdepth 3 -name '*.app' ;;
 esac
