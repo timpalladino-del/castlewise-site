@@ -54,7 +54,7 @@ int32 STorchPages::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, co
 		}
 		// Sizes that animate would fill the glyph atlas, so glyphs are drawn in steps of size and scaled the rest of the way.
 		const float Want = D.Style.Size * K, Step = Want > 120.f ? 24.f : 8.f, Glyph = FMath::Max(8.f, FMath::CeilToFloat(Want / Step) * Step), Scale = Want / Glyph;
-		const FSlateFontInfo Font = FontInfo(D.Style.Face, Glyph, D.Style.Outline > 0.f ? FMath::Max(1, FMath::RoundToInt(D.Style.Outline * K / Scale)) : 0, TorchToLinear(D.Style.Edge.WithAlpha(D.Style.Fill.a)));
+		const FSlateFontInfo Font = FontInfo(D.Style.Face, Glyph, D.Style.Outline > 0.f ? FMath::Max(1, FMath::RoundToInt(D.Style.Outline * K / Scale)) : 0, TorchToLinear(D.Style.Edge.WithAlpha(D.Style.Fill.a * D.Style.Fill.a * D.Style.Fill.a)));
 		const FString Text = TorchToString(D.Text);
 		const FVector2f Box(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Text, Font));
 		const FVector2f At(D.x * K - Box.X * Scale * 0.5f, D.y * K - Box.Y * Scale * 0.5f);

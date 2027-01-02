@@ -73,6 +73,7 @@ namespace Torch
 
 	void Hud::Gilt(float Cx, float Cy, float W, float H, float R, float Wide, float A)
 	{
+		A = A * A * A;      // the layers underneath arrive last, so nothing shows through while a page fades in
 		const Colour Bright(1.f, .90f, .58f, A), Old(.58f, .33f, .10f, A); Round(Cx, Cy + 7.f, W + Wide * 2.f + 12.f, H + Wide * 2.f + 12.f, R + Wide + 6.f, Ink.WithAlpha(.30f * A)); Round(Cx, Cy, W + Wide * 2.f + 8.f, H + Wide * 2.f + 8.f, R + Wide + 4.f, Ink.WithAlpha(A));
 		Lit(Cx, Cy, W + Wide * 2.f, H + Wide * 2.f, R + Wide, Bright, Old); Lit(Cx, Cy, W + Wide, H + Wide, R + Wide * .5f, Shade(Gold, .80f).WithAlpha(A), Colour(.96f, .70f, .28f, A)); Round(Cx, Cy, W + 3.f, H + 3.f, R + 1.5f, Ink.WithAlpha(A));
 	}

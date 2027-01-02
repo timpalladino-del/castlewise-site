@@ -227,8 +227,13 @@ namespace Torch
 		for (const Ring& R : Rings)
 		{
 			if (R.Age < 0.f) continue; const float K = R.Age / R.Life, Rad = R.Size * (1.f - (1.f - K) * (1.f - K)); const Vec3 A = R.bFlat ? Vec3(1.f, 0.f, 0.f) : X, B = R.bFlat ? Vec3(0.f, 0.f, 1.f) : Y; std::vector<Vec3> P; std::vector<float> W, Br;
-			for (int i = 0; i <= 28; ++i) { const float An = 2.f * Pi * static_cast<float>(i) / 28.f; P.push_back(R.P + A * (std::cos(An) * Rad) + B * (std::sin(An) * Rad)); W.push_back(R.Size * .10f * (1.f - K) + .02f); Br.push_back(R.C.a * (1.f - K)); }
-			Ribbon(R.bFlat ? Out.Dust : Out.Glow, Eye, P, W, Br, R.bFlat ? Mul(R.C, Lit) : R.C);
+			for (int i = 0; i <= 28; ++i) { const float An = 2.f * Pi * static_cast<float>(i) / 28.f; P.push_back(R.P + A * (std::cos(An) * Rad) + B * (std::sin(An) * Rad)); W.push_back(R.bFlat ? R.Size * .10f * (1.f - K) + .02f : R.Size * (1.f - K) * (.014f + .026f * std::pow(std::fabs(std::sin(An * 1.5f + R.Size * 2.3f)), 3.f)) + .008f); Br.push_back(R.C.a * (1.f - K)); }
+			Ribbon(R.bFlat ? Out.Dust : Out.Glow, Eye, P, W, Br, R.bFlat ? Mul(R.C, Lit) : R.C); if (R.bFlat) continue;
+			for (int i = 0; i < 18; ++i)
+			{	// a star of brush strokes flying out of the blow, long and short, thick in the middle and sharp at both ends
+				const float H0 = std::fabs(std::sin(static_cast<float>(i) * 12.9898f + R.Size * 7.1f)), H1 = std::fabs(std::sin(static_cast<float>(i) * 78.233f + R.Size * 3.3f)), An = 2.f * Pi * (static_cast<float>(i) + .7f * H0) / 18.f, In = Rad * (.62f + .5f * K), Far = In + R.Size * (.16f + .42f * H1 * H1) * (1.f - K); const Vec3 D = A * std::cos(An) + B * std::sin(An);
+				Ribbon(Out.Glow, Eye, { R.P + D * In, R.P + D * Lerp(In, Far, .35f), R.P + D * Far }, { .004f, R.Size * (.010f + .016f * H0) * (1.f - K), .002f }, { R.C.a * (1.f - K), R.C.a * (1.f - K * K), 0.f }, R.C);
+			}
 		}
 
 		// her torch: a steady heart inside the moving tongues, and a soft halo
