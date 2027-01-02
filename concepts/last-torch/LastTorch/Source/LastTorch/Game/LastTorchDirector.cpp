@@ -15,6 +15,8 @@
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Game/STorchPages.h"
+#include "Widgets/SWindow.h"
+#include "GenericPlatform/GenericApplication.h"
 #include "Game/TorchConvert.h"
 #include "Game/TorchFigure.h"
 #include "GameFramework/PlayerController.h"
@@ -187,8 +189,14 @@ void ALastTorchDirector::BeginPlay()
 		FilmFolder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("TorchFilm")); FParse::Value(Line, TEXT("TorchOut="), FilmFolder);
 		TArray<FString> Parts; Names.ParseIntoArray(Parts, TEXT("+")); for (const FString& P : Parts) Shots.Add(FCString::Atof(*P));
 		Pilot = MakeUnique<Torch::AutoPilot>(Way == TEXT("underworld") ? Torch::Road::Underworld : Torch::Road::Ocean); FilmFrames = FMath::RoundToInt(FilmSeconds * 30.f); FilmHold = 120;
+		bFilmLearns = FParse::Param(Line, TEXT("TorchLearn")); FParse::Value(Line, TEXT("TorchPage="), FilmPage);
+		if (bFilmLearns) Pilot->Press = [this](Torch::Swipe S) { TapKey(S == Torch::Swipe::Left ? EKeys::Left : S == Torch::Swipe::Right ? EKeys::Right : S == Torch::Swipe::Up ? EKeys::Up : EKeys::Down); };
 		if (FilmFrom > 0.f) { Game.Begin(); while (FilmTime < FilmFrom) Step(1.f / 60.f); SoundLog.Reset(); }
 	}
+
+	Pages.bKeys = Pages.bDesktop = PLATFORM_DESKTOP != 0; if (FParse::Param(Line, TEXT("TorchTouch"))) Pages.bKeys = Pages.bDesktop = false;
+	if (!Pilot) { FString Kept; if (FFileHelper::LoadFileToString(Kept, *KeptAt())) Pages.Chosen.Read(TCHAR_TO_UTF8(*Kept)); Game.bEasy = Pages.Chosen.bEasy; }
+	Pages.Host = [this](const char* What) { Asked(What); };
 
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 	{
@@ -200,7 +208,9 @@ void ALastTorchDirector::BeginPlay()
 		SAssignNew(Widget, STorchPages).Game(&Game).Pages(&Pages);
 		GEngine->GameViewport->AddViewportWidgetContent(Widget.ToSharedRef(), 10);
 	}
+	if (FSlateApplication::IsInitialized()) FSlateApplication::Get().SetAllUserFocusToGameViewport();      // the keys work without a click first
 	if (FSlateApplication::IsInitialized()) ActivationHandle = FSlateApplication::Get().OnApplicationActivationStateChanged().AddUObject(this, &ALastTorchDirector::OnActivation);
+	if (!Pilot) FitWindow();
 	ShowAll();
 	UE_LOG(LogLastTorch, Display, TEXT("The Last Torch ready, %d missing assets"), MissingAssets);
 }
@@ -212,6 +222,30 @@ void ALastTorchDirector::EndPlay(const EEndPlayReason::Type Reason)
 	Widget.Reset();
 	if (FSlateApplication::IsInitialized()) FSlateApplication::Get().OnApplicationActivationStateChanged().Remove(ActivationHandle);
 	Super::EndPlay(Reason);
+}
+
+FString ALastTorchDirector::KeptAt() const { return FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("LastTorch.txt")); }
+
+void ALastTorchDirector::Asked(const char* What)
+{
+	const FString W = UTF8_TO_TCHAR(What);
+	if (W == TEXT("save")) { if (!Pilot) FFileHelper::SaveStringToFile(UTF8_TO_TCHAR(Pages.Chosen.Write().c_str()), *KeptAt()); }
+	else if (W == TEXT("quit")) FPlatformMisc::RequestExit(false);
+	else if (W == TEXT("fullscreen") && !Pilot) { if (Pages.bFullscreen) { FDisplayMetrics M; FSlateApplication::Get().GetDisplayMetrics(M); FSystemResolution::RequestResolutionChange(M.PrimaryDisplayWidth, M.PrimaryDisplayHeight, EWindowMode::WindowedFullscreen); } else FitWindow(); }
+}
+
+/// The window is as tall as the screen allows, so the whole page is always in view.
+void ALastTorchDirector::FitWindow()
+{
+	if (!Pages.bDesktop || GIsEditor || !FSlateApplication::IsInitialized()) return;
+	FDisplayMetrics M; FSlateApplication::Get().GetDisplayMetrics(M); const FPlatformRect& R = M.PrimaryDisplayWorkAreaRect; const int32 High = FMath::Max(480, R.Bottom - R.Top - 44), Wide = FMath::RoundToInt(High * 9.f / 16.f);
+	FSystemResolution::RequestResolutionChange(Wide, High, EWindowMode::Windowed); Frame = 0; bFits = true;
+}
+
+void ALastTorchDirector::TapKey(const FKey& Key)
+{
+	if (!FSlateApplication::IsInitialized()) return;
+	const FKeyEvent E(Key, FModifierKeysState(), 0, false, 0, 0); FSlateApplication::Get().ProcessKeyDownEvent(E); FSlateApplication::Get().ProcessKeyUpEvent(E);
 }
 
 void ALastTorchDirector::OnActivation(bool bActive) { if (!bActive && !Pilot) Game.Pause(); }
@@ -227,8 +261,8 @@ void ALastTorchDirector::Step(float Seconds)
 	const bool bPlays = Game.Now == Torch::State::Running || Game.Now == Torch::State::Won, bBoss = Game.Boss.IsOn(); const float Hush = Game.Now == Torch::State::Paused ? .25f : 1.f;
 	if (Pilot && Shots.Num() == 0 && bBoss != bWasBoss) { SoundLog += FString::Printf(TEXT("%.3f %s 1\n"), static_cast<double>(FilmFrame) / 30.0, bBoss ? TEXT("music_boss") : TEXT("music_run")); } bWasBoss = bBoss;
 	RunVolume = Torch::MoveTowards(RunVolume, bBoss ? 0.f : (bPlays ? .55f : .30f) * Hush, Seconds * .5f); BossVolume = Torch::MoveTowards(BossVolume, bBoss ? .62f * Hush : 0.f, Seconds * .5f);
-	if (RunMusic) RunMusic->SetVolumeMultiplier(FMath::Max(.001f, RunVolume));
-	if (BossMusic) BossMusic->SetVolumeMultiplier(FMath::Max(.001f, BossVolume));
+	if (RunMusic) RunMusic->SetVolumeMultiplier(FMath::Max(.001f, RunVolume * static_cast<float>(Pages.Chosen.Music) / 7.f));
+	if (BossMusic) BossMusic->SetVolumeMultiplier(FMath::Max(.001f, BossVolume * static_cast<float>(Pages.Chosen.Music) / 7.f));
 
 	// dolphins race her along the sea road
 	const bool bSea = Game.bChosen && Game.Branch == Torch::Road::Ocean && Game.S > 455.f && Game.S < 690.f && Game.Now == Torch::State::Running;
@@ -247,6 +281,16 @@ void ALastTorchDirector::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	Frame++;
+	if (bFits && Frame == 12 && GEngine && GEngine->GameViewport)
+	{	// by now the window has its new size; put it in the middle of the screen
+		bFits = false;
+		if (const TSharedPtr<SWindow> W = GEngine->GameViewport->GetWindow())
+		{
+			FDisplayMetrics M; FSlateApplication::Get().GetDisplayMetrics(M); const FPlatformRect& R = M.PrimaryDisplayWorkAreaRect; const FVector2f Size(W->GetSizeInScreen());
+			W->MoveWindowTo(FVector2f((R.Left + R.Right - Size.X) * .5f, static_cast<float>(R.Top))); const FVector2f At(W->GetPositionInScreen());
+			UE_LOG(LogLastTorch, Display, TEXT("Window %.0f x %.0f at %.0f, %.0f; room on the screen from %d, %d to %d, %d"), Size.X, Size.Y, At.X, At.Y, R.Left, R.Top, R.Right, R.Bottom);
+		}
+	}
 	if (Pilot) TickFilm(); else Step(FMath::Min(DeltaSeconds, .1f));
 	ShowAll();
 }
@@ -267,10 +311,16 @@ void ALastTorchDirector::TickFilm()
 		if (Game.Now == Torch::State::Title && Shots[FilmFrame] > 0.f && FilmTime <= 0.f) Game.Begin();
 		while (FilmTime < Shots[FilmFrame] - .2f) Step(1.f / 60.f);
 		if (FilmTime < Shots[FilmFrame]) { Step(1.f / 60.f); return; }
+		if (!FilmPage.IsEmpty())
+		{	// -TorchPage=howto|settings|story|moves|pause: that page, a moment after it opened
+			if (FilmPage == TEXT("pause")) Game.Pause(); else { Pages.Show(FilmPage == TEXT("howto") ? Torch::Page::HowTo : FilmPage == TEXT("settings") ? Torch::Page::Settings : FilmPage == TEXT("story") ? Torch::Page::Story : Torch::Page::Moves); }
+			FilmPage.Reset(); for (int32 i = 0; i < 480; ++i) { Game.Tick(1.f / 60.f); const std::vector<Torch::Event> E = Game.TakeEvents(); Fx.Tick(Game, E, 1.f / 60.f); Pages.Tick(Game, E, 1.f / 60.f); } FilmHold = 5; return;
+		}
 		FScreenshotRequest::RequestScreenshot(FilmFolder / FString::Printf(TEXT("shot%06.2f.png"), Shots[FilmFrame]), true, false); FilmFrame++; FilmHold = 3; return;
 	}
-	if (FilmFrom <= 0.f && FilmFrame == 60) Game.Begin();                   // two seconds of the title page first
-	if (FilmFrom <= 0.f && FilmFrame < 60) { for (int32 i = 0; i < 2; ++i) { Game.Tick(1.f / 60.f); const std::vector<Torch::Event> E = Game.TakeEvents(); Fx.Tick(Game, E, 1.f / 60.f); Pages.Tick(Game, E, 1.f / 60.f); } }
+	if (bFilmLearns) { if (FilmFrame == 75 || FilmFrame == 75 + 205 || FilmFrame == 75 + 205 + 120) TapKey(EKeys::Enter); }      // title, story, moves, and off she goes
+	else if (FilmFrom <= 0.f && FilmFrame == 60) Game.Begin();              // two seconds of the title page first
+	if (FilmFrom <= 0.f && !bFilmLearns && FilmFrame < 60) { for (int32 i = 0; i < 2; ++i) { Game.Tick(1.f / 60.f); const std::vector<Torch::Event> E = Game.TakeEvents(); Fx.Tick(Game, E, 1.f / 60.f); Pages.Tick(Game, E, 1.f / 60.f); } }
 	else for (int32 i = 0; i < 2; ++i) Step(1.f / 60.f);
 	FScreenshotRequest::RequestScreenshot(FilmFolder / FString::Printf(TEXT("%05d.png"), FilmFrame++), true, false);
 }
@@ -281,7 +331,7 @@ void ALastTorchDirector::HandleEvents(const std::vector<Torch::Event>& Events)
 	{
 		if (E.Type != Torch::EventType::Sound) continue;
 		if (Pilot) { if (Shots.Num() == 0) SoundLog += FString::Printf(TEXT("%.3f %s %.2f\n"), static_cast<double>(FilmFrame) / 30.0, UTF8_TO_TCHAR(E.Text.c_str()), static_cast<double>(E.Value)); continue; }
-		if (const TObjectPtr<USoundBase>* S = Sounds.Find(FName(UTF8_TO_TCHAR(E.Text.c_str())))) { if (*S) UGameplayStatics::PlaySound2D(this, *S, E.Value, E.Text == "step" ? FMath::FRandRange(.92f, 1.08f) : 1.f); }
+		if (const TObjectPtr<USoundBase>* S = Sounds.Find(FName(UTF8_TO_TCHAR(E.Text.c_str())))) { if (*S) UGameplayStatics::PlaySound2D(this, *S, E.Value * static_cast<float>(Pages.Chosen.Sound) / 8.f, E.Text == "step" ? FMath::FRandRange(.92f, 1.08f) : 1.f); }
 	}
 }
 

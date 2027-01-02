@@ -54,6 +54,6 @@ namespace Torch
 		void Seek(HydraHead& H, const Vec3& Tip, const Vec3& Face, float Quick, float Dt);
 		void Build(Game& G, HydraHead& H);
 
-		int Move_ = 0, Kick = 0; float AttackT = 0.f; int Target = 0, Safe = 0; bool bStruck = false, bHitThisRound = false, bLanded = false, bNarrow = false; float StuckS = 0.f, FromS = 0.f, FromX = 0.f, FromY = 0.f, Clock = 0.f; Vec3 Apex;
+		int Move_ = 0, Kick = 0, Learned[4] = { 0, 0, 0, 0 }; float AttackT = 0.f; int Target = 0, Safe = 0; bool bStruck = false, bHitThisRound = false, bLanded = false, bNarrow = false; float StuckS = 0.f, FromS = 0.f, FromX = 0.f, FromY = 0.f, Clock = 0.f; Vec3 Apex;
 	};
 }

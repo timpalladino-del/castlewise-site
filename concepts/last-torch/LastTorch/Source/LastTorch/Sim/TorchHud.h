@@ -36,10 +36,31 @@ namespace Torch
 
 	struct Canvas { float W = 1080.f, H = 1920.f, SafeTop = 0.f, SafeBottom = 0.f; };
 
+	/// What the player has chosen and done. The host keeps it between visits.
+	struct Prefs
+	{
+		int Music = 7, Sound = 8; bool bEasy = false, bHints = true, bLearned = false; int BestEmbers = 0, BestFlames = 0;
+		std::string Write() const;
+		void Read(const std::string& From);
+	};
+
+	enum class Page : uint8_t { None, Story, Moves, HowTo, Settings };    // pages that lie on top of the title or the pause page
+
 	class Hud
 	{
 	public:
+		struct Button { std::string Id; float X, Y, W, H; bool bEnabled; bool bStop = true; };     // bStop: the arrow keys can stop here
+		const std::vector<Button>& Laid() const { return Buttons; }
 		MeasureText Measure;
+		Prefs Chosen;
+		std::function<void(const char*)> Host;             // "save", "quit", "fullscreen"
+		bool bKeys = false, bDesktop = false, bFullscreen = false;     // which controls to picture: keys or a finger
+		Page Open = Page::None;
+		void Show(Page P) { Open = P; PageFor = 0.f; Focus.clear(); }
+		const std::string& Focused() const { return Focus; }
+		/// An arrow key on a page.
+		void Navigate(Game& G, Swipe W);
+		void Hover(float X, float Y);
 
 		/// Pixels to canvas units: whole pages always fit, on tall phones and wide windows alike.
 		static float CanvasScale(float PixelW, float PixelH) { return std::min(PixelW / 1080.f, PixelH / 1920.f); }
@@ -58,7 +79,6 @@ namespace Torch
 		bool Back(Game& G);
 
 	private:
-		struct Button { std::string Id; float X, Y, W, H; bool bEnabled; };
 
 		// primitives
 		void Tri(const Vertex& A, const Vertex& B, const Vertex& C);
@@ -75,17 +95,35 @@ namespace Torch
 		void Wrapped(const std::string& S, float X, float Y, float MaxWidth, TextStyle St);
 		void PushButton(const std::string& Id, const std::string& Label, float Cx, float Cy, float W, float H, Colour Fill, float Size, bool bEnabled = true);
 		void Disc(float Cx, float Cy, float R, Colour C);
+		void Ring(float Cx, float Cy, float W, float H, float R);
+		/// A key from the keyboard: a word, or an arrow.
+		float KeyCap(float Cx, float Cy, float Size, const char* Word, Swipe Way = Swipe::None, float Press = 0.f, float Alpha = 1.f);
+		/// The move as this player makes it: a key, or a finger that swipes.
+		void MoveIcon(float Cx, float Cy, float Size, Swipe Way, float Alpha = 1.f, bool bMoving = true);
+		void BoltIcon(float Cx, float Cy, float S);
+		float Left(const std::string& S, float X, float Y, const TextStyle& St);      // a line that starts at X; gives its width
+		void Dim(float Alpha);
+		void Setting(const char* Id, const char* Name, float Y, int Value, const char* Word);
 
 		// pages
 		void DrawRun(const Game& G);
 		void DrawNotice(const Game& G);
 		void DrawFork(const Game& G);
 		void DrawTitle(const Game& G);
-		void DrawPause();
+		void DrawPause(const Game& G);
+		void DrawStory();
+		void DrawMoves();
+		void DrawHowTo(const Game& G);
+		void DrawSettings();
+		void DrawAsk(const Game& G);
+		void DrawReady(const Game& G);
+		void DrawKeys(const Game& G);
+		static int FlamesFor(const Game& G) { return 1 + (G.Tally.Hits <= 3 ? 1 : 0) + (G.Tally.Perfect >= 3 ? 1 : 0); }
+		const char* Name(const char* Keys, const char* Touch) const { return bKeys ? Keys : Touch; }
 		void DrawFallen(const Game& G);
 		void DrawWon(const Game& G);
 		void Press(Game& G, const std::string& Id);
 
-		DrawList* Out = nullptr; Canvas C; std::vector<Button> Buttons; std::string Pressed; bool bTracking = false; float StartX = 0.f, StartY = 0.f, Clock = 0.f, Punch = 0.f, Flash = 0.f, Shown = .85f, Veil = 0.f;
+		DrawList* Out = nullptr; Canvas C; std::vector<Button> Buttons; std::string Pressed, Focus; int Fell = 0; bool bBest = false; float PageFor = 0.f; bool bTracking = false; float StartX = 0.f, StartY = 0.f, Clock = 0.f, Punch = 0.f, Flash = 0.f, Shown = .85f, Veil = 0.f;
 	};
 }

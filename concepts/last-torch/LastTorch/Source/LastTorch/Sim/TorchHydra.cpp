@@ -73,7 +73,7 @@ namespace Torch
 
 	void Hydra::Fight(Game& G, float Dt)
 	{
-		HydraHead& H = Heads[static_cast<size_t>(Round)]; Step P = Plan[Round][Move_]; AttackT += Dt; const float K = AttackT, Hit = P.Warn + Strike; const Vec3 Her(G.X.x, G.Y + 1.f, G.S); const bool bFire = P.What == Attack::LowFire || P.What == Attack::HighFire;
+		HydraHead& H = Heads[static_cast<size_t>(Round)]; Step P = Plan[Round][Move_]; P.Warn *= G.Gentle(); AttackT += Dt; const float K = AttackT, Hit = P.Warn + Strike; const Vec3 Her(G.X.x, G.Y + 1.f, G.S); const bool bFire = P.What == Attack::LowFire || P.What == Attack::HighFire;
 		if (bNarrow && K - Dt > 0.f) P.What = Attack::Bite;                // two lanes at once only when she can step clear to one side: a head must never fall where it said she was safe
 		if (K - Dt <= 0.f)
 		{
@@ -81,6 +81,12 @@ namespace Torch
 			if (P.What == Attack::Wide) Safe = G.Rng.Value() < .5f ? -1 : 1;
 			const Swipe Show = P.What == Attack::LowFire ? Swipe::Up : P.What == Attack::HighFire ? Swipe::Down : P.What == Attack::Wide ? (Safe < Target ? Swipe::Left : Swipe::Right) : (Target > 0 ? Swipe::Left : Target < 0 ? Swipe::Right : Swipe::Left);
 			G.Tell(P.What == Attack::LowFire ? "FIRE! JUMP!" : P.What == Attack::HighFire ? "FIRE! SLIDE!" : P.What == Attack::Wide ? "GET TO THE SAFE LANE!" : "LEAVE THE RED LANE!", P.What == Attack::Wide ? "Gold is safe" : "", P.Warn + .1f, Show, 1); G.Say("warn", .8f);
+		}
+		if (G.bLearning && !G.IsAsking() && !bFire && !bStruck && K > P.Warn * .55f && Learned[static_cast<size_t>(P.What)] < 1)
+		{	// the first of each kind waits for her
+			const bool bWide = P.What == Attack::Wide, bIn = bWide ? G.Lane != Safe : G.Lane == Target; Learned[static_cast<size_t>(P.What)]++;
+			if (bIn) G.AskMove(bWide ? "GET TO THE GOLD LANE!" : "LEAVE THE RED LANE!", bWide ? "Red is where it bites" : "That is where it will bite", bWide ? (Safe < G.Lane ? AskLeft : AskRight) : Target > 0 ? AskLeft : Target < 0 ? AskRight : AskLeft | AskRight);
+			if (bWide && std::abs(Safe - G.Lane) > 1) Learned[static_cast<size_t>(P.What)]--;
 		}
 		if (!bFire) { Warn.bOn = K < Hit + .1f; Warn.Heat = Clamp01(K / P.Warn); for (int l = -1; l <= 1; ++l) Warn.Lane[l + 1] = P.What == Attack::Wide ? l != Safe : l == Target; }
 
@@ -124,6 +130,7 @@ namespace Torch
 		{
 			Fire.Age += Dt; Fire.S += (G.Speed() - 24.f / FireFlight) * Dt;
 			if (!Fire.bJudged && Fire.S < G.S + .3f) { Fire.bJudged = true; if (Fire.bHigh ? !G.IsSliding() : G.Y < .55f) { G.Hurt(bHitThisRound ? .22f : .12f, !bHitThisRound); bHitThisRound = true; } else { G.Tally.Dodged++; G.Say("whoosh"); } }
+			if (G.bLearning && !G.IsAsking() && !Fire.bJudged && Fire.S - G.S < 11.5f && Learned[Fire.bHigh ? 3 : 2] < 1) { Learned[Fire.bHigh ? 3 : 2]++; if (Fire.bHigh ? !G.IsSliding() : G.Y <= 0.f) G.AskMove(Fire.bHigh ? "SLIDE UNDER IT!" : "JUMP OVER IT!", Fire.bHigh ? "The fire is high" : "The fire is low", Fire.bHigh ? AskDown : AskUp); }
 			if (Fire.S < G.S - 9.f) Fire.bOn = false;
 		}
 		HydraHead& H = Heads[static_cast<size_t>(Round)];
@@ -157,7 +164,7 @@ namespace Torch
 			{
 				if (!bLanded && T > .72f) { bLanded = true; G.Say("smash"); G.Kick(.7f); G.Burst("crash", G.World(0.f, .3f, StuckS), 2.4f); G.Tell("ITS HEAD IS STUCK!", "Grab the lightning", 1.9f, Swipe::None, 2); G.Drop(Kind::Bolt, G.S + 21.f, G.X.x); }
 				if (bLanded && !G.IsDashing() && StuckS - G.S < 26.f) G.StartDash(6.f);           // the griffin makes sure she gets it
-				Reach = Clamp01(1.f - (StuckS - G.S - 12.5f) / 30.f); if (StuckS - G.S < 12.5f) { Go(Phase::Prompt); G.Hold(.22f, 2.f); G.Tell("SWIPE UP!", "Run up its neck", 2.f, Swipe::Up, 2); }
+				Reach = Clamp01(1.f - (StuckS - G.S - 12.5f) / 30.f); if (StuckS - G.S < 12.5f) { Go(Phase::Prompt); if (G.bLearning && Round == 0) G.AskMove("JUMP ON ITS HEAD!", "Run up its neck and kick it", AskUp); else { G.Hold(.22f, 2.f); G.Tell("JUMP!", "Run up its neck", 2.f, Swipe::Up, 2); } }
 			}
 			else if (T > .30f || StuckS - G.S < 5.f) { Go(Phase::Leap); G.Hold(1.f, 0.f); G.Say("jump"); FromS = G.S; FromX = G.X.x; FromY = G.Y; }
 			break;

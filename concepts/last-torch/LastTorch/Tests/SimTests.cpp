@@ -45,10 +45,10 @@ static void Roads()
 	}
 }
 
-static void WholeRun(Road B, float Dt)
+static void WholeRun(Road B, float Dt, bool bLearn = false)
 {
-	Player P; P.G.Begin(); AutoPilot A(B); int Frames = 0; while (P.G.Now != State::Won && P.G.Now != State::Fallen && P.Time < 220.f) { A.Drive(P.G, Dt); P.Step(Dt, ++Frames % 7 == 0); }
-	const char* N = B == Road::Ocean ? "ocean" : "underworld"; std::printf("%s at %.0f fps: %.1f s, %d embers, %d hits, flame %.2f, camera up to %.0f m/s, hero up to %.0f m/s, %zu effect corners\n", N, static_cast<double>(1.f / Dt), static_cast<double>(P.Time), P.G.Tally.Embers, P.G.Tally.Hits, static_cast<double>(P.G.Flame), static_cast<double>(P.EyeJump), static_cast<double>(P.HerJump), P.MostFx);
+	Player P; P.Pages.bKeys = bLearn; P.G.Begin(0.f, bLearn); AutoPilot A(B); int Frames = 0; while (P.G.Now != State::Won && P.G.Now != State::Fallen && P.Time < 220.f) { A.Drive(P.G, Dt); P.Step(Dt, ++Frames % 7 == 0); }
+	const char* N = B == Road::Ocean ? "ocean" : "underworld"; std::printf("%s%s at %.0f fps: %.1f s, %d embers, %d hits, flame %.2f, camera up to %.0f m/s, hero up to %.0f m/s, %zu effect corners\n", N, bLearn ? " first run" : "", static_cast<double>(1.f / Dt), static_cast<double>(P.Time), P.G.Tally.Embers, P.G.Tally.Hits, static_cast<double>(P.G.Flame), static_cast<double>(P.EyeJump), static_cast<double>(P.HerJump), P.MostFx);
 	CHECK(P.G.Now == State::Won, "%s was not won", N); CHECK(P.G.Tally.Hits == 0, "%d hits", P.G.Tally.Hits); CHECK(P.G.Boss.HeadsLeft() == 0, "heads left"); CHECK(P.EyeJump < 75.f, "the camera jumps: %.0f m/s", static_cast<double>(P.EyeJump)); CHECK(P.HerJump < 75.f, "she jumps: %.0f m/s", static_cast<double>(P.HerJump)); CHECK(P.MostFx < 40000, "%zu", P.MostFx);
 	CHECK(P.Strikes >= 5, "only %d strikes were watched", P.Strikes); CHECK(P.Told.size() > 12, "only %zu directions", P.Told.size());
 	std::set<std::string> Have; for (const SoundClip& C : MakeSounds()) { Have.insert(C.Id); CHECK(C.Samples.size() > 1000, "%s is empty", C.Id); } for (const std::string& S : P.Sounds) CHECK(Have.count(S), "no sound called %s", S.c_str());
@@ -64,7 +64,37 @@ static void WholeRun(Road B, float Dt)
 
 static void Falls() { Player P; P.G.Begin(); while (P.G.Now == State::Running && P.Time < 120.f) P.Step(1 / 60.f, false); CHECK(P.G.Now == State::Fallen, "doing nothing should end the run"); CHECK(P.Time > 8.f, "it ended after %.1f s", static_cast<double>(P.Time)); for (int i = 0; i < 90; ++i) P.Step(1 / 60.f); P.G.Retry(); CHECK(P.G.Now == State::Running && P.G.Flame > .5f, "retry"); }
 
-static void Pausing() { Player P; P.G.Begin(); for (int i = 0; i < 200; ++i) P.Step(1 / 60.f, false); P.G.Pause(); const float S = P.G.S; for (int i = 0; i < 60; ++i) P.Step(1 / 60.f); CHECK(std::fabs(P.G.S - S) < 1e-4f, "moved while paused"); P.G.Resume(); for (int i = 0; i < 10; ++i) P.Step(1 / 60.f); CHECK(P.G.S > S, "stuck after the pause"); }
+static void Pausing() { Player P; P.G.Begin(); for (int i = 0; i < 200; ++i) P.Step(1 / 60.f, false); P.G.Pause(); const float S = P.G.S; for (int i = 0; i < 60; ++i) P.Step(1 / 60.f); CHECK(std::fabs(P.G.S - S) < 1e-4f, "moved while paused"); P.G.Resume(); for (int i = 0; i < 60; ++i) P.Step(1 / 60.f); CHECK(std::fabs(P.G.S - S) < 1e-4f, "no time to get ready after the pause"); for (int i = 0; i < 100; ++i) P.Step(1 / 60.f); CHECK(P.G.S > S, "stuck after the pause"); }
+
+/// The first run: it waits for the right move for as long as it takes, a wrong move does nothing, and nobody can lose before the fork.
+static void Lessons()
+{
+	Player P; P.Pages.bKeys = true; P.G.Begin(0.f, true); float Last = -1.f; int Asks = 0, Idle = 0; std::set<std::string> Said; bool bLearned = false;
+	while (P.G.S < Course::ForkAt + 4.f && P.Time < 400.f)
+	{
+		P.Step(1 / 60.f, ++Idle % 9 == 0); if (!P.G.IsAsking()) continue; ++Asks; Said.insert(P.G.AskBig); const int M = P.G.Asked;
+		for (int i = 0; i < 60; ++i) P.Step(1 / 60.f, false); const float S = P.G.S; for (Swipe W : { Swipe::Left, Swipe::Right, Swipe::Up, Swipe::Down }) if (!(M & AskFor(W)) && !(M & AskAny)) { P.G.OnSwipe(W); P.Step(1 / 60.f); }
+		for (int i = 0; i < 240; ++i) P.Step(1 / 60.f, i % 20 == 0); CHECK(P.G.IsAsking() && std::fabs(P.G.S - S) < .02f, "'%s' did not wait (%.2f m)", P.G.AskBig.c_str(), static_cast<double>(P.G.S - S)); CHECK(S > Last, "asked twice in one place"); Last = S;
+		if (M & AskAny) P.Pages.Confirm(P.G); else P.G.OnSwipe(M & AskLeft ? Swipe::Left : M & AskRight ? Swipe::Right : M & AskUp ? Swipe::Up : Swipe::Down); CHECK(!P.G.IsAsking(), "the right move did not go on");
+	}
+	bLearned = P.Pages.Chosen.bLearned; for (const std::string& Q : Said) std::printf("  lesson: %s\n", Q.c_str());
+	CHECK(P.G.Now == State::Running, "the lesson was lost"); CHECK(bLearned, "never finished learning"); CHECK(Asks >= 8 && Asks < 16, "%d lessons", Asks); CHECK(P.G.Tally.Hits == 0, "%d hits although every lesson was followed", P.G.Tally.Hits); for (const char* W : { "MOVE LEFT", "MOVE RIGHT", "JUMP!", "SLIDE!", "YOUR TORCH IS YOUR LIFE", "CHOOSE YOUR ROAD" }) CHECK(Said.count(W), "never taught: %s", W);
+}
+
+/// From the first page to the run and back with nothing but the keyboard; every page keeps its buttons apart and on the screen.
+static void Menus()
+{
+	Player P; std::vector<std::string> Calls; P.Pages.Host = [&Calls](const char* W) { Calls.push_back(W); };
+	auto Tidy = [&P](const char* Where) { for (bool bKeys : { true, false }) for (bool bDesk : { true, false }) for (const Canvas& C : { Canvas{}, Canvas{ 1080.f, 2340.f, 130.f, 90.f } }) { P.Pages.bKeys = bKeys; P.Pages.bDesktop = bDesk; DrawList D; P.Pages.Draw(P.G, C, D); const auto& B = P.Pages.Laid(); CHECK(!B.empty(), "nothing to press on %s", Where); for (size_t i = 0; i < B.size(); ++i) { CHECK(B[i].X > -1.f && B[i].Y > C.SafeTop - 1.f && B[i].X + B[i].W < C.W + 1.f && B[i].Y + B[i].H < C.H - C.SafeBottom + 1.f, "%s on %s is off the screen", B[i].Id.c_str(), Where); for (size_t j = i + 1; j < B.size(); ++j) if (B[i].bStop == B[j].bStop) CHECK(B[i].X + B[i].W <= B[j].X || B[j].X + B[j].W <= B[i].X || B[i].Y + B[i].H <= B[j].Y || B[j].Y + B[j].H <= B[i].Y, "%s lies on %s on %s", B[i].Id.c_str(), B[j].Id.c_str(), Where); } } P.Pages.bKeys = P.Pages.bDesktop = true; DrawList D; P.Pages.Draw(P.G, Canvas{}, D); };
+	auto Wait = [&P](float S) { while (S > 0.f) { P.Step(1 / 60.f); S -= 1 / 60.f; } };
+	P.Pages.bKeys = P.Pages.bDesktop = true; Wait(1.f); Tidy("the title"); CHECK(P.Pages.Focused() == "play", "the title starts on %s", P.Pages.Focused().c_str());
+	P.Pages.Navigate(P.G, Swipe::Down); P.Pages.Navigate(P.G, Swipe::Right); P.Pages.Navigate(P.G, Swipe::Left); P.Pages.Navigate(P.G, Swipe::Right); const std::string At = P.Pages.Focused(); CHECK(At == "settings" || At == "quit", "the arrows got to %s", At.c_str()); if (At == "quit") P.Pages.Navigate(P.G, Swipe::Left); P.Pages.Confirm(P.G); Wait(.2f); CHECK(P.Pages.Open == Page::Settings, "settings did not open"); Tidy("settings");
+	const int M = P.Pages.Chosen.Music; P.Pages.Navigate(P.G, Swipe::Left); Wait(.1f); CHECK(P.Pages.Chosen.Music == M - 1, "music did not go down"); P.Pages.Navigate(P.G, Swipe::Down); Wait(.1f); P.Pages.Navigate(P.G, Swipe::Down); Wait(.1f); P.Pages.Confirm(P.G); CHECK(P.Pages.Chosen.bEasy, "speed did not change (on %s)", P.Pages.Focused().c_str()); Wait(.1f); P.Pages.Back(P.G); Wait(.2f); CHECK(P.Pages.Open == Page::None, "back did not close settings");
+	P.Pages.Show(Page::HowTo); Wait(.2f); Tidy("how to play"); P.Pages.Back(P.G); Wait(.2f); P.Pages.Confirm(P.G); CHECK(P.Pages.Open == Page::Story, "the first start tells the story"); Wait(7.f); Tidy("the story"); P.Pages.Confirm(P.G); CHECK(P.Pages.Open == Page::Moves, "then the moves"); Wait(.3f); Tidy("the moves"); P.Pages.Confirm(P.G); CHECK(P.G.Now == State::Running && P.G.bLearning && P.G.bEasy, "then the first lesson"); Wait(1.5f); Tidy("the first lesson");
+	P.Pages.Back(P.G); CHECK(P.G.Now == State::Paused, "Escape pauses"); Wait(.2f); Tidy("the pause page"); P.Pages.Show(Page::HowTo); Wait(.1f); Tidy("how to play, paused"); P.Pages.Back(P.G); Wait(.1f); CHECK(P.G.Now == State::Paused && P.Pages.Open == Page::None, "back to the pause page"); P.Pages.Back(P.G); CHECK(P.G.Now == State::Running && P.G.Ready > 2.f, "Escape goes on, with a count");
+	P.G.Begin(20.f); P.G.Flame = .01f; P.G.Hurt(1.f, false); CHECK(P.G.Now == State::Fallen, "fell"); Wait(2.f); P.Pages.Chosen.bEasy = false; Wait(.1f); Tidy("the fallen page"); P.Pages.Confirm(P.G); CHECK(P.G.Now == State::Running, "try again"); CHECK(!Calls.empty() && Calls[0] == "save", "nothing was kept");
+	Prefs A; A.Music = 3; A.bEasy = true; A.bLearned = true; A.BestEmbers = 1234; Prefs B; B.Read(A.Write()); CHECK(B.Music == 3 && B.bEasy && B.bLearned && B.BestEmbers == 1234 && B.Sound == A.Sound, "settings are not read back"); B.Read("music 99\nsound x\n"); CHECK(B.Music == 10 && B.Sound == A.Sound, "a damaged file");
+}
 
 static void Lanes()
 {
@@ -104,8 +134,8 @@ int main(int N, char** V)
 	if (N == 3 && !std::strcmp(V[1], "path")) { PrintPath(std::strcmp(V[2], "ocean") ? Road::Underworld : Road::Ocean); return 0; }
 	{ std::ifstream F("Tools/advances.txt"); int f, c, M = 0; float w; while (F >> f >> c >> w) { Wide[static_cast<size_t>(f)][static_cast<size_t>(c)] = w; ++M; } CHECK(M > 150, "letter widths are missing"); }
 	if (N == 4 && !std::strcmp(V[1], "soak")) Soak(std::atoi(V[2]), std::atoi(V[3]));
-	else if (N == 2 && !std::strcmp(V[1], "ocean")) { WholeRun(Road::Ocean, 1 / 60.f); WholeRun(Road::Ocean, 1 / 30.f); }
-	else if (N == 2 && !std::strcmp(V[1], "underworld")) { WholeRun(Road::Underworld, 1 / 60.f); WholeRun(Road::Underworld, 1 / 120.f); }
-	else { Roads(); Falls(); Pausing(); Lanes(); Scenery(); }
+	else if (N == 2 && !std::strcmp(V[1], "ocean")) { WholeRun(Road::Ocean, 1 / 60.f); WholeRun(Road::Ocean, 1 / 30.f); WholeRun(Road::Ocean, 1 / 60.f, true); }
+	else if (N == 2 && !std::strcmp(V[1], "underworld")) { WholeRun(Road::Underworld, 1 / 60.f); WholeRun(Road::Underworld, 1 / 120.f); WholeRun(Road::Underworld, 1 / 60.f, true); }
+	else { Roads(); Falls(); Pausing(); Lessons(); Menus(); Lanes(); Scenery(); }
 	std::printf("%d checks, %d failed\n", Ran, Failed); return Failed ? 1 : 0;
 }

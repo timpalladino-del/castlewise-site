@@ -49,9 +49,10 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
-	void Swipe(Torch::Swipe S) { Game.OnSwipe(S); }
-	void Confirm() { Pages.Confirm(Game); }
-	void Back() { Pages.Back(Game); }
+	/// An arrow key: her move when she runs, a step through the buttons on a page.
+	void Move(Torch::Swipe S) { Pages.bKeys = true; if (IsRunning()) Game.OnSwipe(S); else Pages.Navigate(Game, S); }
+	void Confirm() { Pages.bKeys = true; Pages.Confirm(Game); }
+	void Back() { Pages.bKeys = true; Pages.Back(Game); }
 	bool IsRunning() const { return Game.Now == Torch::State::Running; }
 
 	Torch::Game Game;
@@ -78,6 +79,10 @@ private:
 	Torch::Vec3 Seaside(float Along, float Across) const;                     // a point on the water beside the road
 	void OnActivation(bool bActive);
 	void TickFilm();
+	void Asked(const char* What);                                             // the pages want something only the host can do
+	FString KeptAt() const;
+	void FitWindow();
+	void TapKey(const FKey& Key);                                             // goes through the whole input system, like a real key
 
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
@@ -115,7 +120,8 @@ private:
 
 	TUniquePtr<Torch::AutoPilot> Pilot;                                       // -TorchFilm=<seconds>: play itself and save every frame at 30 a second
 	TArray<float> Shots;                                                      // -TorchShots=1.5+7+14: play itself and save these moments only
-	FString FilmFolder, SoundLog;
+	FString FilmFolder, SoundLog, FilmPage;
+	bool bFilmLearns = false, bFits = false;                                  // -TorchLearn: from the first page through the lesson, with real key presses
 	float FilmTime = 0.f, FilmFrom = 0.f;
 	int32 FilmHold = 0, FilmFrames = 0, FilmFrame = 0;
 };

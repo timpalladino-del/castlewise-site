@@ -24,7 +24,7 @@ public:
 	virtual FReply OnMouseMove(const FGeometry& G, const FPointerEvent& E) override;
 	virtual FReply OnMouseButtonUp(const FGeometry& G, const FPointerEvent& E) override;
 	virtual void OnMouseCaptureLost(const FCaptureLostEvent& E) override;
-	virtual FReply OnTouchStarted(const FGeometry& G, const FPointerEvent& E) override { return Down(G, E); }
+	virtual FReply OnTouchStarted(const FGeometry& G, const FPointerEvent& E) override { if (Pages) Pages->bKeys = false; return Down(G, E); }
 	virtual FReply OnTouchMoved(const FGeometry& G, const FPointerEvent& E) override { return Move(G, E); }
 	virtual FReply OnTouchEnded(const FGeometry& G, const FPointerEvent& E) override { return Up(G, E); }
 

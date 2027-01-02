@@ -45,10 +45,10 @@ namespace Torch
 	void Effects::Tick(const Game& G, const std::vector<Event>& Events, float Real)
 	{
 		if (G.Now == State::Running && G.StateFor < .05f) Reset();
-		const float Dt = G.Now == State::Paused ? 0.f : std::min(.1f, Real) * (G.Now == State::Running ? G.TimeScale() : 1.f); if (Dt <= 0.f) return;
+		const float Dt = G.Now == State::Paused ? 0.f : std::min(.1f, Real) * (G.Now == State::Running && !G.IsAsking() ? G.TimeScale() : 1.f); const float Going = G.IsAsking() ? G.TimeScale() : G.Ready > 0.f ? 0.f : 1.f; if (Dt <= 0.f) return;
 		Clock += Dt; const Spot F = G.Under(); const Vec3 Hero = F.Local(G.X.x, G.Y), Ride = F.Ahead * G.Speed(); const float Dash = G.Dash;
 		Path.push_back({ Clock, G.S, G.X.x, G.Y }); while (Path.size() > 2 && Path[1].Time < Clock - .5f) Path.erase(Path.begin());
-		for (Bit& B : Bits) { B.Age += Dt; B.V.y -= B.Fall * Dt; B.V = B.V * std::exp(-B.Drag * Dt); B.P = B.P + B.V * Dt; }
+		for (Bit& B : Bits) { B.Age += Dt; B.V.y -= B.Fall * Dt; B.V = B.V * std::exp(-B.Drag * Dt); B.P = B.P + B.V * Dt; if (B.bRide) B.P = B.P - Ride * (.93f * (1.f - Going) * Dt); }
 		for (Streak& S : Streaks) S.Age += Dt; for (Ring& R : Rings) R.Age += Dt;
 		const auto Old = [](const auto& P) { return P.Age >= P.Life; };
 		Bits.erase(std::remove_if(Bits.begin(), Bits.end(), Old), Bits.end()); Streaks.erase(std::remove_if(Streaks.begin(), Streaks.end(), Old), Streaks.end()); Rings.erase(std::remove_if(Rings.begin(), Rings.end(), Old), Rings.end());
@@ -75,8 +75,8 @@ namespace Torch
 			const Figure& H = G.Hero(); const Quat Q = H.Frame.Turn(); const Vec3 Head = H.Frame.Pos + Q.Rotate(H.Hold.Grip + H.Hold.Up * .44f), Way = Q.Rotate(H.Hold.Up); const float Big = .55f + .6f * G.Flame;
 			for (FlameDebt += 85.f * Dt; FlameDebt >= 1.f; FlameDebt -= 1.f)
 			{
-				Bit B; B.P = Head + Vec3(Rng.Range(-.05f, .05f), Rng.Range(-.03f, .05f), Rng.Range(-.05f, .05f)) * Big; B.V = Ride * .93f + Way * 1.1f + Up * Rng.Range(.8f, 2.f) + Vec3(Rng.Range(-.3f, .3f), 0.f, Rng.Range(-.3f, .3f)); B.Life = Rng.Range(.16f, .36f) * (.7f + .5f * Big); B.Size = Rng.Range(.10f, .17f) * Big; B.Grow = -.11f * Big; B.Drag = .6f; B.A = Colour(1.f, .74f, .32f, .62f); B.B = Colour(1.f, .18f, .04f, 0.f); Bits.push_back(B);
-				if (Rng.Value() < .10f) { Bit K; K.P = Head; K.V = Ride * .7f + Vec3(Rng.Range(-1.f, 1.f), Rng.Range(1.f, 2.6f), Rng.Range(-1.f, 1.f)); K.Life = Rng.Range(.5f, 1.1f); K.Size = .022f; K.Fall = -1.f; K.Drag = 1.4f; K.Stretch = .02f; K.A = Gold; K.B = Orange.WithAlpha(0.f); Bits.push_back(K); }
+				Bit B; B.P = Head + Vec3(Rng.Range(-.05f, .05f), Rng.Range(-.03f, .05f), Rng.Range(-.05f, .05f)) * Big; B.V = Ride * .93f + Way * 1.1f + Up * Rng.Range(.8f, 2.f) + Vec3(Rng.Range(-.3f, .3f), 0.f, Rng.Range(-.3f, .3f)); B.Life = Rng.Range(.16f, .36f) * (.7f + .5f * Big); B.Size = Rng.Range(.10f, .17f) * Big; B.Grow = -.11f * Big; B.Drag = .6f; B.bRide = true; B.A = Colour(1.f, .74f, .32f, .62f); B.B = Colour(1.f, .18f, .04f, 0.f); Bits.push_back(B);
+				if (Rng.Value() < .10f) { Bit K; K.P = Head; K.bRide = true; K.V = Ride * .93f + Vec3(Rng.Range(-1.f, 1.f), Rng.Range(1.f, 2.6f), Rng.Range(-1.f, 1.f)); K.Life = Rng.Range(.5f, 1.1f); K.Size = .022f; K.Fall = -1.f; K.Drag = 1.4f; K.Stretch = .02f; K.A = Gold; K.B = Orange.WithAlpha(0.f); Bits.push_back(K); }
 			}
 		}
 		// the last flame leaps from her torch into the beacon, and the beacon burns

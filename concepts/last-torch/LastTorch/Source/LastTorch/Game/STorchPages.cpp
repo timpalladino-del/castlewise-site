@@ -96,6 +96,10 @@ FReply STorchPages::Up(const FGeometry& G, const FPointerEvent& E)
 }
 
 FReply STorchPages::OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E) { return E.GetEffectingButton() == EKeys::LeftMouseButton ? Down(G, E) : FReply::Unhandled(); }
-FReply STorchPages::OnMouseMove(const FGeometry& G, const FPointerEvent& E) { return Move(G, E); }
+FReply STorchPages::OnMouseMove(const FGeometry& G, const FPointerEvent& E)
+{
+	if (Pages && Finger == INDEX_NONE && !E.GetCursorDelta().IsNearlyZero()) { const FVector2f P = ToCanvas(G, E); Pages->Hover(P.X, P.Y); }
+	return Move(G, E);
+}
 FReply STorchPages::OnMouseButtonUp(const FGeometry& G, const FPointerEvent& E) { return E.GetEffectingButton() == EKeys::LeftMouseButton ? Up(G, E) : FReply::Unhandled(); }
 void STorchPages::OnMouseCaptureLost(const FCaptureLostEvent&) { if (Finger != INDEX_NONE) { Finger = INDEX_NONE; if (Pages) Pages->PointerCancel(); } }

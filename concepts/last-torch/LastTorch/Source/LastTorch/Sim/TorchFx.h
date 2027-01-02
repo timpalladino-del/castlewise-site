@@ -21,7 +21,7 @@ namespace Torch
 
 	private:
 		struct Past { float Time, S, X, Y; };
-		struct Bit { Vec3 P, V; float Age = 0.f, Life = .5f, Size = .1f, Grow = 0.f, Fall = 0.f, Drag = 2.f, Stretch = 0.f; Colour A, B; bool bGlow = true; };
+		struct Bit { Vec3 P, V; float Age = 0.f, Life = .5f, Size = .1f, Grow = 0.f, Fall = 0.f, Drag = 2.f, Stretch = 0.f; Colour A, B; bool bGlow = true, bRide = false; };     // bRide: thrown forward with her, so it must wait when she waits
 		struct Streak { float Age, Life, S, X, Side, Length, Height; int Hue; bool bBolt; };
 		struct Ring { Vec3 P; float Age, Life, Size; Colour C; bool bFlat; };
 		void Dust(const Vec3& At, int Count, float Big, const Vec3& Drift, const Colour& C);

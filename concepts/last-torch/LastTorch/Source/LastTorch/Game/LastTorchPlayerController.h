@@ -16,5 +16,5 @@ public:
 
 private:
 	ALastTorchDirector* Director() const;
-	void OnLeft(); void OnRight(); void OnUp(); void OnDown(); void OnConfirm(); void OnBack();
+	void OnLeft(); void OnRight(); void OnUp(); void OnSpace(); void OnDown(); void OnConfirm(); void OnBack();
 };

@@ -13,7 +13,16 @@ int main(int N, char** V)
 	if (const char* W = std::getenv("ADVANCES")) if (FILE* F = std::fopen(W, "r")) { int f, c; float w; while (std::fscanf(F, "%d %d %f", &f, &c, &w) == 3) Wide[static_cast<size_t>(f)][static_cast<size_t>(c)] = w; std::fclose(F); }
 	Pages.Measure = [&Wide](const std::string& S, Font F, float Size) { float X = 0.f; for (char c : S) X += Wide[static_cast<size_t>(F)][static_cast<size_t>(c) & 127u]; return X * Size; };
 	auto Step = [&]() { A.Drive(G, 1 / 60.f); G.Tick(1 / 60.f); const std::vector<Event> E = G.TakeEvents(); Fx.Tick(G, E, 1 / 60.f); Pages.Tick(G, E, 1 / 60.f); T += 1 / 60.f; };
-	if (!std::strcmp(V[2], "title")) { G.ToTitle(); }
+	const std::string Mode = V[2]; Pages.bKeys = std::getenv("TOUCH") == nullptr; Pages.bDesktop = Pages.bKeys; if (Mode == "title") { G.ToTitle(); }
+	if (Mode == "learn") G.Begin(0.f, true);
+	if (Mode == "pages")
+	{	// one picture of every page, straight onto a plain background
+		auto Save = [&](const char* Name) { for (int i = 0; i < 3; ++i) { DrawList D0; Pages.Draw(G, Canvas{}, D0); } Canvas C0; DrawList D; Pages.Draw(G, C0, D); char P[300]; std::snprintf(P, sizeof P, "%s/%s.hud", V[1], Name); FILE* F = std::fopen(P, "w"); for (const DrawCmd& K : D) { if (K.bText) std::fprintf(F, "T %f %f %d %f %f %f %f %f %f %f %f %f %s\n", K.x, K.y, static_cast<int>(K.Style.Face), K.Style.Size, K.Style.Fill.r, K.Style.Fill.g, K.Style.Fill.b, K.Style.Fill.a, K.Style.Outline, K.Style.Edge.r, K.Style.Edge.g, K.Style.Edge.b, K.Text.c_str()); else for (size_t v = 0; v + 2 < K.Verts.size(); v += 3) { std::fprintf(F, "V"); for (size_t k = 0; k < 3; ++k) { const Vertex& W = K.Verts[v + k]; std::fprintf(F, " %.1f %.1f %.3f %.3f %.3f %.3f", W.x, W.y, W.C.r, W.C.g, W.C.b, W.C.a); } std::fprintf(F, "\n"); } } std::fclose(F); };
+		auto Wait = [&](float S) { const float To = T + S; while (T < To) { if (G.Now == State::Running) A.Drive(G, 1 / 60.f); G.Tick(1 / 60.f); const std::vector<Event> E = G.TakeEvents(); Pages.Tick(G, E, 1 / 60.f); T += 1 / 60.f; } };
+		G.ToTitle(); Wait(2.f); Save("01_title_first"); Pages.Show(Page::Story); Wait(8.f); Save("02_story"); Pages.Show(Page::Moves); Wait(1.f); Save("03_moves"); Pages.Show(Page::HowTo); Wait(1.f); Save("04_howto"); Pages.Show(Page::Settings); Wait(1.f); Save("05_settings"); Pages.Show(Page::None); Pages.Chosen.BestEmbers = 212; Pages.Chosen.BestFlames = 2; Pages.Chosen.bLearned = true; Save("06_title_later");
+		G.Begin(0.f, true); while (!G.IsAsking()) Wait(.02f); Wait(.8f); Save("07_lesson_left"); while (G.AskBig != "YOUR TORCH IS YOUR LIFE") Wait(.1f); Wait(.8f); Save("08_lesson_torch"); while (G.AskBig != "JUMP!") Wait(.1f); Wait(.8f); Save("09_lesson_jump"); G.Pause(); Wait(.5f); Save("10_pause"); G.Resume(); G.Ready = 1.3f; Save("11_ready"); G.Ready = 0.f; while (G.AskBig != "CHOOSE YOUR ROAD" || !G.IsAsking()) Wait(.1f); Wait(.8f); Save("12_fork"); while (G.Now != State::Won || G.Dawn < 1.f || !G.IsHome()) Wait(.1f); Wait(9.f); Save("13_won");
+		G.Begin(20.f); G.Hurt(2.f, false); Wait(2.5f); Save("14_fallen"); return 0;
+	}
 	for (int i = 3; i < N; ++i)
 	{
 		const float To = static_cast<float>(std::atof(V[i])); while (T < To) Step();

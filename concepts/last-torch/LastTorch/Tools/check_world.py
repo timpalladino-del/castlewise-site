@@ -28,6 +28,7 @@ for road in sys.argv[2:] or ('ocean', 'underworld'):
             if d.min() < need: n = i[d.argmin()] % len(S); bad += 1; print(f'{road}: {k} at {x:.0f},{z:.0f} (size {s:.1f}) is {d.min():.2f} m from {what} at S = {S[n]:.0f}')
     # the road not taken must not lie on top of the one she runs on
     other = 'Ocean' if road == 'underworld' else 'Underworld'
+    o = np.argsort(S, kind='stable'); fine = np.arange(S.min(), S.max(), .1); at, S = np.stack([np.interp(fine, S[o], at[o, k]) for k in range(3)], 1), fine; flat = cKDTree(at[:, [0, 2]])      # steps of 10 cm, so that a slope does not look like a lump
     V = np.vstack([mesh(f[5:-4]) for f in sorted(os.listdir(work)) if f.startswith(f'mesh_SM_Road_{other}_') and not f.endswith('_End.npz')]); d, i = flat.query(V[:, [0, 2]], distance_upper_bound=4.4); on = np.flatnonzero((d < 4.4) & (i < len(S))); over = V[on, 1] - at[i[on], 1]; on = on[(over > .09) & (over < 6)]
     if len(on): q = S[i[on]]; bad += 1; print(f'{road}: the {other} road covers hers between S = {q.min():.0f} and {q.max():.0f}, by up to {(V[on, 1] - at[i[on], 1]).max():.2f} m')
 print(*(sys.argv[2:]), '- nothing in the way' if not bad else f'- {bad} THINGS IN THE WAY'); sys.exit(bad > 0)

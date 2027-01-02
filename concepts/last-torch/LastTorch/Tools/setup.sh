@@ -24,12 +24,18 @@ grep -E "TorchContent:|LogPython: Error" "$here/Saved/Logs/content.log" || { ech
 grep -q "TorchContent: .* 0 problems" "$here/Saved/Logs/content.log" || { echo "Content import had problems, listed above." >&2; exit 1; }
 fi
 
-window=(-game -windowed -ResX=1080 -ResY=1920 -ForceRes -nosplash -NoLiveCoding "-ExecCmds=DisableAllScreenMessages")
+#   Tools/setup.sh learn [s]  film the menus and the first lesson, pressing real keys, into Saved/TorchFilm_learn
+#   Tools/setup.sh page <howto|settings|story|moves|pause>   one picture of that page into Saved/TorchPages   (SIZE=1728x1080 for a wide screen)
+size="${SIZE:-1080x1920}"; window=(-game -windowed "-ResX=${size%x*}" "-ResY=${size#*x}" -ForceRes -nosplash -NoLiveCoding "-ExecCmds=DisableAllScreenMessages")
 case "${1:-}" in
 	shots) rm -rf "$here/Saved/TorchShots"; "$editor" "$project" "${window[@]}" "-TorchShots=${2:-1.5+7+14}" "-TorchRoad=${3:-ocean}" "-TorchOut=$here/Saved/TorchShots" -unattended -nosound -stdout > "$here/Saved/Logs/shots.log" 2>&1 || true
 		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/shots.log" | tail -20; ls "$here/Saved/TorchShots" ;;
 	film) road="${3:-ocean}"; from="${4:-0}"; to="$here/Saved/TorchFilm_${road}_$from"; rm -rf "$to"; "$editor" "$project" "${window[@]}" "-TorchFilm=${2:-20}" "-TorchRoad=$road" "-TorchFrom=$from" "-TorchOut=$to" -unattended -nosound -stdout > "$here/Saved/Logs/film_${road}_$from.log" 2>&1 || true
 		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/film_${road}_$from.log" | tail -20; ls "$to" | wc -l ;;
+	learn) to="$here/Saved/TorchFilm_learn"; rm -rf "$to"; "$editor" "$project" "${window[@]}" "-TorchFilm=${2:-60}" -TorchRoad=ocean -TorchLearn "-TorchOut=$to" -unattended -nosound -stdout > "$here/Saved/Logs/film_learn.log" 2>&1 || true
+		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/film_learn.log" | tail -20; ls "$to" | wc -l ;;
+	page) to="$here/Saved/TorchPages/$2-$size"; rm -rf "$to"; at=0; [ "$2" = pause ] && at=8; "$editor" "$project" "${window[@]}" "-TorchShots=$at" "-TorchPage=$2" "-TorchOut=$to" -unattended -nosound -stdout > "$here/Saved/Logs/page_$2_$size.log" 2>&1 || true
+		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/page_$2_$size.log" | tail -5; ls "$to" ;;
 	play) "$editor" "$project" -game -windowed -ResX=720 -ResY=1280 -nosplash -stdout -ExecCmds=DisableAllScreenMessages ;;
 	app) "$ue/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun -project="$project" -platform="$platform" -clientconfig=Shipping -build -cook -stage -pak -package -archive -archivedirectory="$here/Saved/App" -nop4 -utf8output -unattended -noxge > "$here/Saved/Logs/package.log" 2>&1 || { grep -E "error|ERROR|Error:" "$here/Saved/Logs/package.log" | tail -30; exit 1; }
 		find "$here/Saved/App" -maxdepth 3 -name '*.app' ;;
