@@ -433,8 +433,8 @@ def step_scenery():
     def beside(road, s, off): c = C[road]; i = min(len(c['pos']) - 1, int(round(s / course.STEP))); p, h = c['pos'][i], c['heading'][i]; return p[0] + math.cos(h) * off, p[1], p[2] - math.sin(h) * off, h
     def ground(x, z): h, u, d, i = (a[0] for a in land([x], [z])); g = [land([x + a], [z + b])[0][0] for a, b in ((.8, 0), (-.8, 0), (0, .8), (0, -.8))]; return h, u, d, max(abs(g[0] - g[1]), abs(g[2] - g[3])) / 1.6
     # meadow: worked out all at once
-    n = 52000; s = rng.uniform(0, 430, n); off = (5.15 + 34 * rng.random(n) ** 1.75) * rng.choice([-1, 1], n); c = C['Cliffs']; i = np.clip((s / 2).astype(int), 0, len(c['pos']) - 1); x = c['pos'][i, 0] + np.cos(c['heading'][i]) * off; z = c['pos'][i, 2] - np.sin(c['heading'][i]) * off + rng.uniform(-1, 1, n); h, u, d, inl = land(x, z); g = (np.abs(land(x + .7, z)[0] - land(x - .7, z)[0]) + np.abs(land(x, z + .7)[0] - land(x, z - .7)[0])) / 1.4; dirt = fbm(x, z, 13, 51); ok = (g < .8) & (d > 5.25) & (h > 20) & (dirt < .34) & (rng.random(n) < .30 + .7 * sm(-.3, .25, -dirt)) & (u < .1)
-    patch = fbm(x, z, 19, 81); kindp = noise(x, z, 34, 83); picks = np.flatnonzero(ok)[:15000]
+    n = 52000; s = rng.uniform(0, 430, n); off = (5.15 + 34 * rng.random(n) ** 1.75) * rng.choice([-1, 1], n); c = C['Cliffs']; i = np.clip((s / 2).astype(int), 0, len(c['pos']) - 1); x = c['pos'][i, 0] + np.cos(c['heading'][i]) * off; z = c['pos'][i, 2] - np.sin(c['heading'][i]) * off + rng.uniform(-1, 1, n); h, u, d, inl = land(x, z); g = (np.abs(land(x + .7, z)[0] - land(x - .7, z)[0]) + np.abs(land(x, z + .7)[0] - land(x, z - .7)[0])) / 1.4; dirt = fbm(x, z, 13, 51); ok = (g < 1.5) & (d > 5.25) & (h > 20) & (dirt < .34) & (rng.random(n) < .30 + .7 * sm(-.3, .25, -dirt)) & (u < .1)
+    patch = fbm(x, z, 19, 81); kindp = noise(x, z, 34, 83); picks = np.flatnonzero(ok)[:17000]
     fade = sm(39, 16, np.abs(off))
     for k in picks:
         if patch[k] > .10 and rng.random() < .62: kind = 'Poppy' if kindp[k] > .12 else 'Iris' if kindp[k] < -.25 else 'Daisy'
@@ -445,7 +445,7 @@ def step_scenery():
         for _ in range(n * tries):
             if made >= n: break
             s_ = rng.uniform(s0, s1); o = rng.uniform(lo, hi) * (-1 if rng.random() < left else 1); X, _, Z, _ = beside('Cliffs', s_, o); h, u, d, sl = ground(X, Z)
-            if h < 22 or d < lo - .5 or sl > .75 or Z > zmax: continue
+            if h < 22 or d < lo - .5 or sl > (.75 if s0 < 300 else 1.3) or Z > zmax: continue
             put(kind, X, h - sink, Z, rng.uniform(0, 6.28), rng.uniform(*size)); made += 1
     grove('Olive', 46, 10, 75, (.8, 1.35), .15); grove('Cypress', 64, 9, 90, (.85, 1.6), .1, left=.25); grove('BushPink', 42, 7.2, 30, (.6, 1.25), .1); grove('BushGreen', 60, 7, 40, (.5, 1.2), .1); grove('Boulder', 46, 8, 46, (.7, 2.6), .25)
     for kind, n, lo, hi, size in (('BushGreen', 26, 6.8, 30, (.6, 1.4)), ('BushPink', 16, 6.8, 26, (.6, 1.2)), ('Cypress', 9, 10, 34, (.9, 1.5)), ('Olive', 6, 11, 32, (.8, 1.2)), ('Boulder', 14, 7.2, 28, (.6, 1.9))): grove(kind, n, lo, hi, size, .15, left=.5, s0=345, s1=418)      # the shoulders of the crossroads

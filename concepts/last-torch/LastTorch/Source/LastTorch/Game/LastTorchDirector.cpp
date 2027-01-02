@@ -189,7 +189,7 @@ void ALastTorchDirector::BeginPlay()
 		FilmFolder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("TorchFilm")); FParse::Value(Line, TEXT("TorchOut="), FilmFolder);
 		TArray<FString> Parts; Names.ParseIntoArray(Parts, TEXT("+")); for (const FString& P : Parts) Shots.Add(FCString::Atof(*P));
 		Pilot = MakeUnique<Torch::AutoPilot>(Way == TEXT("underworld") ? Torch::Road::Underworld : Torch::Road::Ocean); FilmFrames = FMath::RoundToInt(FilmSeconds * 30.f); FilmHold = 120;
-		bFilmLearns = FParse::Param(Line, TEXT("TorchLearn")); FParse::Value(Line, TEXT("TorchPage="), FilmPage);
+		bTimed = FParse::Param(Line, TEXT("TorchTimed")); bFilmLearns = FParse::Param(Line, TEXT("TorchLearn")); FParse::Value(Line, TEXT("TorchPage="), FilmPage);
 		if (bFilmLearns) Pilot->Press = [this](Torch::Swipe S) { TapKey(S == Torch::Swipe::Left ? EKeys::Left : S == Torch::Swipe::Right ? EKeys::Right : S == Torch::Swipe::Up ? EKeys::Up : EKeys::Down); };
 		if (FilmFrom > 0.f) { Game.Begin(0.f, bFilmLearns); const auto Keyed = Pilot->Press; Pilot->Press = nullptr; while (FilmTime < FilmFrom) Step(1.f / 60.f); Pilot->Press = Keyed; SoundLog.Reset(); }
 	}
@@ -305,6 +305,12 @@ void ALastTorchDirector::Tick(float DeltaSeconds)
 void ALastTorchDirector::TickFilm()
 {
 	if (FilmHold > 0) { FilmHold--; return; }                               // time for shaders and textures to arrive
+	if (bTimed)
+	{
+		const float Dt = GetWorld()->GetDeltaSeconds(); if (Game.Now == Torch::State::Title) Game.Begin(); if (FilmFrame++ > 30) Times.Add(Dt); Step(FMath::Min(Dt, .1f)); if (FilmTime - FilmFrom < static_cast<float>(FilmFrames) / 30.f) return;
+		Times.Sort(); float All = 0.f; for (float T : Times) All += T; const int32 N = Times.Num();
+		UE_LOG(LogLastTorch, Display, TEXT("Timed: %d frames, %.1f a second, middle %.1f ms, slowest in a hundred %.1f ms, slowest %.1f ms"), N, static_cast<float>(N) / All, Times[N / 2] * 1000.f, Times[N * 99 / 100] * 1000.f, Times.Last() * 1000.f); FPlatformMisc::RequestExit(false); FilmHold = MAX_int32; return;
+	}
 	const bool bStills = Shots.Num() > 0;
 	if (FilmFrame >= (bStills ? Shots.Num() : FilmFrames))
 	{

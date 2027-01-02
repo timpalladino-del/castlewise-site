@@ -113,7 +113,7 @@ namespace Torch
 	void Hud::Rule(float X, float Y, float W, float A)
 	{
 		for (float s : { -1.f, 1.f }) { Laurel(X + s * 46.f, Y + 6.f, 118.f, s, A); const float X0 = X + s * 196.f, X1 = X + s * W * .5f; if (W > 420.f) for (int k = 0; k < 2; ++k) { const float H = k ? 2.2f : 5.f; const Colour Q = k ? Gold : Ink; Tri({ X0, Y - H, Q.WithAlpha(A) }, { X1, Y, Q.WithAlpha(0.f) }, { X0, Y + H, Q.WithAlpha(A) }); } }
-		FlameIcon(X, Y + 6.f, 24.f, A);
+		if (A > .6f) FlameIcon(X, Y + 6.f, 24.f, A);
 	}
 
 	void Hud::Card(float Cx, float Cy, float W, float H, float R, Colour Fill, float Rim, float Degrees)
