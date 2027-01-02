@@ -192,7 +192,11 @@ namespace Torch
 		for (const Item& I : G.Items)
 		{
 			if (!G.IsShown(I) || I.bBroken || IsObstacle(I.What)) continue; const float D = I.S - G.S; if (D < -4.f || D > 130.f) continue; const Vec3 P = G.SpotOf(I).Local(I.X, I.Y + .06f * std::sin(Clock * 3.f + I.S)); const float Pulse = .85f + .15f * std::sin(Clock * 6.f + I.S), Far = Clamp01((130.f - D) / 40.f);
-			if (I.What == Kind::Ember) { Sprite(Out.Glow, X, Y, P, .40f * Pulse, Orange.WithAlpha(.55f * Far)); Sprite(Out.Glow, X, Y * 1.25f, P, .15f * Pulse, Colour(1.f, .88f, .55f, .95f * Far)); }
+			if (I.What == Kind::Ember)
+			{	// a coal with a body of its own, so that it shows on pale stone as well as in the dark
+				for (int k = 0; k < 2; ++k) Sprite(Out.Dust, X, Y, P, .46f, Colour(.34f, .05f, .02f, .62f * Far)); for (int k = 0; k < 3; ++k) Sprite(Out.Dust, X, Y * 1.1f, P, .33f * Pulse, Colour(1.f, .36f, .03f, .95f * Far));
+				Sprite(Out.Glow, X, Y, P, .55f * Pulse, Orange.WithAlpha(.34f * Far)); Sprite(Out.Glow, X, Y * 1.25f, P - Y * .03f, .15f * Pulse, Colour(1.f, .80f, .35f, .95f * Far));
+			}
 			else
 			{
 				const bool bBolt = I.What == Kind::Bolt; const Colour C = bBolt ? Cyan : Teal; Sprite(Out.Glow, X, Y, P, 1.5f * Pulse, C.WithAlpha(.38f * Far)); Sprite(Out.Glow, X, Y, P, .6f, White.WithAlpha(.30f * Far));

@@ -69,6 +69,7 @@ static void Pausing() { Player P; P.G.Begin(); for (int i = 0; i < 200; ++i) P.S
 /// The first run: it waits for the right move for as long as it takes, a wrong move does nothing, and nobody can lose before the fork.
 static void Lessons()
 {
+	{ Game G; std::set<uint32_t> Had; for (const Item& I : G.Items) Had.insert(I.Id); G.Begin(0.f, true); for (const Item& I : G.Items) CHECK(!Had.count(I.Id), "number %u is used again: the host would show the old picture", I.Id); }
 	Player P; P.Pages.bKeys = true; P.G.Begin(0.f, true); float Last = -1.f; int Asks = 0, Idle = 0; std::set<std::string> Said; bool bLearned = false;
 	while (P.G.S < Course::ForkAt + 4.f && P.Time < 400.f)
 	{

@@ -227,7 +227,7 @@ namespace Torch
 			}
 		}
 		if (G.Now == State::Running && !G.Boss.IsFinishing()) { const float Bx = C.W - 84.f, By = Y; Buttons.push_back({ "pause", Bx - 54.f, By - 54.f, 108.f, 108.f, true, false }); Disc(Bx, By, 48.f, Ink); Disc(Bx, By, 41.f, Night); Quad(Bx - 12.f, By, 11.f, 36.f, Cream); Quad(Bx + 12.f, By, 11.f, 36.f, Cream); if (bKeys && G.Ready <= 0.f) KeyCap(Bx, By + 84.f, 44.f, "Esc"); }
-		if (G.Now == State::Running && G.bLearning && G.S < Course::ForkAt && G.S > 8.f && !G.IsAsking() && G.Ready <= 0.f) { const float Bx = C.W - 120.f, By = Y + 178.f; Buttons.push_back({ "skip", Bx - 96.f, By - 34.f, 192.f, 68.f, true, false }); Round(Bx, By, 192.f, 60.f, 30.f, Ink.WithAlpha(.62f)); Line("Skip lesson", Bx, By - 1.f, Style(Font::Hand, 34.f, Cream)); }
+		if (G.Now == State::Running && G.bLearning && G.S < 300.f && G.S > 8.f && !G.IsAsking() && G.Ready <= 0.f) { const float Bx = C.W - 120.f, By = Y + 178.f; Buttons.push_back({ "skip", Bx - 96.f, By - 34.f, 192.f, 68.f, true, false }); Round(Bx, By, 192.f, 60.f, 30.f, Ink.WithAlpha(.62f)); Line("Skip lesson", Bx, By - 1.f, Style(Font::Hand, 34.f, Cream)); }
 	}
 
 	void Hud::DrawNotice(const Game& G)
@@ -240,7 +240,7 @@ namespace Torch
 		if (N.Show != Swipe::None)
 		{	// the swipe to make, drawn where the thumb is
 			const float Dx = N.Show == Swipe::Left ? -1.f : N.Show == Swipe::Right ? 1.f : 0.f, Dy = N.Show == Swipe::Up ? -1.f : N.Show == Swipe::Down ? 1.f : 0.f, Cx = C.W * .5f, Cy = C.H * .80f;
-			if (bKeys) { MoveIcon(Cx + Dx * 210.f, C.H * .855f, 168.f, N.Show, A); return; }
+			if (bKeys) { MoveIcon(Cx + Dx * 210.f, C.H - C.SafeBottom - 226.f, 150.f, N.Show, A); return; }
 			for (int i = 0; i < 3; ++i) { const float T = Clock * 1.7f + static_cast<float>(i) / 3.f, K = T - std::floor(T); Arrow(Cx + Dx * (K - .5f) * 330.f, Cy + Dy * (K - .5f) * 300.f, Dx, Dy, 88.f + 34.f * K, N.Tone == 1 ? Tint(Gold, .2f) : White, A * std::sin(Pi * K)); }
 		}
 	}
@@ -263,11 +263,13 @@ namespace Torch
 		const bool bFork = G.ForkShown() > 0.f, bRead = (G.Asked & AskAny) != 0; if (bFork) DrawFork(G); const float Y = C.SafeTop + (bFork ? 262.f : bRead ? 470.f : 400.f), Width = C.W - 110.f; float Size = 122.f; if (Measure) { const float Have = Measure(G.AskBig, Font::Display, Size); if (Have > Width) Size *= Width / Have; }
 		Title(G.AskBig, X, Y, Size * (.7f + .3f * Pop(In)), Gold.WithAlpha(A), 0.f, Width); if (!bFork) Wrapped(G.AskSmall, X, Y + 112.f, C.W - 150.f, Style(Font::Hand, 60.f, Cream.WithAlpha(A), 6.f));
 		if (G.bPointAtFlame) { const float Fx = X - 302.f, Fy = C.SafeTop + 92.f, W = 78.f + 8.f * std::sin(Clock * 6.f); for (int i = 0; i < 28; i += 2) { const float a0 = 2.f * Pi * (static_cast<float>(i) + Clock * 3.f) / 28.f, a1 = a0 + 2.f * Pi / 28.f; const Vertex P{ Fx + std::cos(a0) * W, Fy + std::sin(a0) * W, Gold }, Q{ Fx + std::cos(a1) * W, Fy + std::sin(a1) * W, Gold }, R{ Fx + std::cos(a1) * (W + 11.f), Fy + std::sin(a1) * (W + 11.f), Gold }, S{ Fx + std::cos(a0) * (W + 11.f), Fy + std::sin(a0) * (W + 11.f), Gold }; Tri(P, Q, R); Tri(P, R, S); } Arrow(Fx, Fy + 176.f + 14.f * std::sin(Clock * 6.f), 0.f, -1.f, 104.f, Gold, A); }
-		const float Ky = C.H - C.SafeBottom - 300.f;
+		const float Ky = C.H - C.SafeBottom - 168.f;
 		if (bRead) { if (bKeys) { const TextStyle S = Style(Font::Hand, 58.f, Cream.WithAlpha(A), 6.f); Left("Press", X - 300.f, Ky, S); KeyCap(X, Ky, 120.f, "Space", Swipe::None, Clamp01(std::sin(Clock * 6.f) * 1.6f), A); Left("to go on", X + 130.f, Ky, S); } else Line("Tap to go on", X, Ky, Style(Font::Hand, 72.f, Cream.WithAlpha(A * (.7f + .3f * std::sin(Clock * 5.f))), 6.f)); return; }
-		const bool bBoth = (G.Asked & AskLeft) && (G.Asked & AskRight); const struct { int Bit; Swipe Way; float X; const char* Or; } Ways[4] = { { AskLeft, Swipe::Left, bBoth ? -190.f : 0.f, "or  A" }, { AskRight, Swipe::Right, bBoth ? 190.f : 0.f, "or  D" }, { AskUp, Swipe::Up, 0.f, "or  Space" }, { AskDown, Swipe::Down, 0.f, "or  S" } };
-		Line(bKeys ? (bBoth ? "Press one" : "Press") : "Swipe", X, Ky - 168.f, Style(Font::Hand, 56.f, Cream.WithAlpha(A), 6.f));
-		for (const auto& W : Ways) if (G.Asked & W.Bit) { MoveIcon(X + W.X, Ky, bKeys ? 200.f : 250.f, W.Way, A); if (bKeys) Line(W.Or, X + W.X, Ky + 176.f, Style(Font::Hand, 46.f, Cream.WithAlpha(.85f * A), 5.f)); }
+		// all in one line under her feet, where it hides nothing
+		const bool bBoth = (G.Asked & AskLeft) && (G.Asked & AskRight); const TextStyle S = Style(Font::Hand, 60.f, Cream.WithAlpha(A), 6.f); const struct { int Bit; Swipe Way; const char* Or; } Ways[4] = { { AskLeft, Swipe::Left, "or  A" }, { AskRight, Swipe::Right, "or  D" }, { AskUp, Swipe::Up, "or  Space" }, { AskDown, Swipe::Down, "or  S" } };
+		if (!bKeys) { Line("Swipe", bBoth ? X : X - 290.f, bBoth ? Ky - 150.f : Ky, S); for (const auto& W : Ways) if (G.Asked & W.Bit) MoveIcon(X + (bBoth ? (W.Way == Swipe::Left ? -170.f : 170.f) : 0.f), Ky, 230.f, W.Way, A); return; }
+		const float Pw = Measure ? Measure("Press", S.Face, S.Size) : 130.f; if (bBoth) { MoveIcon(X - 150.f, Ky, 180.f, Swipe::Left, A); MoveIcon(X + 150.f, Ky, 180.f, Swipe::Right, A); Line("or", X, Ky, S); Line("Press", X - 290.f - Pw * .5f, Ky, S); return; }
+		for (const auto& W : Ways) if (G.Asked & W.Bit) { MoveIcon(X, Ky, 190.f, W.Way, A); Line("Press", X - 140.f - Pw * .5f, Ky, S); Left(W.Or, X + 140.f, Ky, S); }
 	}
 
 	void Hud::DrawReady(const Game& G)
@@ -343,7 +345,7 @@ namespace Torch
 	void Hud::DrawPause(const Game& G)
 	{
 		DrawRun(G); Dim(.66f); const float X = C.W * .5f; float Y = C.H * .36f; Title("PAUSED", X, C.H * .22f, 136.f, Gold, 0.f, C.W - 160.f); PushButton("resume", "KEEP RUNNING", X, Y, 720.f, 146.f, Orange, 66.f); Y += 190.f;
-		if (G.bLearning && G.S < Course::ForkAt) { PushButton("skip", "SKIP LESSON", X, Y, 620.f, 122.f, Teal, 54.f); Y += 160.f; } PushButton("howto", "HOW TO PLAY", X, Y, 620.f, 122.f, Teal, 54.f); Y += 160.f; PushButton("settings", "SETTINGS", X, Y, 620.f, 122.f, Violet, 54.f); Y += 160.f; PushButton("restart", "START AGAIN", X, Y, 620.f, 122.f, Violet, 54.f); Y += 160.f; PushButton("title", "MAIN MENU", X, Y, 620.f, 122.f, Grey, 54.f);
+		if (G.bLearning && G.S < 300.f) { PushButton("skip", "SKIP LESSON", X, Y, 620.f, 122.f, Teal, 54.f); Y += 160.f; } PushButton("howto", "HOW TO PLAY", X, Y, 620.f, 122.f, Teal, 54.f); Y += 160.f; PushButton("settings", "SETTINGS", X, Y, 620.f, 122.f, Violet, 54.f); Y += 160.f; PushButton("restart", "START AGAIN", X, Y, 620.f, 122.f, Violet, 54.f); Y += 160.f; PushButton("title", "MAIN MENU", X, Y, 620.f, 122.f, Grey, 54.f);
 	}
 
 	void Hud::DrawFallen(const Game& G)

@@ -21,7 +21,7 @@ namespace Torch
 	// ---- what stands on the road. Lanes are -1, 0, 1. Every row leaves at least one way through.
 	void Game::Place()
 	{
-		Items.clear(); Braziers.clear(); NextId = 1;
+		Items.clear(); Braziers.clear();                                         // numbers are never used twice: the host keeps one picture per number
 		auto Put = [this](Road R, Kind K, float At, float L, int Lanes = 1, float High = 0.f) { Item I; I.Id = NextId++; I.What = K; I.On = R; I.S = At; I.X = L * Lane_; I.Lanes = Lanes; I.Y = High; Items.push_back(I); };
 		auto Line = [&](Road R, float At, int L, int N) { for (int i = 0; i < N; ++i) Put(R, Kind::Ember, At + 2.6f * static_cast<float>(i), static_cast<float>(L), 1, .95f); };
 		auto Hop = [&](Road R, float At, int L) { for (int i = -2; i <= 2; ++i) { const float U = static_cast<float>(i) / 2.f; Put(R, Kind::Ember, At + 4.2f * U, static_cast<float>(L), 1, 1.f + 1.45f * (1.f - U * U)); } };
