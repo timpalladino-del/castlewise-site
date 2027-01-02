@@ -177,6 +177,7 @@ void ALastTorchDirector::BeginPlay()
 	for (int32 i = 0; i < 3; ++i) { Hydra.Add(NewFigure(TEXT("SK_Hydra"), Torch::HydraJointName.data(), static_cast<int32>(Torch::HydraJoints), 4.f)); Dolphins.Add(NewMesh(TEXT("SM_Dolphin"))); Dolphins[i]->SetVisibility(false); }
 	Talos = NewFigure(TEXT("SK_Talos"), Torch::GiantNames.data(), static_cast<int32>(Torch::GiantJoints), 3.f); Talos->SetVisibility(false);
 	TorchMesh = NewMesh(TEXT("SM_Torch"));
+	for (const TCHAR* N : { TEXT("SM_Chunk"), TEXT("SM_Plank") }) { FTorchVisual Ready; for (int32 i = 0; i < 48; ++i) Ready.Meshes.Add(Take(FString::Printf(TEXT("%s%d"), N, i % 3))); GiveBack(Ready); }      // made before they are needed: a smash must not stutter
 	for (const char* Id : Torch::EffectIds) for (int32 i = 0; i < Torch::TakesOf(Id); ++i) Sound(FString(Id) + (i ? FString::FromInt(i) : FString()));
 	for (const Torch::VoiceLine& V : Torch::Voices()) Sound(V.Id);
 	for (const Torch::TrackInfo& T : Torch::Tracks) Loops.Add(UGameplayStatics::CreateSound2D(this, Sound(T.Id), 1.f, 1.f, 0.f, nullptr, false, false));
@@ -457,7 +458,7 @@ void ALastTorchDirector::ShowItems()
 		{
 			// knocked over: the thing itself goes and pieces of it fly on along the road
 			if (!Torch::IsObstacle(I.What) || I.Broken > PiecesLast) continue;
-			FTorchVisual* V = Seen(I.Id | 0x80000000u, bNew); if (bNew) for (int32 k = 0; k < Pieces; ++k) V->Meshes.Add(Take(FString::Printf(TEXT("SM_Chunk%d"), k % 3)));
+			FTorchVisual* V = Seen(I.Id | 0x80000000u, bNew); if (bNew) for (int32 k = 0; k < Pieces; ++k) V->Meshes.Add(Take(FString::Printf(I.On == Torch::Road::Harbour ? TEXT("SM_Plank%d") : TEXT("SM_Chunk%d"), k % 3)));
 			Torch::Random R(I.Id * 31u + 7u); const float T = I.Broken, Wide = 1.1f * static_cast<float>(I.Lanes);
 			for (UStaticMeshComponent* C : V->Meshes)
 			{
@@ -485,7 +486,8 @@ void ALastTorchDirector::ShowItems()
 		FTorchVisual* V = Seen(static_cast<uint32>(k) | 0x40000000u, bNew); if (bNew) V->Meshes.Add(Take(TEXT("SM_Brazier")));
 		V->Meshes[0]->SetRelativeTransform(FTransform(TorchToUnreal(Here.Turn()), TorchToUnreal(Here.Local(B.X, 0.f)))); if (B.Lit > .02f && Ahead > (Game.Now == Torch::State::Won ? -60.f : -7.f)) Lit.Add({ B.Lit, TorchToUnreal(Here.Local(B.X, 2.1f)) });
 	}
-	for (const Torch::Prop& T : Game.Props())
+	std::vector<Torch::Prop> Loose = Game.Props(); Fx.Props(Loose);
+	for (const Torch::Prop& T : Loose)
 	{
 		bool bNew = false; FTorchVisual* V = Seen(static_cast<uint32>(T.Key) | 0x20000000u, bNew); if (bNew) V->Meshes.Add(Take(UTF8_TO_TCHAR(T.Mesh)));
 		V->Meshes[0]->SetRelativeTransform(FTransform(TorchToUnreal(T.Turn), TorchToUnreal(T.P), FVector(FMath::Max(.01f, T.Size))));

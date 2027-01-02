@@ -683,6 +683,20 @@ def step_nail():
     m.lathe([(.60, .345), (.66, .355), (.60, .39), (.54, .395)], 'Glow', blue, 24); m.lathe([(.26, .50), (.24, .54), (.0, .56)], 'Glow', blue * 1.1, 8); m = Mesh(); m.put(n_, pitch=math.pi / 2); z = m.done()[0][:, 2]; assert z.max() < .6 and z.min() < -2, (z.min(), z.max()); export('SM_Nail', m, 32)
 
 
+def step_planks():
+    """What a smashed crate or barrel leaves: boards with torn ends, and a stave with a bit of its hoop."""
+    rng = np.random.default_rng(77)
+    for i, (L, w, t, bow) in enumerate(((1.05, .17, .035, 0.), (.66, .23, .04, 0.), (.80, .13, .03, .10))):
+        m = Mesh(); n = 7; x = np.linspace(-w / 2, w / 2, n); torn = lambda sg: np.array([(a, sg * (L / 2 - (rng.uniform(.10, .26) if k % 2 else rng.uniform(0, .07)) * L * .6)) for k, a in enumerate(x)]); A, B_ = torn(-1), torn(1); wood = np.array([.58, .40, .23]) * (1., 1.1, .9)[i]; y = lambda z: bow * (1 - (2 * z / L) ** 2)
+        rows = np.array([[(x[k], 0., (1 - u) * A[k, 1] + u * B_[k, 1]) for k in range(n)] for u in np.linspace(0, 1, 7)]); rows[..., 1] = y(rows[..., 2]); hi, lo = rows + [0, t / 2, 0], rows - [0, t / 2, 0]; grain = np.array([[wood * (.86 + .28 * ((k * 7 + 3) % 5) / 4) for k in range(n)] for _ in range(7)])
+        m.grid(hi, 'Wood', grain, away=np.array([0, -9., 0])); m.grid(lo, 'Wood', grain * .8, away=np.array([0, 9., 0])); pale = np.array([.86, .68, .44])
+        for e, c in ((hi[0], lo[0]), (hi[-1], lo[-1])): m.grid(np.array([e, c]), 'Wood', pale, away=np.zeros(3))
+        for k in (0, -1): m.grid(np.array([hi[:, k], lo[:, k]]), 'Wood', wood * .7, away=np.zeros(3))
+        if i == 2: m.box((-w / 2 - .012, bow * .8 - .03, .12), (w / 2 + .012, bow * .8 + .05, .19), 'Bronze', BRONZE * .6, 0)
+        else: [m.box((a - .012, t / 2 - .005, z - .012), (a + .012, t / 2 + .012, z + .012), 'Bronze', BRONZE * .5, 0) for a, z in ((-w * .25, .0), (w * .22, .03))]
+        export(f'SM_Plank{i}', m, 20)
+
+
 def harbour_scenery():
     rng = np.random.default_rng(55); rows = []
     def put(kind, s_, o, dy=0., yaw=0., k=1., pitch=0., roll=0.): p, h = harbour(s_, o); rows.append((kind, *(p + [0, dy, 0]), math.degrees(float(h) + yaw), math.degrees(pitch), math.degrees(roll), k))

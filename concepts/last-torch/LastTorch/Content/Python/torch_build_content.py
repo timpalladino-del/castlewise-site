@@ -190,7 +190,7 @@ def make_materials(tex):
     for name in ('Window', 'Window_Near'):
         g = start('M_' + name, **near(name)); on = g.code('return smoothstep(0, 260, Reach.x + 6200 - 3400 * V.r - P.x);', F1, V=(g.V, ''), P=g.P, Reach=(g.reach, 'RGBA'))
         c = g.code('return lerp(float3(0.018, 0.032, 0.075), float3(0.95, 0.46, 0.12), On) * Tint;', F3, On=on, Tint=white(g))
-        out[name] = finish(g, c, g.code('float Flick = 0.88 + 0.08 * sin(T * (5 + 7 * V.g) + V.g * 40) + 0.05 * sin(T * 13.7 + V.r * 70); return lerp(float3(0.010, 0.022, 0.060), float3(1.0, 0.44, 0.11) * Power * lerp(0.80 + 0.35 * V.g, 1.5, V.b) * Flick, On);', F3, V=(g.V, ''), T=g.T, On=on, Power=g.scalar('Power', 1.9)), ROUGHNESS=g.scalar('Rough', .22))
+        out[name] = finish(g, c, g.code('float Flick = 0.88 + 0.08 * sin(T * (5 + 7 * V.g) + V.g * 40) + 0.05 * sin(T * 13.7 + V.r * 70); return lerp(float3(0.010, 0.022, 0.060), float3(1.0, 0.40, 0.085) * Power * lerp(0.80 + 0.35 * V.g, 1.5, V.b) * Flick, On);', F3, V=(g.V, ''), T=g.T, On=on, Power=g.scalar('Power', 1.45)), ROUGHNESS=g.scalar('Rough', .22))
 
     for name, power in (('Glow', 3.2), ('Glow_Near', 3.2), ('Glass', 1.0), ('Glass_Near', 1.0), ('Leaf_Near', .12)):
         g = start('M_' + name, **near(name), **(dict(two_sided=True) if 'Leaf' in name else {})); c = g.code('return ' + PAINT + ' * Tint;', F3, V=(g.V, ''), Tint=white(g)); f = g.node(E.MaterialExpressionFresnel)
@@ -262,10 +262,10 @@ def make_materials(tex):
         mel.update_material_instance(i); lib.save_loaded_asset(i); return i
     big = lambda grain, size, moss=0.: (('Grain', grain), ('GrainSize', size), ('Moss', moss)); metal = (('Metal', .30), ('Lift', .20), ('Rough', .72))
     look = {'Crystal': (('Glow', .42), ('Rough', .35), ('Odd', 1.)), 'Olive': (('Lift', .13),), 'Goddess': big(.55, 520., .25), 'Colossus': big(.7, 1500., .5), 'Temple': big(.55, 620., .30), 'Boulder': big(.60, 420., .55), 'Coral': big(.60, 620., .0) + (('Lift', .16),), 'Mast': (('Lift', .17),), 'Yardarm': (('Lift', .17),), 'Fallen': (('Lift', .09),), 'Hydra': (('Lift', .10),), 'Hero': (('Lift', .15),), 'Talos': (('Lift', .16), ('Metal', .45), ('Rough', .78)), 'Tripod': metal, 'Thunder': metal + (('Gleam', .9), ('Glow', .15)), 'Amphora': metal + (('Glow', .22),), 'Lintel': (('Gleam', .5), ('Lift', .16)), 'DarkColumn': (('Gleam', .5), ('Lift', .16)), 'Garland': (('Lift', .10),)}
-    hue = {'Talos': (2.5, 1.75, 1.05), 'Plaster': (1.16, 1.13, 1.08), 'Olive': (.96, 1.16, .74), 'Mast': (1.45, 1.38, 1.30), 'Yardarm': (1.45, 1.38, 1.30), 'DarkColumn': (1.5, 1.5, 1.6), 'Lintel': (1.5, 1.5, 1.6), 'Tripod': (1.5, 1.3, 1.1)}
+    hue = {'Talos': (2.5, 1.75, 1.05), 'Plaster': (1.30, 1.18, 1.02), 'Olive': (.96, 1.16, .74), 'Mast': (1.45, 1.38, 1.30), 'Yardarm': (1.45, 1.38, 1.30), 'DarkColumn': (1.5, 1.5, 1.6), 'Lintel': (1.5, 1.5, 1.6), 'Tripod': (1.5, 1.3, 1.1)}
     sheets = lambda who: dict(Colour=f'T_{who}_Color', ORM=f'T_{who}_ORM', Bumps=f'T_{who}_Normal')
     for who in MODELS + ('Hero', 'Hydra', 'Griffin', 'Talos'): out[who] = instance('MI_' + who, still if who in MODELS else live, look.get(who, ()), {'Hydra': (.02, .32, .38), 'Griffin': (.5, .32, .2), 'Talos': (.45, .62, 1.)}.get(who), **sheets(who))
-    out['Plaster'] = instance('MI_Plaster', out['Marble'], (('Much', .30), ('Deep', .35), ('Rough', .78), ('Shine', .25)))
+    out['Plaster'] = instance('MI_Plaster', out['Marble'], (('Much', .30), ('Deep', .35), ('Rough', .78), ('Shine', .25), ('Lift', .17)))
     for who in ON_ROAD: out[who + '_Near'] = instance(f'MI_{who}_Near', thinned, big(.35, 300.) if who == 'Boulder' else look.get(who, ()), **sheets(who))
 
     # the effects. U of the map carries a whole number that makes each puff and flame its own.

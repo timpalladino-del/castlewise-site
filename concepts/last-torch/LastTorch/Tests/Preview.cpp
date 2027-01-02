@@ -40,7 +40,7 @@ int main(int N, char** V)
 		const Mood M = G.Light(); P("sun", M.SunTo); std::fprintf(F, "suncol %f %f %f %f\nhaze %f %f %f %f\nstorm %f\nwake %f\n", M.Sun.r, M.Sun.g, M.Sun.b, M.SunPower, M.Haze.r, M.Haze.g, M.Haze.b, M.HazeThick, M.Storm, M.Wake); P("heroat", G.Hero().Frame.Local(G.X.x, G.Y));
 		const Quat H = G.Hero().Frame.Turn(); std::fprintf(F, "hero"); for (size_t j = 0; j < JointCount; ++j) Q(H * G.Hero().Body.Turn[j], G.Hero().Frame.Pos + H.Rotate(G.Hero().Body.At[j])); std::fprintf(F, "\n");
 		std::fprintf(F, "torch"); Q(H * Quat::FromTo(Vec3(0.f, 1.f, 0.f), G.Hero().Hold.Up), G.Hero().Frame.Pos + H.Rotate(G.Hero().Hold.Grip)); std::fprintf(F, "\n");
-		for (const Prop& W : G.Props()) { std::fprintf(F, "prop %s %f", W.Mesh, W.Size); Q(W.Turn, W.P); std::fprintf(F, "\n"); }
+		std::vector<Prop> Loose = G.Props(); Fx.Props(Loose); for (const Prop& W : Loose) { std::fprintf(F, "prop %s %f", W.Mesh, W.Size); Q(W.Turn, W.P); std::fprintf(F, "\n"); }
 		std::fprintf(F, "griffin %f", G.Griffin().Size); for (size_t j = 0; j < GriffinJoints; ++j) Q(G.Griffin().Bone[j], G.Griffin().At[j]); std::fprintf(F, "\n");
 		if (G.Id == LevelNight && G.Giant.bShown) { std::fprintf(F, "heat %f %f\ntalos", G.Giant.Heat, G.Giant.Kind_); for (size_t j = 0; j < GiantJoints; ++j) Q(G.Giant.Turn[j], G.Giant.At[j]); std::fprintf(F, "\n"); }
 		for (const HydraHead& D : G.Boss.Heads) if (D.bShown) { std::fprintf(F, "hydra"); for (size_t j = 0; j < HydraJoints; ++j) { Q(D.Turn[j], D.At[j]); std::fprintf(F, " %f", D.Size[j]); } std::fprintf(F, "\n"); }
