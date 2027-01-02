@@ -420,8 +420,8 @@ void ALastTorchDirector::ShowView()
 			D->SetVectorParameterValue(TEXT("Deep"), TorchToLinear(M.Sea)); D->SetVectorParameterValue(TEXT("Shallow"), TorchToLinear(M.SeaShallow));
 		}
 	// her own speed is the wind in her hair; standing still there is only a breeze off the sea
-	const FVector Ahead = TorchToUnrealDirection(Game.Hero().Frame.Ahead); const float Gust = FMath::Clamp(1.6f + Game.Speed() * .30f, 1.6f, 8.5f);
-	for (const TCHAR* N : { TEXT("MI_Hero"), TEXT("MI_Griffin") }) if (UMaterialInstanceDynamic* D = Material(N)) D->SetVectorParameterValue(TEXT("Wind"), FLinearColor(static_cast<float>(-Ahead.X) * Gust, static_cast<float>(-Ahead.Y) * Gust, Gust * .05f));
+	const FVector Front = TorchToUnrealDirection(Game.Hero().Frame.Ahead); const float Gust = FMath::Clamp(1.6f + Game.Speed() * .30f, 1.6f, 8.5f);
+	for (const TCHAR* N : { TEXT("MI_Hero"), TEXT("MI_Griffin") }) if (UMaterialInstanceDynamic* D = Material(N)) D->SetVectorParameterValue(TEXT("Wind"), FLinearColor(static_cast<float>(-Front.X) * Gust, static_cast<float>(-Front.Y) * Gust, Gust * .05f));
 	if (UMaterialInstanceDynamic* D = Material(TEXT("MI_Hero"))) D->SetScalarParameterValue(TEXT("Charge"), Game.Dash * (1.f - .8f * Game.Surf));
 }
 
