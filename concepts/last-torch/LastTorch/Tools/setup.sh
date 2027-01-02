@@ -39,7 +39,9 @@ case "${1:-}" in
 	timed) # timed [s] [road] [from]: how fast it runs, in real time
 		"$editor" "$project" "${window[@]}" "-ExecCmds=DisableAllScreenMessages, t.MaxFPS 0, r.VSync 0" "-TorchFilm=${2:-15}" "-TorchRoad=${3:-ocean}" "-TorchFrom=${4:-0}" -TorchTimed "-TorchOut=$here/Saved/TorchTimed" -unattended -nosound -stdout > "$here/Saved/Logs/timed.log" 2>&1 || true
 		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/timed.log" | tail -4 ;;
-	play) "$editor" "$project" -game -windowed -ResX=540 -ResY=960 -nosplash -stdout -ExecCmds=DisableAllScreenMessages ;;
+	play) want=(-game -windowed -ResX=540 -ResY=960 -nosplash -NoLiveCoding -ExecCmds=DisableAllScreenMessages)
+		# on a Mac the -Cmd program is "background only": it shows a window but never gets the keyboard, so playing needs the real app
+		if [ "$platform" = Mac ]; then open -n -W -a "$ue/Engine/Binaries/Mac/UnrealEditor.app" --args "$project" "${want[@]}"; else "$editor" "$project" "${want[@]}"; fi ;;
 	app) "$ue/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun -project="$project" -platform="$platform" -clientconfig=Shipping -build -cook -stage -pak -package -archive -archivedirectory="$here/Saved/App" -nop4 -utf8output -unattended -noxge > "$here/Saved/Logs/package.log" 2>&1 || { grep -E "error|ERROR|Error:" "$here/Saved/Logs/package.log" | tail -30; exit 1; }
 		find "$here/Saved/App" -maxdepth 3 -name '*.app' ;;
 esac
