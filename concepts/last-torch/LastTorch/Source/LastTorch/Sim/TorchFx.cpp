@@ -349,7 +349,7 @@ namespace Torch
 		}
 		for (const Bit& B : Bits)
 		{
-			const float K = B.Age / B.Life, Near = Clamp01(((B.P - Eye).Length() - 1.2f) / 2.f); Colour C = Lerp(B.A, B.B, K); C.a *= Near;
+			const float K = B.Age / B.Life, Near = B.bGlow ? Clamp01(((B.P - Eye).Length() - 1.2f) / 2.f) : Smooth01(((B.P - Eye).Length() - 2.2f) / 7.f); Colour C = Lerp(B.A, B.B, K); C.a *= Near;
 			if (B.Stretch > 0.f) { const Vec3 Tail = B.P - B.V * B.Stretch; Ribbon(Out.Glow, Eye, { Tail, Lerp(Tail, B.P, .6f), B.P }, { B.Size * .15f, B.Size * .6f, B.Size * .4f }, { 0.f, C.a, C.a }, C); }
 			else Sprite(B.bGlow ? Out.Glow : Out.Dust, X, Y, B.P, std::max(.01f, B.Size + B.Grow * std::sqrt(K)), B.bGlow ? C : Mul(C.WithAlpha(std::min(1.f, C.a * 1.9f)), Lit), B.bGlow ? 0 : 1 + static_cast<int>(static_cast<uint32_t>(B.Life * 9973.f) % 7u));
 		}
