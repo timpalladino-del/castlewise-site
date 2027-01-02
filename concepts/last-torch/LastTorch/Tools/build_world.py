@@ -168,11 +168,12 @@ def step_land():
     for r_, w_ in ((5., .5), (14., .5)): low += w_ * np.mean([np.clip((land(P[:, 0] + r_ * math.cos(a), P[:, 2] + r_ * math.sin(a))[0] - P[:, 1]) / r_, 0, 1.6) for a in np.arange(0, 6.28, .7854)], 0)
     shade = np.clip(shade * (1 - .62 * np.clip(low * 1.25, 0, 1)), 0, 1); K = np.c_[grass, u, shade]; z = P[T, 2].mean(1); dd = d[T].min(1); tag = np.where(dd > 150, 90 + (z // 600).astype(int), np.clip((z + 260) // 140, 0, 30).astype(int))
     for t in np.unique(tag): u_, i = np.unique(T[tag == t], return_inverse=True); m = Mesh(); m.add(P[u_], i.reshape(-1, 3), 'Land', K[u_], np.c_[P[u_, 0], P[u_, 2]] / 7, N[u_]); export(f'SM_Land_{t:02d}', m, 70)
-    # mountains on the horizon: two rings with the painted range on them, mirrored round so that it has no seam
-    m = Mesh()
-    for r, n, low_, k in ((5600., 4, -70., 1.), (3300., 6, -40., 0.)):
-        a = np.linspace(-math.pi, math.pi, 145); high = r * 2 * math.pi / n / 4 * (1.12 if k else 1.); x = (a / (2 * math.pi) + .5) * n + .31 * k; u = np.where(np.floor(x).astype(int) % 2 == 0, x - np.floor(x), 1 - (x - np.floor(x)))
-        for i in range(len(a) - 1): kk = math.floor((x[i] + x[i + 1]) / 2); uu = [(v - kk) if kk % 2 == 0 else 1 - (v - kk) for v in (x[i], x[i + 1])]; P = [(r * math.sin(a[j]) + 30, y, r * math.cos(a[j]) + 850) for j in (i, i + 1) for y in (low_, high)]; m.add(P, [(0, 2, 1), (1, 2, 3)], 'Far', (k, 0, 1), [(uu[0], .002), (uu[0], .998), (uu[1], .002), (uu[1], .998)])
+    # mountains on the horizon: painted ranges one behind the other. Each sinks into the sea at both ends, so no range ever repeats or mirrors beside itself
+    m = Mesh(); rng_ = np.random.default_rng(21)
+    for k, n, r0, wide, tall in ((1., 7, 5600., 1.30, .135), (0., 6, 3700., .98, .118)):
+        for i in range(n):
+            mid, r, flip = 2 * math.pi * (i + .5 * k) / n + rng_.uniform(-.06, .06), r0 + 160 * (i % 3), (i + int(k)) % 2; u = np.linspace(0, 1, 33); H_ = r * tall * rng_.uniform(.84, 1.14); a_ = mid + (u - .5) * wide; sink = H_ * 1.02 * (1 - sm(0, .30, u) * sm(0, .30, 1 - u)); X, Z = r * np.sin(a_) + 30, r * np.cos(a_) + 850; low_ = -.05 * H_ - sink
+            G = np.stack([np.stack([X, low_ + H_ * 1.05 * t_, Z], -1) for t_ in (0., 1.)], 1); m.grid(G, 'Far', np.broadcast_to((k, 0., 1.), G.shape), np.stack([np.stack([.01 + .98 * (1 - u if flip else u), 0 * u + v_], -1) for v_ in (.002, .998)], 1))
     export('SM_Mountains', m, 180, weld=False)
 
 def step_falls():
@@ -194,7 +195,7 @@ def step_sea():
     q = np.concatenate([scatter(want, (-520, 760, -300, 2100), (4.5, 7., 12., 45.), rng), np.array([(30 + r * math.cos(a), 900 + r * math.sin(a)) for r in (1500, 1900, 2600, 3600, 5200, 8000) for a in np.arange(0, 6.28, .1)])]); h = land(q[:, 0], q[:, 1])[0]; T = Delaunay(q).simplices; keep = h[T].min(1) < 2.5; T = T[keep]
     a, b, c = q[T[:, 0]], q[T[:, 1]], q[T[:, 2]]; f = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) > 0; T[f] = T[f][:, ::-1]; dp = pt.query(q)[0]; foam = np.maximum(sm(-4.5, -.4, h), .55 * sm(6.5, 3.5, dp)); m = Mesh(); m.add(np.c_[q[:, 0], np.zeros(len(q)), q[:, 1]], T, 'Sea', np.c_[foam, np.maximum(sm(-13, -3, h), .5 * sm(22, 6, dp)), np.ones(len(q))], q / 9, (0, 1, 0)); export('SM_Sea', m)
 
-TINT = {'Cliffs': (1, 1, 1), 'Ocean': (.86, 1, 1), 'Underworld': (.50, .44, .66), 'Causeway': (.84, .88, .96)}
+TINT = {'Cliffs': (1, 1, 1), 'Ocean': (.86, 1, 1), 'Underworld': (.66, .64, .80), 'Causeway': (.86, .90, .96)}
 def step_roads():
     for name in KEYS:
         c = C[name]; L = (len(c['pos']) - 1) * course.STEP; s = np.arange(0, L + .01, 1.); P = np.array([np.interp(s, np.arange(len(c['pos'])) * course.STEP, c['pos'][:, k]) for k in range(3)]).T; h = np.interp(s, np.arange(len(c['pos'])) * course.STEP, c['heading']); R = np.c_[np.cos(h), 0 * h, -np.sin(h)]; t = np.array(TINT[name]); rng = np.random.default_rng(5); m = Mesh()
@@ -336,7 +337,7 @@ def step_things():
         if block: lo, hi = span(block); k = 1.90 / (hi[0] - lo[0]); ky = k * {'Lion': 1.0, 'Treasure': 1.12}[block]; m.box((-.98, 0, -.74), (.98, .10, .74), 'Marble', col * .95, .04); m.put(part(block, (k, ky, k)), (0, .08 - lo[1] * ky, 0), math.pi); stones(m, 9, -1., 1., (.16, .44), tint, .85)
         else: [crystal(m, (x, 0, zz), h, l, rng.uniform(0, 6)) for x, zz, h, l in ((0, .05, 2.3, .03), (-.52, -.12, 1.35, .22), (.55, -.1, 1.45, -.2), (-.1, -.5, .8, .1))]; stones(m, 12, -.95, .95, (.2, .6), tint, .6)
         export(f'SM_Block_{skin}', m, shade=(1.1, 0., .85))
-    for i in range(3): z = part('Pebble', ((.9, .62, .5)[i],) * 3); P, T, U, K, M, N = z.done(); m = Mesh(); m.add(P - (P.min(0) + P.max(0)) / 2, T, 'Marble', MARBLE * .94, U); export(f'SM_Chunk{i}', m, 30)
+    for i in range(3): z = part('Pebble', np.array([(1., .8, .7), (.7, 1., .8), (.8, .7, 1.)][i]) * (.60, .44, .34)[i]); P, T, U, K, M, N = z.done(); m = Mesh(); m.add(P - (P.min(0) + P.max(0)) / 2, T, 'Boulder', K * 1.15, U, N); export(f'SM_Chunk{i}', m, 180)
     lo, hi = span('Tripod'); k = 1.60 / (hi[1] - lo[1]); m = Mesh(); m.put(part('Tripod', (k,) * 3), (0, -lo[1] * k, 0)); export('SM_Brazier', m, shade=(.9, 0., .8))
     m = Mesh(); m.lathe([(.001, -.26), (.026, -.25), (.024, .1), (.03, .22)], 'Wood', (.34, .20, .11), 12); [m.lathe([(.031, y), (.036, y + .012), (.031, y + .025)], 'Gold', GOLD, 14) for y in (-.18, .05)]; m.lathe([(.03, .20), (.05, .235), (.046, .26), (.085, .35), (.098, .41), (.082, .415), (.05, .36), (.001, .34)], 'Gold', GOLD, 18); m.lathe([(.090, .345), (.103, .352), (.103, .366), (.092, .374)], 'Gold', GOLD * .8, 24); m.lathe([(.055, .245), (.064, .255), (.055, .268)], 'Gold', GOLD * .8, 20)
     for y in np.linspace(-.15, .02, 7): m.lathe([(.027, y - .010), (.0325, y), (.027, y + .010)], 'Wood', np.array([.50, .24, .12]) * (1 if int(round(y * 1000)) % 2 else .8), 12)                       # leather wound round the grip
@@ -413,9 +414,9 @@ def step_textures():
     for k in range(4):                                               # each wave climbs, curls over and closes on itself
         cx, cy = 32 * k + 20., 10.6; t = np.linspace(0, 1, 500); ang = -2.5 + t * 7.0; rad = 6.6 * (1 - t) ** .8 + .2; pts = np.c_[cx + rad * np.cos(ang), cy + rad * np.sin(ang)]; q = np.linspace(0, 1, 160); sweep = np.c_[pts[0, 0] + (cx - 25. - pts[0, 0]) * (1 - q), 19. + (pts[0, 1] - 19.) * sm(.25, 1, q) ** 1.2]; d = cKDTree(np.vstack([np.vstack([pts, sweep]) + [o, 0] for o in (-w, 0, w)])).query(np.c_[xx.ravel(), yy.ravel()])[0].reshape(h, w); M[d < 1.15] = gold
     M[(yy > 20) & (yy < 21)] = teal
-    M[0] = M[-1] = cream; M[1] = M[-2] = red; r = np.random.default_rng(6); M = M * r.uniform(.78, 1.16, (h, w, 1)) + r.normal(0, .018, (h, w, 3)); worn = r.random((h, w)) < .012; M[worn] = np.array([.50, .45, .38]) * r.uniform(.8, 1.1, (worn.sum(), 1))
+    M[0] = M[-1] = cream; M[1] = M[-2] = red; r = np.random.default_rng(6); M = M * r.uniform(.88, 1.10, (h, w, 1)) + r.normal(0, .010, (h, w, 3)); worn = r.random((h, w)) < .012; M[worn] = np.array([.50, .45, .38]) * r.uniform(.8, 1.1, (worn.sum(), 1))
     B_ = np.repeat(np.repeat(M, z, 0), z, 1); H_, W_ = h * z, w * z; v, u = np.mgrid[0:H_, 0:W_]; n1 = np.tile(wavy(1024, 1.3, 7, 30), (1, W_ // 1024))[:H_]; jx, jy = (r.uniform(-1.3, 1.3, (h, w)).repeat(z, 0).repeat(z, 1), r.uniform(-1.3, 1.3, (h, w)).repeat(z, 0).repeat(z, 1)); ex = np.minimum((u % z) + .5 + jx, z - (u % z) - .5 - jx); ey = np.minimum((v % z) + .5 + jy, z - (v % z) - .5 - jy); e = np.minimum(ex, ey) + (n1 - .5) * 2.4; tile = sm(.9, 2.3, e); light = 1 + .16 * sm(5, 1.5, (v % z) + 0.) - .16 * sm(z - 5, z - 1.5, (v % z) + 0.)
-    keep('T_Border.jpg', B_ * light[..., None] * (.9 + .25 * (n1 - .5))[..., None] * tile[..., None] + (1 - tile[..., None]) * np.array([.34, .29, .24])); keep('T_Border_Normal.jpg', bumps(tile * .5, 4))
+    keep('T_Border.jpg', B_ * light[..., None] * (.9 + .25 * (n1 - .5))[..., None] * tile[..., None] + (1 - tile[..., None]) * (B_ * .55 + np.array([.05, .05, .07]))); keep('T_Border_Normal.jpg', bumps(tile * .5, 1.6))
     # the sea: rows of waves with narrow crests and broad hollows, and the foam that gathers where they meet
     fx, fy = np.meshgrid(np.fft.fftfreq(N, 1 / N), np.fft.fftfreq(N, 1 / N)); f = np.maximum(np.hypot(fx, fy), 1e-9); rng = np.random.default_rng(3); part = lambda lo, hi, p, spread: np.fft.ifft2(np.fft.fft2(rng.normal(size=(N, N))) * np.where((f >= lo) & (f < hi), f ** -p * (.06 + np.abs((fx * .30 + fy * .95) / f) ** spread), 0)).real; unit = lambda a: a / a.std()
     crest = lambda a: 1 - np.sqrt(unit(a) ** 2 + .05) * .62; h = 1.0 * crest(part(2, 9, 1.6, 7)) + .55 * crest(part(7, 22, 1.5, 4)) + .26 * crest(part(18, 60, 1.4, 2)) + .10 * unit(part(50, 200, 1.3, 1)); h = (h - h.min()) / (h.max() - h.min()); keep('T_Sea_Normal.jpg', bumps(h, 16), 94)

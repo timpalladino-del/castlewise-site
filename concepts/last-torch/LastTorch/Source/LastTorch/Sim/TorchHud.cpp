@@ -65,6 +65,57 @@ namespace Torch
 		for (size_t i = 0; i < N; ++i) { const size_t j = (i + 1) % N; Tri(In[i], Rim[i], Rim[j]); Tri(In[i], Rim[j], In[j]); }
 	}
 
+	void Hud::Lit(float Cx, float Cy, float W, float H, float R, Colour Top, Colour Foot)
+	{
+		const size_t Start = Out->empty() || Out->back().bText ? 0 : Out->back().Verts.size(); Round(Cx, Cy, W, H, R, Top); auto& V = Out->back().Verts;
+		for (size_t i = Start; i < V.size(); ++i) { const float K = Clamp01((V[i].y - Cy) / H + .5f), A = V[i].C.a; const Colour Q = Lerp(Top, Foot, K); V[i].C = A <= 0.f ? Q.WithAlpha(0.f) : Q; }
+	}
+
+	void Hud::Gilt(float Cx, float Cy, float W, float H, float R, float Wide, float A)
+	{
+		const Colour Bright(1.f, .90f, .58f, A), Old(.58f, .33f, .10f, A); Round(Cx, Cy + 7.f, W + Wide * 2.f + 12.f, H + Wide * 2.f + 12.f, R + Wide + 6.f, Ink.WithAlpha(.30f * A)); Round(Cx, Cy, W + Wide * 2.f + 8.f, H + Wide * 2.f + 8.f, R + Wide + 4.f, Ink.WithAlpha(A));
+		Lit(Cx, Cy, W + Wide * 2.f, H + Wide * 2.f, R + Wide, Bright, Old); Lit(Cx, Cy, W + Wide, H + Wide, R + Wide * .5f, Shade(Gold, .80f).WithAlpha(A), Colour(.96f, .70f, .28f, A)); Round(Cx, Cy, W + 3.f, H + 3.f, R + 1.5f, Ink.WithAlpha(A));
+	}
+
+	void Hud::Panel(float Cx, float Cy, float W, float H, float R, float A, bool bWaves)
+	{
+		Gilt(Cx, Cy, W, H, R, 5.f, A); Lit(Cx, Cy, W, H, R, Colour(.20f, .17f, .36f, A), Colour(.075f, .06f, .15f, A)); Round(Cx, Cy - H * .5f + 9.f, W - R * 2.f, 3.f, 1.5f, White.WithAlpha(.16f * A)); if (bWaves) Waves(Cx, Cy + H * .5f - 15.f, W - R * 2.f, 17.f, Gold.WithAlpha(.20f * A));
+	}
+
+	void Hud::Stroke(const std::vector<std::array<float, 2>>& P, float Wide, Colour C0, Colour C1)
+	{
+		const size_t N = P.size(); if (N < 2) return; Vertex L0{}, R0{};
+		for (size_t i = 0; i < N; ++i)
+		{
+			const auto& A = P[i ? i - 1 : 0]; const auto& B = P[std::min(N - 1, i + 1)]; const float Dx = B[0] - A[0], Dy = B[1] - A[1], D = std::max(.001f, std::sqrt(Dx * Dx + Dy * Dy)), K = static_cast<float>(i) / static_cast<float>(N - 1), G = Wide * .5f * (1.f - .55f * K); const Colour Q = Lerp(C0, C1, K);
+			const Vertex L1{ P[i][0] - Dy / D * G, P[i][1] + Dx / D * G, Q }, R1{ P[i][0] + Dy / D * G, P[i][1] - Dx / D * G, Q }; if (i) { Tri(L0, R0, R1); Tri(L0, R1, L1); } L0 = L1; R0 = R1;
+		}
+	}
+
+	/// The running waves of the road's edge.
+	void Hud::Waves(float Cx, float Cy, float W, float S, Colour Col)
+	{
+		const int N = std::max(1, static_cast<int>(W / (S * 2.1f))); const float Step = W / static_cast<float>(N);
+		for (int i = 0; i < N; ++i) { const float X = Cx - W * .5f + Step * (static_cast<float>(i) + .5f); std::vector<std::array<float, 2>> P; P.push_back({ X - Step * .62f, Cy + S * .42f }); for (int k = 0; k <= 13; ++k) { const float T = static_cast<float>(k) / 13.f, A = -2.7f + T * 6.6f, R = S * .52f * (1.f - .78f * T); P.push_back({ X + std::cos(A) * R, Cy + std::sin(A) * R }); } Stroke(P, S * .22f, Col, Col); }
+	}
+
+	void Hud::Laurel(float X, float Y, float S, float Side, float A)
+	{
+		const Colour Bright(1.f, .88f, .52f, A), Old(.74f, .46f, .14f, A); std::vector<std::array<float, 2>> Stem; for (int i = 0; i <= 10; ++i) { const float K = static_cast<float>(i) / 10.f; Stem.push_back({ X + Side * S * K, Y - S * .22f * std::sin(K * 1.9f) + S * .10f * K }); }
+		auto Leaf = [&](float Px, float Py, float Ang, float L, float Grow, Colour C0, Colour C1) { const float Co = std::cos(Ang), Si = std::sin(Ang); auto V = [&](float Al, float Ac, Colour Q) { return Vertex{ Px + Side * (Al * Co - Ac * Si), Py + Al * Si + Ac * Co, Q }; }; const float H = L * .19f + Grow; const Vertex a = V(-Grow, 0.f, C1), b = V(L * .42f, H, C0), c = V(L + Grow * 1.6f, 0.f, C1), d = V(L * .42f, -H, C0); Tri(a, b, c); Tri(a, c, d); };
+		for (int Pass = 0; Pass < 2; ++Pass)
+		{
+			Stroke(Stem, Pass ? S * .030f : S * .030f + 6.f, Pass ? Old : Ink.WithAlpha(A), Pass ? Old : Ink.WithAlpha(A));
+			for (int i = 1; i <= 9; ++i) { const auto& P = Stem[static_cast<size_t>(i)]; const float K = static_cast<float>(i) / 10.f, L = S * .30f * (1.f - .35f * K), Tilt = -.30f + .55f * K; for (float U : { -1.f, 1.f }) Leaf(P[0], P[1], Tilt + U * (.72f - .25f * K), L, Pass ? 0.f : 3.f, Pass ? (U < 0.f ? Bright : Lerp(Bright, Old, .55f)) : Ink.WithAlpha(A), Pass ? Old : Ink.WithAlpha(A)); if (i == 9) Leaf(Stem.back()[0], Stem.back()[1], Tilt, L, Pass ? 0.f : 3.f, Pass ? Bright : Ink.WithAlpha(A), Pass ? Old : Ink.WithAlpha(A)); }
+		}
+	}
+
+	void Hud::Rule(float X, float Y, float W, float A)
+	{
+		for (float s : { -1.f, 1.f }) { Laurel(X + s * 46.f, Y + 6.f, 118.f, s, A); const float X0 = X + s * 196.f, X1 = X + s * W * .5f; if (W > 420.f) for (int k = 0; k < 2; ++k) { const float H = k ? 2.2f : 5.f; const Colour Q = k ? Gold : Ink; Tri({ X0, Y - H, Q.WithAlpha(A) }, { X1, Y, Q.WithAlpha(0.f) }, { X0, Y + H, Q.WithAlpha(A) }); } }
+		FlameIcon(X, Y + 6.f, 24.f, A);
+	}
+
 	void Hud::Card(float Cx, float Cy, float W, float H, float R, Colour Fill, float Rim, float Degrees)
 	{
 		const float A = Fill.a; Round(Cx, Cy + 10.f, W + Rim * 2.f + 6.f, H + Rim * 2.f + 6.f, R + Rim + 3.f, Ink.WithAlpha(.28f * A), Degrees);
@@ -104,8 +155,8 @@ namespace Torch
 	{
 		Buttons.push_back({ Id, Cx - W * 0.5f, Cy - H * 0.5f, W, H, bEnabled }); if (bKeys && Focus == Id) Ring(Cx, Cy + 7.f, W + 26.f, H + 34.f, 46.f);
 		const bool bDown = Pressed == Id && bEnabled; const float R = std::min(34.f, H * .38f), Lip = std::min(14.f, H * .13f), Y = Cy + (bDown ? Lip * .7f : 0.f); if (!bEnabled) Fill = Grey;
-		Round(Cx, Cy + Lip + 9.f, W + 18.f, H + 14.f, R + 7.f, Ink.WithAlpha(.25f)); Round(Cx, Cy + Lip * .5f, W + 14.f, H + 14.f + Lip, R + 7.f, Ink);
-		Round(Cx, Cy + Lip, W, H, R, Shade(Fill, .68f)); Round(Cx, Y, W, H, R, Fill); Round(Cx, Y - H * .24f, W - 22.f, H * .36f, R * .7f, White.WithAlpha(.16f));
+		Gilt(Cx, Cy + Lip * .5f, W, H + Lip, R, 6.f); Round(Cx, Cy + Lip, W, H, R, Shade(Fill, .46f)); Lit(Cx, Y, W, H, R, Tint(Fill, .22f), Shade(Fill, .74f)); Lit(Cx, Y - H * .23f, W - 18.f, H * .40f, R * .72f, White.WithAlpha(.30f), White.WithAlpha(.02f)); Round(Cx, Y + H * .5f - 7.f, W - R * 1.7f, 3.f, 1.5f, White.WithAlpha(.22f));
+		if (H > 105.f) Waves(Cx, Y + H * .5f - 19.f, W - R * 2.2f, 17.f, Shade(Fill, .42f).WithAlpha(.55f));
 		TextStyle S = Style(Font::Display, Size, White, std::max(3.f, Size * .06f));
 		if (Measure) { const float Have = Measure(Label, S.Face, S.Size); if (Have > W - 44.f) S.Size *= (W - 44.f) / Have; }
 		Line(Label, Cx, Y, S);
@@ -207,8 +258,8 @@ namespace Torch
 	{
 		const float Y = C.SafeTop + 92.f, X = C.W * .5f - 30.f, W = 560.f, In = Ease(G.StateFor * 2.f - (G.Checkpoint > 0.f ? -1.f : .6f)), Up = (1.f - In) * -220.f; if (In <= 0.f) return;
 		const float F = Clamp01(Shown); const bool bLow = F < .3f;
-		Round(X + 20.f, Y + Up + 6.f, W + 22.f, 62.f, 31.f, Ink.WithAlpha(.35f)); Round(X + 20.f, Y + Up, W + 14.f, 56.f, 28.f, Ink); Round(X + 20.f, Y + Up, W, 42.f, 21.f, Night);
-		const float L = std::max(42.f, W * F), Cx = X + 20.f - W * .5f + L * .5f; const Colour Hot = bLow ? Lerp(Red, Orange, .5f + .5f * std::sin(Clock * 9.f)) : Orange; Round(Cx, Y + Up, L, 42.f, 21.f, Hot); Round(Cx, Y + Up - 8.f, std::max(10.f, L - 26.f), 12.f, 6.f, Tint(Gold, .35f).WithAlpha(.75f));
+		Gilt(X + 20.f, Y + Up, W, 42.f, 21.f, 6.f); Lit(X + 20.f, Y + Up, W, 42.f, 21.f, Shade(Night, .6f), Tint(Night, .10f));
+		const float L = std::max(42.f, W * F), Cx = X + 20.f - W * .5f + L * .5f; const Colour Hot = bLow ? Lerp(Red, Orange, .5f + .5f * std::sin(Clock * 9.f)) : Orange; Lit(Cx, Y + Up, L, 40.f, 20.f, Lerp(Hot, Gold, .55f), Shade(Lerp(Hot, Red, .35f), .92f)); Lit(Cx, Y + Up - 9.f, std::max(10.f, L - 24.f), 14.f, 7.f, White.WithAlpha(.62f), White.WithAlpha(.05f)); for (int i = 1; i < 4; ++i) { const float Tx = X + 20.f - W * .5f + W * .25f * static_cast<float>(i); Quad(Tx, Y + Up + 10.f, 3.f, 20.f, Ink.WithAlpha(.28f)); } if (F > .12f) { const float Gl = Clock * .35f, Gx = (Gl - std::floor(Gl)) * (L + 160.f) - 80.f; for (int i = 0; i < 2; ++i) { const float A0 = std::max(20.f, std::min(L - 20.f, Gx)), A1 = std::max(20.f, std::min(L - 20.f, Gx + (i ? -60.f : 60.f))), Ox = X + 20.f - W * .5f; const Colour Cw = White.WithAlpha(.34f), C0 = White.WithAlpha(0.f); Tri({ Ox + A0, Y + Up - 18.f, Cw }, { Ox + A1, Y + Up - 18.f, C0 }, { Ox + A1, Y + Up + 18.f, C0 }); Tri({ Ox + A0, Y + Up - 18.f, Cw }, { Ox + A1, Y + Up + 18.f, C0 }, { Ox + A0, Y + Up + 18.f, Cw }); } }
 		FlameIcon(X - W * .5f + 8.f, Y + Up + 2.f, 46.f + 8.f * Punch, F);
 		const std::string N = Thousands(G.Tally.Embers); Disc(X - W * .5f + 20.f, Y + Up + 84.f, 17.f, Ink); Disc(X - W * .5f + 20.f, Y + Up + 84.f, 12.f, Orange); Disc(X - W * .5f + 20.f, Y + Up + 84.f, 6.f, Tint(Gold, .6f));
 		const float Tw = Measure ? Measure(N, Font::Hand, 46.f) : 40.f; Line(N, X - W * .5f + 48.f + Tw * .5f, Y + Up + 82.f, Style(Font::Hand, 46.f + 8.f * Punch, White, 5.f));
@@ -226,7 +277,7 @@ namespace Torch
 				if (bOut) { Quad(Hx, Hy, R * 2.1f, 11.f, Red, 45.f); Quad(Hx, Hy, R * 2.1f, 11.f, Red, -45.f); }
 			}
 		}
-		if (G.Now == State::Running && !G.Boss.IsFinishing()) { const float Bx = C.W - 84.f, By = Y; Buttons.push_back({ "pause", Bx - 54.f, By - 54.f, 108.f, 108.f, true, false }); Disc(Bx, By, 48.f, Ink); Disc(Bx, By, 41.f, Night); Quad(Bx - 12.f, By, 11.f, 36.f, Cream); Quad(Bx + 12.f, By, 11.f, 36.f, Cream); if (bKeys && G.Ready <= 0.f) KeyCap(Bx, By + 84.f, 44.f, "Esc"); }
+		if (G.Now == State::Running && !G.Boss.IsFinishing()) { const float Bx = C.W - 84.f, By = Y; Buttons.push_back({ "pause", Bx - 54.f, By - 54.f, 108.f, 108.f, true, false }); Gilt(Bx, By, 78.f, 78.f, 39.f, 6.f); Lit(Bx, By, 78.f, 78.f, 39.f, Tint(Night, .18f), Shade(Night, .6f)); Quad(Bx - 12.f, By, 11.f, 36.f, Cream); Quad(Bx + 12.f, By, 11.f, 36.f, Cream); if (bKeys && G.Ready <= 0.f) KeyCap(Bx, By + 84.f, 44.f, "Esc"); }
 		if (G.Now == State::Running && G.bLearning && G.S < 300.f && G.S > 8.f && !G.IsAsking() && G.Ready <= 0.f) { const float Bx = C.W - 120.f, By = Y + 178.f; Buttons.push_back({ "skip", Bx - 96.f, By - 34.f, 192.f, 68.f, true, false }); Round(Bx, By, 192.f, 60.f, 30.f, Ink.WithAlpha(.62f)); Line("Skip lesson", Bx, By - 1.f, Style(Font::Hand, 34.f, Cream)); }
 	}
 
@@ -236,7 +287,7 @@ namespace Torch
 		const float In = Pop(N.Age * 5.5f), Gone = Clamp01((N.Life - N.Age) * 5.f), A = Gone * Clamp01(N.Age * 9.f); const Colour Tone = N.Tone == 1 ? Tint(Red, .18f) : N.Tone == 2 ? Gold : White; const bool bFork = G.ForkShown() > 0.f; const float Y = C.SafeTop + (bFork ? 262.f : 385.f);
 		const float Width = C.W - 90.f; float Size = 104.f * (.55f + .45f * In); if (Measure) { const float Have = Measure(N.Big, Font::Display, 104.f); if (Have > Width) Size *= Width / Have; }
 		Title(N.Big, C.W * .5f, Y, Size, Tone.WithAlpha(A), 0.f, Width);
-		if (!N.Small.empty()) { const float W = std::min(C.W - 80.f, (Measure ? Measure(N.Small, Font::Hand, 50.f) : 500.f) + 76.f); Round(C.W * .5f, Y + 102.f, W, 78.f, 39.f, Ink.WithAlpha(.80f * A)); Line(N.Small, C.W * .5f, Y + 100.f, Style(Font::Hand, 50.f, Cream.WithAlpha(A))); }
+		if (!N.Small.empty()) { const float W = std::min(C.W - 80.f, (Measure ? Measure(N.Small, Font::Hand, 50.f) : 500.f) + 76.f); Lit(C.W * .5f, Y + 102.f, W + 8.f, 84.f, 42.f, Shade(Gold, .95f).WithAlpha(.85f * A), Colour(.50f, .28f, .09f, .85f * A)); Lit(C.W * .5f, Y + 102.f, W, 76.f, 38.f, Colour(.17f, .14f, .30f, .97f * A), Ink.WithAlpha(.97f * A)); Line(N.Small, C.W * .5f, Y + 100.f, Style(Font::Hand, 50.f, Cream.WithAlpha(A))); }
 		if (N.Show != Swipe::None)
 		{	// the swipe to make, drawn where the thumb is
 			const float Dx = N.Show == Swipe::Left ? -1.f : N.Show == Swipe::Right ? 1.f : 0.f, Dy = N.Show == Swipe::Up ? -1.f : N.Show == Swipe::Down ? 1.f : 0.f, Cx = C.W * .5f, Cy = C.H * .80f;
@@ -250,7 +301,7 @@ namespace Torch
 		const float K = G.ForkShown(); if (K <= 0.f) return; const int Lean = G.ForkLean(); const float Y = C.SafeTop + 452.f;
 		for (int s = -1; s <= 1; s += 2)
 		{
-			const bool bOn = Lean == s; const float W = C.W * .5f - 62.f, X = C.W * .5f + static_cast<float>(s) * (C.W * .25f - 2.f + (1.f - Pop(K)) * 620.f), B = bOn ? 1.04f : .95f; const Colour Col = s < 0 ? Teal : Violet; Card(X, Y, W * B, 196.f * B, 36.f, (bOn ? Tint(Col, .08f) : Shade(Col, .62f)).WithAlpha(.94f), bOn ? 9.f : 6.f); if (bOn) Round(X, Y - 82.f * B, W * B - 40.f, 10.f, 5.f, White.WithAlpha(.6f));
+			const bool bOn = Lean == s; const float W = C.W * .5f - 62.f, X = C.W * .5f + static_cast<float>(s) * (C.W * .25f - 2.f + (1.f - Pop(K)) * 620.f), B = bOn ? 1.04f : .95f; const Colour Col = s < 0 ? Teal : Violet; Gilt(X, Y, W * B, 196.f * B, 36.f, bOn ? 9.f : 5.f); const Colour Cf = bOn ? Tint(Col, .08f) : Shade(Col, .62f); Lit(X, Y, W * B, 196.f * B, 36.f, Tint(Cf, .16f), Shade(Cf, .58f)); Waves(X, Y + 78.f * B, W * B - 80.f, 22.f, White.WithAlpha(bOn ? .36f : .18f)); if (bOn) Round(X, Y - 85.f * B, W * B - 64.f, 5.f, 2.5f, White.WithAlpha(.6f));
 			Title(s < 0 ? "OCEAN" : "UNDERWORLD", X, Y - 34.f, 66.f, White, 0.f, W - 60.f); Line(s < 0 ? "Calm, lots of embers" : "Risky, hides a relic", X, Y + 34.f, Style(Font::Hand, 44.f, Cream)); if (bKeys) KeyCap(X, Y + 158.f, 104.f, "", s < 0 ? Swipe::Left : Swipe::Right, bOn ? 1.f : 0.f); else Arrow(X + static_cast<float>(s) * (8.f * std::sin(Clock * 7.f)), Y + 148.f, static_cast<float>(s), 0.f, 92.f, bOn ? Gold : White, 1.f);
 		}
 	}
@@ -287,7 +338,7 @@ namespace Torch
 
 	void Hud::DrawTitle(const Game& G)
 	{
-		const float In = Ease(G.StateFor * 1.2f), X = C.W * .5f, Y = C.SafeTop + 200.f, B = C.H - C.SafeBottom; Title("THE LAST", X, Y, 104.f, Cream.WithAlpha(In), 0.f, C.W - 160.f); Title("TORCH", X, Y + 158.f, 214.f, Gold.WithAlpha(In), 0.f, C.W - 130.f); Line("Carry it home", X, Y + 292.f, Style(Font::Hand, 54.f, Cream.WithAlpha(In), 6.f));
+		const float In = Ease(G.StateFor * 1.2f), X = C.W * .5f, Y = C.SafeTop + 200.f, B = C.H - C.SafeBottom; Title("THE LAST", X, Y, 104.f, Cream.WithAlpha(In), 0.f, C.W - 160.f); Title("TORCH", X, Y + 158.f, 214.f, Gold.WithAlpha(In), 0.f, C.W - 130.f); Rule(X, Y + 292.f, 760.f, In); Line("Carry it home", X, Y + 366.f, Style(Font::Hand, 54.f, Cream.WithAlpha(In), 6.f));
 		const Vertex S0{ 0.f, B - 760.f, Ink.WithAlpha(0.f) }, S1{ C.W, B - 760.f, Ink.WithAlpha(0.f) }, E0{ 0.f, C.H, Ink.WithAlpha(.86f) }, E1{ C.W, C.H, Ink.WithAlpha(.86f) }; Tri(S0, S1, E1); Tri(S0, E1, E0);
 		PushButton("play", Chosen.bLearned ? "PLAY" : "START", X, B - 440.f, 640.f, 158.f, Orange, 92.f);
 		const float Ry = B - 246.f; if (bDesktop) { PushButton("howto", "HOW TO PLAY", X - 272.f, Ry, 400.f, 112.f, Teal, 46.f); PushButton("settings", "SETTINGS", X + 112.f, Ry, 310.f, 112.f, Violet, 46.f); PushButton("quit", "QUIT", X + 378.f, Ry, 164.f, 112.f, Grey, 46.f); } else { PushButton("howto", "HOW TO PLAY", X - 222.f, Ry, 410.f, 112.f, Teal, 48.f); PushButton("settings", "SETTINGS", X + 222.f, Ry, 410.f, 112.f, Violet, 48.f); }
@@ -304,11 +355,11 @@ namespace Torch
 
 	void Hud::DrawMoves()
 	{
-		Dim(.74f); const float X = C.W * .5f, T = C.SafeTop, B = C.H - C.SafeBottom; Title("YOUR THREE MOVES", X, T + 170.f, 110.f, Gold, 0.f, C.W - 110.f); Line(Name("These are your keys", "Swipe anywhere on the screen"), X, T + 276.f, Style(Font::Hand, 56.f, Cream));
+		Dim(.74f); const float X = C.W * .5f, T = C.SafeTop, B = C.H - C.SafeBottom; Title("YOUR THREE MOVES", X, T + 130.f, 110.f, Gold, 0.f, C.W - 110.f); Rule(X, T + 214.f, 760.f, 1.f); Line(Name("These are your keys", "Swipe anywhere on the screen"), X, T + 292.f, Style(Font::Hand, 56.f, Cream));
 		const struct { const char* What; const char* How; const char* Or; } Rows[3] = { { "MOVE", "Left or right, to a clear lane", "or  A  and  D" }, { "JUMP", "Over fallen columns", "or  W  or  Space" }, { "SLIDE", "Under low beams", "or  S" } };
 		for (int i = 0; i < 3; ++i)
 		{
-			const float Y = T + 500.f + 320.f * static_cast<float>(i); Card(X, Y, 900.f, 282.f, 40.f, Night.WithAlpha(.96f)); if (i == 0) { MoveIcon(X - 352.f, Y, bKeys ? 132.f : 116.f, Swipe::Left); MoveIcon(X - 202.f, Y, bKeys ? 132.f : 116.f, Swipe::Right); } else MoveIcon(X - 277.f, Y, bKeys ? 158.f : 176.f, i == 1 ? Swipe::Up : Swipe::Down);
+			const float Y = T + 500.f + 320.f * static_cast<float>(i); Panel(X, Y, 900.f, 274.f, 40.f); if (i == 0) { MoveIcon(X - 352.f, Y, bKeys ? 132.f : 116.f, Swipe::Left); MoveIcon(X - 202.f, Y, bKeys ? 132.f : 116.f, Swipe::Right); } else MoveIcon(X - 277.f, Y, bKeys ? 158.f : 176.f, i == 1 ? Swipe::Up : Swipe::Down);
 			const TextStyle Big = Style(Font::Display, 76.f, White, 5.f); Left(Rows[i].What, X - 84.f, Y - 62.f, Big); Left(Rows[i].How, X - 84.f, Y + 22.f, Style(Font::Hand, 42.f, Cream)); if (bKeys) Left(Rows[i].Or, X - 84.f, Y + 82.f, Style(Font::Hand, 40.f, Gold));
 		}
 		Line("We will try each one together, slowly.", X, B - 388.f, Style(Font::Hand, 54.f, Cream)); PushButton("learn", "LET'S GO", X, B - 246.f, 620.f, 148.f, Orange, 82.f); Line(bKeys ? "You can also drag with the mouse" : "", X, B - 112.f, Style(Font::Hand, 40.f, Cream.WithAlpha(.75f)));
@@ -316,11 +367,11 @@ namespace Torch
 
 	void Hud::DrawHowTo(const Game& G)
 	{
-		Dim(.80f); const float X = C.W * .5f, T = C.SafeTop, B = C.H - C.SafeBottom; Title("HOW TO PLAY", X, T + 130.f, 108.f, Gold, 0.f, C.W - 130.f);
+		Dim(.80f); const float X = C.W * .5f, T = C.SafeTop, B = C.H - C.SafeBottom; Title("HOW TO PLAY", X, T + 92.f, 108.f, Gold, 0.f, C.W - 130.f); Rule(X, T + 176.f, 760.f, 1.f);
 		const struct { const char* What; const char* How; } Rows[7] = { { "Move", "To a clear lane, or to pick a road" }, { "Jump", "Over columns and low fire" }, { "Slide", "Under beams and high fire" }, { "Your torch", "It is your life. Getting hit dims it." }, { "Embers", "Run through them to feed the torch" }, { "Lightning", "Smash through everything for a while" }, { "Red lanes", "The Hydra bites there. Get to another." } };
 		const float Step = 176.f; for (int i = 0; i < 7; ++i)
 		{
-			const float Y = T + 312.f + Step * static_cast<float>(i), Ix = X - 352.f; Round(X, Y, 940.f, Step - 18.f, 34.f, Night.WithAlpha(.94f));
+			const float Y = T + 312.f + Step * static_cast<float>(i), Ix = X - 352.f; Panel(X, Y, 930.f, Step - 30.f, 34.f, 1.f, false);
 			switch (i) { case 0: MoveIcon(Ix - 50.f, Y, bKeys ? 88.f : 84.f, Swipe::Left, 1.f, false); MoveIcon(Ix + 50.f, Y, bKeys ? 88.f : 84.f, Swipe::Right, 1.f, false); break; case 1: MoveIcon(Ix, Y, bKeys ? 100.f : 112.f, Swipe::Up, 1.f, false); break; case 2: MoveIcon(Ix, Y, bKeys ? 100.f : 112.f, Swipe::Down, 1.f, false); break; case 3: FlameIcon(Ix, Y + 14.f, 42.f, 1.f); break; case 4: for (int k = 0; k < 3; ++k) { const float Ex = Ix - 46.f + 46.f * static_cast<float>(k), Ey = Y + (k == 1 ? -14.f : 12.f); Disc(Ex, Ey, 24.f, Orange.WithAlpha(.35f)); Disc(Ex, Ey, 15.f, Orange); Disc(Ex, Ey, 7.f, Tint(Gold, .6f)); } break; case 5: BoltIcon(Ix, Y, 88.f); break; default: for (int k = -1; k <= 1; ++k) Quad(Ix + 46.f * static_cast<float>(k), Y, 38.f, 96.f, k ? Shade(Cream, .45f) : Red); break; }
 			Left(Rows[i].What, X - 222.f, Y - 32.f, Style(Font::Display, 52.f, White)); Left(Rows[i].How, X - 222.f, Y + 32.f, Style(Font::Hand, 42.f, Cream));
 		}
@@ -329,22 +380,22 @@ namespace Torch
 
 	void Hud::Setting(const char* Id, const char* What, float Y, int Value, const char* Word)
 	{
-		const float X = C.W * .5f; const std::string Row = std::string("row:") + Id; Buttons.push_back({ Row, X - 470.f, Y - 76.f, 940.f, 152.f, true }); if (bKeys && Focus == Row) Ring(X, Y, 940.f, 152.f, 36.f); Round(X, Y, 940.f, 152.f, 36.f, Night.WithAlpha(.97f)); Left(What, X - 420.f, Y - 2.f, Style(Font::Hand, 56.f, White));
-		if (Word) { Round(X + 262.f, Y, 340.f, 100.f, 30.f, Shade(Teal, .8f)); Title(Word, X + 262.f, Y, 48.f, White, 0.f, 300.f); return; }
-		for (int s = -1; s <= 1; s += 2) { const float Bx = s < 0 ? X - 30.f : X + 400.f; Buttons.push_back({ std::string(Id) + (s < 0 ? "-" : "+"), Bx - 50.f, Y - 62.f, 100.f, 124.f, true, false }); Disc(Bx, Y, 44.f, Ink); Disc(Bx, Y, 38.f, Violet); Quad(Bx, Y, 36.f, 9.f, White); if (s > 0) Quad(Bx, Y, 9.f, 36.f, White); }
+		const float X = C.W * .5f; const std::string Row = std::string("row:") + Id; Buttons.push_back({ Row, X - 470.f, Y - 76.f, 940.f, 152.f, true }); if (bKeys && Focus == Row) Ring(X, Y, 940.f, 152.f, 36.f); Panel(X, Y, 930.f, 146.f, 36.f, 1.f, false); Left(What, X - 420.f, Y - 2.f, Style(Font::Hand, 56.f, White));
+		if (Word) { Gilt(X + 262.f, Y, 330.f, 92.f, 30.f, 4.f); Lit(X + 262.f, Y, 330.f, 92.f, 30.f, Tint(Teal, .15f), Shade(Teal, .55f)); Title(Word, X + 262.f, Y, 48.f, White, 0.f, 300.f); return; }
+		for (int s = -1; s <= 1; s += 2) { const float Bx = s < 0 ? X - 30.f : X + 400.f; Buttons.push_back({ std::string(Id) + (s < 0 ? "-" : "+"), Bx - 50.f, Y - 62.f, 100.f, 124.f, true, false }); Gilt(Bx, Y, 72.f, 72.f, 36.f, 4.f); Lit(Bx, Y, 72.f, 72.f, 36.f, Tint(Violet, .22f), Shade(Violet, .62f)); Quad(Bx, Y, 36.f, 9.f, White); if (s > 0) Quad(Bx, Y, 9.f, 36.f, White); }
 		for (int i = 0; i < 10; ++i) Round(X + 50.f + 30.f * static_cast<float>(i), Y, 20.f, 30.f + 4.f * static_cast<float>(i), 7.f, i < Value ? Gold : Grey.WithAlpha(.45f));
 	}
 
 	void Hud::DrawSettings()
 	{
-		Dim(.80f); const float X = C.W * .5f, B = C.H - C.SafeBottom; float Y = C.SafeTop + 420.f; Title("SETTINGS", X, C.SafeTop + 190.f, 120.f, Gold, 0.f, C.W - 160.f); auto Row = [&](const char* Id, const char* What, int V, const char* W = nullptr) { Setting(Id, What, Y, V, W); Y += 188.f; };
+		Dim(.80f); const float X = C.W * .5f, B = C.H - C.SafeBottom; float Y = C.SafeTop + 420.f; Title("SETTINGS", X, C.SafeTop + 150.f, 120.f, Gold, 0.f, C.W - 160.f); Rule(X, C.SafeTop + 246.f, 760.f, 1.f); auto Row = [&](const char* Id, const char* What, int V, const char* W = nullptr) { Setting(Id, What, Y, V, W); Y += 188.f; };
 		Row("music", "Music", Chosen.Music); Row("sound", "Sounds", Chosen.Sound); Row("easy", "Speed", 0, Chosen.bEasy ? "RELAXED" : "NORMAL"); if (bKeys) Row("hints", "Keys on screen", 0, Chosen.bHints ? "ON" : "OFF"); if (bDesktop) Row("fullscreen", "Full screen", 0, bFullscreen ? "ON" : "OFF");
 		Line(Chosen.bEasy ? "Relaxed: slower, and hits cost less." : "Normal: the full challenge.", X, Y - 10.f, Style(Font::Hand, 46.f, Cream)); PushButton("back", "DONE", X, B - 230.f, 480.f, 140.f, Orange, 70.f);
 	}
 
 	void Hud::DrawPause(const Game& G)
 	{
-		DrawRun(G); Dim(.66f); const float X = C.W * .5f; float Y = C.H * .36f; Title("PAUSED", X, C.H * .22f, 136.f, Gold, 0.f, C.W - 160.f); PushButton("resume", "KEEP RUNNING", X, Y, 720.f, 146.f, Orange, 66.f); Y += 190.f;
+		DrawRun(G); Dim(.66f); const float X = C.W * .5f; float Y = C.H * .36f; Title("PAUSED", X, C.H * .20f, 136.f, Gold, 0.f, C.W - 160.f); Rule(X, C.H * .20f + 104.f, 760.f, 1.f); PushButton("resume", "KEEP RUNNING", X, Y, 720.f, 146.f, Orange, 66.f); Y += 190.f;
 		if (G.bLearning && G.S < 300.f) { PushButton("skip", "SKIP LESSON", X, Y, 620.f, 122.f, Teal, 54.f); Y += 160.f; } PushButton("howto", "HOW TO PLAY", X, Y, 620.f, 122.f, Teal, 54.f); Y += 160.f; PushButton("settings", "SETTINGS", X, Y, 620.f, 122.f, Violet, 54.f); Y += 160.f; PushButton("restart", "START AGAIN", X, Y, 620.f, 122.f, Violet, 54.f); Y += 160.f; PushButton("title", "MAIN MENU", X, Y, 620.f, 122.f, Grey, 54.f);
 	}
 
@@ -357,8 +408,8 @@ namespace Torch
 
 	void Hud::DrawWon(const Game& G)
 	{
-		const float T = G.StateFor - 4.2f, X = C.W * .5f, In = Ease(T * 2.f), Y = C.SafeTop + 180.f, B = C.H - C.SafeBottom; Title("THE LIGHT", X, Y, 112.f, Cream.WithAlpha(In), 0.f, C.W - 130.f); Title("COMES HOME", X, Y + 128.f, 112.f, Gold.WithAlpha(In), 0.f, C.W - 110.f);
-		const float Cy = B - 660.f; Card(X, Cy, 880.f, 560.f, 44.f, Night.WithAlpha(.93f * In)); const int Have = FlamesFor(G); const struct { const char* Why; bool bOn; } Why[3] = { { "Got home", true }, { "3 hits or fewer", G.Tally.Hits <= 3 }, { "3 perfect leaps", G.Tally.Perfect >= 3 } }; (void)Have;
+		const float T = G.StateFor - 4.2f, X = C.W * .5f, In = Ease(T * 2.f), Y = C.SafeTop + 180.f, B = C.H - C.SafeBottom; Title("THE LIGHT", X, Y, 112.f, Cream.WithAlpha(In), 0.f, C.W - 130.f); Title("COMES HOME", X, Y + 128.f, 112.f, Gold.WithAlpha(In), 0.f, C.W - 110.f); Rule(X, Y + 226.f, 760.f, In);
+		const float Cy = B - 660.f; Panel(X, Cy, 880.f, 560.f, 44.f, In); const int Have = FlamesFor(G); const struct { const char* Why; bool bOn; } Why[3] = { { "Got home", true }, { "3 hits or fewer", G.Tally.Hits <= 3 }, { "3 perfect leaps", G.Tally.Perfect >= 3 } }; (void)Have;
 		for (int i = 0; i < 3; ++i) { const float Fx = X + 284.f * static_cast<float>(i - 1), K = Clamp01((T - .5f - .4f * static_cast<float>(i)) * 3.f); if (Why[i].bOn && K > 0.f) FlameIcon(Fx, Cy - 156.f, 56.f * Pop(K), 1.f); else { Disc(Fx, Cy - 160.f, 44.f, Ink.WithAlpha(In)); Disc(Fx, Cy - 160.f, 36.f, Grey.WithAlpha(.55f * In)); } Line(Why[i].Why, Fx, Cy - 66.f, Style(Font::Hand, 40.f, (Why[i].bOn ? Gold : Cream.WithAlpha(.6f)).WithAlpha(In * (Why[i].bOn ? 1.f : .6f)))); }
 		const struct { const char* What; std::string How; } Rows[3] = { { "Embers", Thousands(G.Tally.Embers) + (bBest ? "  New best!" : "") }, { "Smashed", Thousands(G.Tally.Smashed) }, { "Times hit", Thousands(G.Tally.Hits) } };
 		for (int i = 0; i < 3; ++i) { const float A = Ease(T * 2.5f - 2.f - .35f * static_cast<float>(i)), Ry = Cy + 34.f + 82.f * static_cast<float>(i), Rw = Measure ? Measure(Rows[i].How, Font::Hand, 56.f) : 90.f; Left(Rows[i].What, X - 380.f, Ry, Style(Font::Hand, 52.f, Cream.WithAlpha(A))); Line(Rows[i].How, X + 380.f - Rw * .5f, Ry, Style(Font::Hand, 56.f, Gold.WithAlpha(A))); }

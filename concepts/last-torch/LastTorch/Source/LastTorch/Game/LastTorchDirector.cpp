@@ -65,8 +65,8 @@ ALastTorchDirector::ALastTorchDirector()
 	P.bOverride_VignetteIntensity = true; P.VignetteIntensity = .28f;
 	P.bOverride_MotionBlurAmount = true; P.MotionBlurAmount = 0.f;
 	P.bOverride_LensFlareIntensity = true; P.LensFlareIntensity = 0.f;
-	P.bOverride_ColorSaturation = true; P.ColorSaturation = FVector4(1.14, 1.14, 1.14, 1.0);
-	P.bOverride_ColorContrast = true; P.ColorContrast = FVector4(1.05, 1.05, 1.05, 1.0);
+	P.bOverride_ColorSaturation = true; P.ColorSaturation = FVector4(1.18, 1.18, 1.18, 1.0);
+	P.bOverride_ColorContrast = true; P.ColorContrast = FVector4(1.09, 1.09, 1.09, 1.0);
 
 	Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
 	Sun->SetupAttachment(RootComponent); Sun->SetMobility(EComponentMobility::Movable);

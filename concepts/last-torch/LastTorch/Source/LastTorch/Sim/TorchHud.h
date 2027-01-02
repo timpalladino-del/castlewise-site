@@ -84,6 +84,17 @@ namespace Torch
 		void Tri(const Vertex& A, const Vertex& B, const Vertex& C);
 		void Quad(float Cx, float Cy, float W, float H, Colour Col, float Degrees = 0.f);
 		void Round(float Cx, float Cy, float W, float H, float R, Colour Fill, float Degrees = 0.f);
+		/// The same with the light falling from above: one colour at the top, another at the foot.
+		void Lit(float Cx, float Cy, float W, float H, float R, Colour Top, Colour Foot);
+		/// A gilded rim: dark edge, bright gold over old bronze, dark line inside. What goes in it is drawn on top.
+		void Gilt(float Cx, float Cy, float W, float H, float R, float Wide, float A = 1.f);
+		/// A dark plate in a thin gilded rim, with a faint row of waves along its foot.
+		void Panel(float Cx, float Cy, float W, float H, float R, float A = 1.f, bool bWaves = true);
+		void Stroke(const std::vector<std::array<float, 2>>& P, float Wide, Colour C0, Colour C1);
+		void Waves(float Cx, float Cy, float W, float S, Colour Col);
+		void Laurel(float X, float Y, float S, float Side, float A);
+		/// A line that thins out to both sides, with a small flame in its middle and laurels round it.
+		void Rule(float X, float Y, float W, float A);
 		/// A rounded panel with a dark rim and a soft shadow.
 		void Card(float Cx, float Cy, float W, float H, float R, Colour Fill, float Rim = 6.f, float Degrees = 0.f);
 		void Title(const std::string& S, float X, float Y, float Size, Colour Fill, float Degrees = 0.f, float MaxWidth = 0.f);

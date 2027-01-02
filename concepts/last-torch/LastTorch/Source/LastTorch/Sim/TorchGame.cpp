@@ -302,9 +302,9 @@ namespace Torch
 	Mood Game::Light() const
 	{
 		struct Look { Vec3 Sun; Colour SunC, Amb, Haze, Sky, Sea, Shallow; float P, A, H, Storm; };
-		static const Look Gold = { { -.66f, .42f, .62f }, { 1.f, .83f, .62f }, { .56f, .66f, .96f }, { .97f, .77f, .64f }, { 1.f, 1.f, 1.f }, { .04f, .34f, .48f }, { .20f, .78f, .78f }, 1.30f, .84f, .9f, 0.f };
-		static const Look Sea = { { -.62f, .52f, .58f }, { 1.f, .87f, .68f }, { .50f, .76f, 1.f }, { .76f, .84f, .90f }, { .97f, 1.f, 1.04f }, { .02f, .38f, .54f }, { .22f, .94f, .88f }, 1.34f, .90f, .75f, .0f };
-		static const Look Deep = { { -.42f, .80f, .43f }, { .70f, .76f, 1.f }, { .54f, .56f, .92f }, { .24f, .24f, .46f }, { .62f, .56f, .86f }, { .06f, .18f, .32f }, { .20f, .56f, .70f }, .80f, .80f, 1.9f, .7f };
+		static const Look Gold = { { -.66f, .42f, .62f }, { 1.f, .83f, .62f }, { .68f, .72f, .90f }, { .97f, .77f, .64f }, { 1.f, 1.f, 1.f }, { .01f, .26f, .44f }, { .08f, .70f, .72f }, 1.30f, .84f, .9f, 0.f };
+		static const Look Sea = { { -.62f, .52f, .58f }, { 1.f, .87f, .68f }, { .60f, .78f, .96f }, { .78f, .85f, .90f }, { .97f, 1.f, 1.04f }, { .00f, .28f, .47f }, { .07f, .80f, .78f }, 1.34f, .90f, .75f, .0f };
+		static const Look Deep = { { -.42f, .80f, .43f }, { .70f, .76f, 1.f }, { .50f, .64f, .92f }, { .20f, .27f, .46f }, { .62f, .56f, .86f }, { .06f, .18f, .32f }, { .20f, .56f, .70f }, .80f, .80f, 1.9f, .7f };
 		static const Look Night = { { .58f, .50f, .64f }, { .68f, .84f, 1.f }, { .40f, .56f, .88f }, { .24f, .36f, .50f }, { .84f, .92f, 1.f }, { .02f, .20f, .31f }, { .10f, .56f, .62f }, .86f, .86f, 1.05f, 1.f };
 		static const Look Morning = { { -.20f, .30f, -.93f }, { 1.f, .84f, .58f }, { .80f, .84f, 1.f }, { 1.f, .80f, .64f }, { 1.05f, 1.02f, 1.f }, { .05f, .40f, .52f }, { .30f, .90f, .84f }, .82f, 1.0f, .7f, 0.f };
 		auto Mix = [](const Look& A, const Look& B, float K) { Look M; M.Sun = Lerp(A.Sun, B.Sun, K); M.SunC = Lerp(A.SunC, B.SunC, K); M.Amb = Lerp(A.Amb, B.Amb, K); M.Haze = Lerp(A.Haze, B.Haze, K); M.Sky = Lerp(A.Sky, B.Sky, K); M.Sea = Lerp(A.Sea, B.Sea, K); M.Shallow = Lerp(A.Shallow, B.Shallow, K); M.P = Lerp(A.P, B.P, K); M.A = Lerp(A.A, B.A, K); M.H = Lerp(A.H, B.H, K); M.Storm = Lerp(A.Storm, B.Storm, K); return M; };
