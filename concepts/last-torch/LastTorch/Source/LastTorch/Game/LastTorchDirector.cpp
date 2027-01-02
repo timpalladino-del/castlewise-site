@@ -210,6 +210,7 @@ void ALastTorchDirector::BeginPlay()
 	}
 	if (FSlateApplication::IsInitialized()) FSlateApplication::Get().SetAllUserFocusToGameViewport();      // the keys work without a click first
 	if (FSlateApplication::IsInitialized()) ActivationHandle = FSlateApplication::Get().OnApplicationActivationStateChanged().AddUObject(this, &ALastTorchDirector::OnActivation);
+	if (!Pilot && FParse::Value(Line, TEXT("TorchKeys="), Names)) Names.ParseIntoArray(Keys, TEXT("+"));
 	if (!Pilot) FitIn = 5;                                                  // the engine still sets its own size during the first frames
 	ShowAll();
 	UE_LOG(LogLastTorch, Display, TEXT("The Last Torch ready, %d missing assets"), MissingAssets);
@@ -290,6 +291,11 @@ void ALastTorchDirector::Tick(float DeltaSeconds)
 			W->MoveWindowTo(FVector2f((R.Left + R.Right - Size.X) * .5f, static_cast<float>(R.Top))); const FVector2f At(W->GetPositionInScreen());
 			UE_LOG(LogLastTorch, Display, TEXT("Window %.0f x %.0f at %.0f, %.0f; room on the screen from %d, %d to %d, %d"), Size.X, Size.Y, At.X, At.Y, R.Left, R.Top, R.Right, R.Bottom);
 		}
+	}
+	if (Keys.Num() > 0 && (KeyIn -= DeltaSeconds) <= 0.f)
+	{
+		KeyIn = 1.5f; TapKey(FKey(*Keys[0])); FVector2D V(0.0, 0.0); if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(V);
+		UE_LOG(LogLastTorch, Display, TEXT("Key %s: page %d, on '%s', state %d, S %.0f, view %.0f x %.0f"), *Keys[0], static_cast<int32>(Pages.Open), UTF8_TO_TCHAR(Pages.Focused().c_str()), static_cast<int32>(Game.Now), Game.S, V.X, V.Y); Keys.RemoveAt(0);
 	}
 	if (Pilot) TickFilm(); else Step(FMath::Min(DeltaSeconds, .1f));
 	ShowAll();
