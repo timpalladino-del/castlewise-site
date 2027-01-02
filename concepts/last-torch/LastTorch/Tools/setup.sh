@@ -30,7 +30,7 @@ case "${1:-}" in
 		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/shots.log" | tail -20; ls "$here/Saved/TorchShots" ;;
 	film) road="${3:-ocean}"; from="${4:-0}"; to="$here/Saved/TorchFilm_${road}_$from"; rm -rf "$to"; "$editor" "$project" "${window[@]}" "-TorchFilm=${2:-20}" "-TorchRoad=$road" "-TorchFrom=$from" "-TorchOut=$to" -unattended -nosound -stdout > "$here/Saved/Logs/film_${road}_$from.log" 2>&1 || true
 		grep -E "LogLastTorch|Fatal|Ensure" "$here/Saved/Logs/film_${road}_$from.log" | tail -20; ls "$to" | wc -l ;;
-	play) "$editor" "$project" -game -windowed -ResX=720 -ResY=1280 -nosplash ;;
+	play) "$editor" "$project" -game -windowed -ResX=720 -ResY=1280 -nosplash -stdout -ExecCmds=DisableAllScreenMessages ;;
 	app) "$ue/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun -project="$project" -platform="$platform" -clientconfig=Shipping -build -cook -stage -pak -package -archive -archivedirectory="$here/Saved/App" -nop4 -utf8output -unattended -noxge > "$here/Saved/Logs/package.log" 2>&1 || { grep -E "error|ERROR|Error:" "$here/Saved/Logs/package.log" | tail -30; exit 1; }
 		find "$here/Saved/App" -maxdepth 3 -name '*.app' ;;
 esac
