@@ -179,7 +179,7 @@ def step_land():
 def step_falls():
     """Sheets of water that come over the edge of the high ground and drop into the sea, or into the dark."""
     m = Mesh(); made = 0
-    for road, s_, side, wide, far in (('Ocean', 44, 1, 5., 90), ('Ocean', 92, 1, 8., 110), ('Ocean', 150, 1, 5.5, 120), ('Ocean', 214, 1, 9., 130), ('Ocean', 290, 1, 6.5, 130), ('Cliffs', 120, 1, 6., 200), ('Underworld', 128, 1, 4., 40), ('Underworld', 196, -1, 4.5, 40), ('Underworld', 268, 1, 4., 40)):
+    for road, s_, side, wide, far in (('Ocean', 44, 1, 5., 90), ('Ocean', 92, 1, 8., 110), ('Ocean', 150, 1, 5.5, 120), ('Ocean', 214, 1, 9., 130), ('Ocean', 290, 1, 6.5, 130), ('Cliffs', 120, 1, 6., 200), ('Underworld', 196, -1, 4.5, 40), ('Underworld', 268, 1, 4., 40)):
         c = C[road]; i = int(s_ / course.STEP); p, h = c['pos'][i], c['heading'][i]; o = np.arange(8.6, far, .5); X, Z = p[0] + math.cos(h) * o * side, p[2] - math.sin(h) * o * side; y = land(X, Z)[0]; base = 0. if road != 'Underworld' else p[1]; up = np.flatnonzero((y > base + 17) & (np.gradient(y, o) < .9))
         if not len(up): print('no fall at', road, s_); continue
         t = up[0]; foot = np.flatnonzero(y[:t] < base + 1.2); f = foot[-1] if len(foot) else 0; top = y[t] + .25; d = np.array([math.cos(h) * side, 0, -math.sin(h) * side]); w = np.array([-d[2], 0, d[0]])

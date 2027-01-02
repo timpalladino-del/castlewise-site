@@ -59,7 +59,7 @@ namespace Torch
 		Now = State::Running; StateFor = 0.f; S = FromS; Checkpoint = FromS; Flame = .85f; Dash = DashLeft = Dawn = 0.f; X.Reset(0.f); Lane = 0; Y = 0.f; bChosen = FromS >= Course::ForkAt; Branch = bChosen ? Keep : Road::Ocean;
 		Tally = Score(); Told = Notice(); Boss.Reset(); Doing = Move::Run; Did = 0.f; Takes = 1.f; Pace = 8.f; Slow = SlowTo = 1.f; SlowFor = Trauma = Safe = Staggered = 0.f; TorchUp = 1.f; bCarried = bDive = bArrived = bAblaze = false; Stand = 0.f; Queued = Swipe::None; Rng.Reset(3);
 		bLearning = bLearn; Ready = 0.f; Asked = AskNone; AskedFor = 0.f; bPointAtFlame = false; Lesson = FromS > 0.f ? 99 : 0; Praised = 0; for (int& T : Taught) T = FromS > 0.f ? 2 : 0; bToldEmber = bToldFork = bToldRoad = false; Place(); for (Item& I : Items) if (I.S < S + 12.f) I.bGone = true; for (Brazier& B : Braziers) if (B.S < S) B.Lit = 1.f;
-		PetV = {}; Pet.Pos = World(-1.4f, 2.4f, S + 1.f); if (!bTitle) bCamSet = false;
+		PetV = {}; Pet.Pos = World(FromS <= 0.f ? 1.4f : -1.4f, 2.4f, S + 1.f); if (!bTitle) bCamSet = false;
 		if (FromS <= 0.f) Tell("CARRY THE LAST FLAME HOME", bLearn ? "Nice and slow. I will show you every move." : "", bLearn ? 3.f : 2.4f, Swipe::None, 2); Say("start");
 	}
 
@@ -260,7 +260,8 @@ namespace Torch
 	/// The baby griffin flies just off her shoulder, where he never hides the road, and is always a little late, which is what makes him feel alive.
 	void Game::TickGriffin(float Dt, float Going)
 	{
-		const Spot F = Under(); const float Side = (X.x < -1.f || (!bChosen && Lane < 0)) ? 1.f : -1.f; Vec3 To = F.Local(X.x + Side * 1.35f + .18f * std::sin(Clock * 1.7f), Y * .8f + 1.30f + .16f * std::sin(Clock * 2.3f), .1f + .8f * Dash);
+		const Spot F = Under(); const float Side = (S < 20.f || X.x < -1.f || (!bChosen && Lane < 0)) ? 1.f : -1.f;      // at the start the camera swings round her left
+		Vec3 To = F.Local(X.x + Side * 1.35f + .18f * std::sin(Clock * 1.7f), Y * .8f + 1.30f + .16f * std::sin(Clock * 2.3f), .1f + .8f * Dash);
 		if (Now == State::Title) To = F.Local(-.12f, 1.80f + .10f * std::sin(Clock * 2.3f), -.93f); if (Now == State::Won) To = F.Local(-1.5f, 1.7f + .12f * std::sin(Clock * 2.3f), .2f);
 		if (Boss.IsOn()) { To = F.Local(X.x - 1.9f, Y + 2.5f, .8f); for (const Item& I : Items) if (I.What == Kind::Bolt && !I.bGone && I.S > S) To = World(I.X, I.Y + 1.1f, I.S); }
 		const Vec3 Ride = F.Ahead * (Pace * Going); const float K = 34.f, D = 9.5f; PetV = PetV + ((To - Pet.Pos) * K - (PetV - Ride) * D) * Dt; if (Dt > .5f) { Pet.Pos = To; PetV = Ride; } else Pet.Pos = Pet.Pos + PetV * Dt;

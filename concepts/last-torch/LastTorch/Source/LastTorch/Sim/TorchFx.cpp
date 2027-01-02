@@ -232,7 +232,7 @@ namespace Torch
 		}
 
 		// her torch: a steady heart inside the moving tongues, and a soft halo
-		const Figure& H = G.Hero(); const Quat Q = H.Frame.Turn(); const Vec3 Head = H.Frame.Pos + Q.Rotate(H.Hold.Grip + H.Hold.Up * .46f); const float Big = (.5f + .65f * G.Flame) * (G.Now == State::Fallen ? Clamp01(1.f - G.StateFor * 2.5f) : 1.f), Flick = 1.f + .08f * std::sin(Clock * 31.f) + .06f * std::sin(Clock * 47.f);
+		const Figure& H = G.Hero(); const Quat Q = H.Frame.Turn(); const Vec3 Head = H.Frame.Pos + Q.Rotate(H.Hold.Grip + H.Hold.Up * .46f); const float Big = (.5f + .65f * G.Flame) * (G.Now == State::Fallen ? Clamp01(1.f - G.StateFor * 2.5f) : G.Now == State::Title ? .62f : G.S < 12.f && G.Now == State::Running ? .62f + .38f * Smooth01(G.StateFor / 1.5f) : 1.f), Flick = 1.f + .08f * std::sin(Clock * 31.f) + .06f * std::sin(Clock * 47.f);
 		if (Big > .01f)
 		{	// three flames that share one foot; they lean back when she runs and away from where she leaps
 			const float Fast = Clamp01(G.Speed() / 16.f) * (G.Now == State::Running ? 1.f : 0.f); const Vec3 Lean = Up * (.92f * Big) - F.Ahead * (.30f * Fast * Big) - X * Clamp(G.X.v * .030f, -.34f, .34f), Foot = Head - Up * (.075f * Big), L = X * (.085f * Big);
