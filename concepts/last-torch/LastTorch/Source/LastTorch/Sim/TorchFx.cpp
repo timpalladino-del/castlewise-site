@@ -73,10 +73,10 @@ namespace Torch
 		if (G.Now != State::Fallen || G.StateFor < .3f)
 		{
 			const Figure& H = G.Hero(); const Quat Q = H.Frame.Turn(); const Vec3 Head = H.Frame.Pos + Q.Rotate(H.Hold.Grip + H.Hold.Up * .44f), Way = Q.Rotate(H.Hold.Up); const float Big = .55f + .6f * G.Flame;
-			for (FlameDebt += 85.f * Dt; FlameDebt >= 1.f; FlameDebt -= 1.f)
+			for (FlameDebt += 30.f * Dt; FlameDebt >= 1.f; FlameDebt -= 1.f)
 			{
-				Bit B; B.P = Head + Vec3(Rng.Range(-.05f, .05f), Rng.Range(-.03f, .05f), Rng.Range(-.05f, .05f)) * Big; B.V = Ride * .93f + Way * 1.1f + Up * Rng.Range(.8f, 2.f) + Vec3(Rng.Range(-.3f, .3f), 0.f, Rng.Range(-.3f, .3f)); B.Life = Rng.Range(.16f, .36f) * (.7f + .5f * Big); B.Size = Rng.Range(.10f, .17f) * Big; B.Grow = -.11f * Big; B.Drag = .6f; B.bRide = true; B.A = Colour(1.f, .74f, .32f, .62f); B.B = Colour(1.f, .18f, .04f, 0.f); Bits.push_back(B);
-				if (Rng.Value() < .10f) { Bit K; K.P = Head; K.bRide = true; K.V = Ride * .93f + Vec3(Rng.Range(-1.f, 1.f), Rng.Range(1.f, 2.6f), Rng.Range(-1.f, 1.f)); K.Life = Rng.Range(.5f, 1.1f); K.Size = .022f; K.Fall = -1.f; K.Drag = 1.4f; K.Stretch = .02f; K.A = Gold; K.B = Orange.WithAlpha(0.f); Bits.push_back(K); }
+				Bit B; B.P = Head + Vec3(Rng.Range(-.05f, .05f), Rng.Range(-.03f, .05f), Rng.Range(-.05f, .05f)) * Big; B.V = Ride * .93f + Way * 1.1f + Up * Rng.Range(.8f, 2.f) + Vec3(Rng.Range(-.3f, .3f), 0.f, Rng.Range(-.3f, .3f)); B.Life = Rng.Range(.16f, .36f) * (.7f + .5f * Big); B.Size = Rng.Range(.04f, .08f) * Big; B.Grow = -.05f * Big; B.Drag = .6f; B.bRide = true; B.A = Colour(1.f, .66f, .24f, .60f); B.B = Colour(1.f, .18f, .04f, 0.f); Bits.push_back(B);
+				if (Rng.Value() < .34f) { Bit K; K.P = Head; K.bRide = true; K.V = Ride * .93f + Vec3(Rng.Range(-1.f, 1.f), Rng.Range(1.f, 2.6f), Rng.Range(-1.f, 1.f)); K.Life = Rng.Range(.5f, 1.1f); K.Size = .022f; K.Fall = -1.f; K.Drag = 1.4f; K.Stretch = .02f; K.A = Gold; K.B = Orange.WithAlpha(0.f); Bits.push_back(K); }
 			}
 		}
 		// the last flame leaps from her torch into the beacon, and the beacon burns
@@ -137,21 +137,63 @@ namespace Torch
 		Ribbon(O, Eye, P, W, K, C); Ribbon(O, Eye, P, W2, K, White);
 	}
 
-	void Effects::Sprite(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Y, const Vec3& P, float S, const Colour& C)
+	void Effects::Sprite(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Y, const Vec3& P, float S, const Colour& C, int Seed)
 	{
-		const FxVertex A{ P - X * S - Y * S, C, 0.f, 0.f }, B{ P + X * S - Y * S, C, 1.f, 0.f }, D{ P + X * S + Y * S, C, 1.f, 1.f }, E{ P - X * S + Y * S, C, 0.f, 1.f };
+		const float U0 = static_cast<float>(Seed) + .004f, U1 = static_cast<float>(Seed) + .996f; const FxVertex A{ P - X * S - Y * S, C, U0, 0.f }, B{ P + X * S - Y * S, C, U1, 0.f }, D{ P + X * S + Y * S, C, U1, 1.f }, E{ P - X * S + Y * S, C, U0, 1.f };
 		for (const FxVertex& V : { A, B, D, A, D, E }) O.push_back(V);
 	}
 
-	/// A standing fire made of a few rising tongues. Needs no memory, so hundreds of braziers cost nothing between frames.
-	void Effects::Fire(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Y, const Vec3& At, float Size, float Bright, float Seed) const
+	/// One flame, standing on its foot and leaning to its tip. The material tears it into tongues.
+	void Effects::Tongue(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Foot, const Vec3& Tip, float Wide, float Bright, int Seed, const Colour& C) const
 	{
-		for (int i = 0; i < 7; ++i)
-		{
-			const float T = Clock * 1.9f + Seed + static_cast<float>(i) / 7.f, K = T - std::floor(T), W = std::sin(T * 9.f + static_cast<float>(i) * 2.f) * .22f * Size * K;
-			Sprite(O, X, Y * 1.35f, At + X * (W + (Hash(static_cast<uint32_t>(i) + static_cast<uint32_t>(std::floor(T)) * 13u) - .5f) * .5f * Size) + Up * (Size * 1.5f * K), Size * (.52f * (1.f - K) + .07f), Lerp(Colour(1.f, .72f, .30f), Colour(1.f, .20f, .04f), K).WithAlpha(Bright * .75f * std::min(1.f, K * 6.f) * (1.f - K * .7f)));
+		const float U0 = static_cast<float>(Seed) + .004f, U1 = static_cast<float>(Seed) + .996f; const Colour K = C.WithAlpha(Bright); const FxVertex A{ Foot - X * Wide, K, U0, 1.f }, B{ Foot + X * Wide, K, U1, 1.f }, D{ Tip + X * Wide, K, U1, 0.f }, E{ Tip - X * Wide, K, U0, 0.f };
+		for (const FxVertex& V : { A, B, D, A, D, E }) O.push_back(V);
+	}
+
+	/// A standing fire: a tall flame between two lower ones, sparks that climb out of it, and the light round it. Needs no memory, so many braziers cost nothing between frames.
+	void Effects::Fire(FxLayer& O, const Vec3& X, const Vec3& Y, const Vec3& At, float Size, float Bright, float Seed) const
+	{
+		const int N = static_cast<int>(Hash(static_cast<uint32_t>(Seed * 97.f) + 5u) * 5.f); const float Sway = .16f * std::sin(Clock * 2.3f + Seed) * Size; const float Show = std::min(1.f, Bright * 1.4f);
+		Sprite(O.Glow, X, Y, At + Up * (Size * .9f), Size * 3.1f, Orange.WithAlpha(.17f * Bright));
+		Tongue(O.Flame, X, At - X * (Size * .55f) - Up * (.10f * Size), At - X * (Size * .62f) + Up * (Size * 1.5f) + X * Sway, Size * .78f, Show, N + 1); Tongue(O.Flame, X, At + X * (Size * .55f) - Up * (.10f * Size), At + X * (Size * .66f) + Up * (Size * 1.7f) + X * Sway, Size * .78f, Show, N + 2);
+		Tongue(O.Flame, X, At - Up * (.14f * Size), At + Up * (Size * 2.9f) + X * (Sway * 1.6f), Size * 1.25f, Show, N);
+		for (int i = 0; i < 4; ++i) { const float T = Clock * .62f + Seed + static_cast<float>(i) * .25f, K = T - std::floor(T); const uint32_t H = static_cast<uint32_t>(i) * 31u + static_cast<uint32_t>(std::floor(T)) * 17u + static_cast<uint32_t>(Seed * 53.f); Sprite(O.Glow, X, Y, At + X * ((Hash(H) - .5f) * Size * 1.3f + .3f * Size * std::sin(T * 7.f)) + Up * (Size * (1.2f + 4.2f * K)), .035f * (1.f - .5f * K), Gold.WithAlpha(Bright * (1.f - K))); }
+	}
+
+	/// What makes the air alive: petals over the cliffs, spray and gulls by the sea, slow lights in the underworld, rain in the storm, mist on the water. Everything hangs in a box that travels with the eye, so nothing has to be remembered.
+	void Effects::Life(const Game& G, FxLayer& O, const Vec3& X, const Vec3& Y, const Colour& Lit) const
+	{
+		const Vec3 Eye = G.Camera().Pos; const Mood M = G.Light(); const float S = G.S; const bool bDeep = G.bChosen && G.Branch == Road::Underworld; const float Deep = bDeep ? Smooth01((S - Course::ForkAt - 20.f) / 60.f) * (1.f - Smooth01((S - Course::MergeAt + 60.f) / 50.f)) : 0.f, Green = (1.f - Smooth01((S - Course::ForkAt) / 50.f)) + G.Dawn, Sea = (1.f - Deep) * Smooth01((S - Course::ForkAt - 20.f) / 60.f), Storm = M.Storm * (1.f - Deep) * (1.f - G.Dawn);
+		auto Hang = [&](uint32_t i, const Vec3& Box, const Vec3& Drift, const Vec3& Mid) { auto W = [&](float H, float B, float D, float E) { const float Q = (H * B + D * Clock - E) / B; return (Q - std::floor(Q) - .5f) * B + E; }; return Vec3(W(Hash(i * 3u + 1u), Box.x, Drift.x, Mid.x), W(Hash(i * 3u + 2u), Box.y, Drift.y, Mid.y), W(Hash(i * 3u + 3u), Box.z, Drift.z, Mid.z)); };
+		auto Soft = [&](const Vec3& P, float Half) { const float D = (P - Eye).Length(); return Clamp01((D - 1.5f) / 2.f) * Clamp01((Half - D) / (Half * .4f)); }; const Vec3 Mid = Eye + G.Under().Ahead * 13.f;
+		if (Green > .02f) for (uint32_t i = 0; i < 70; ++i)
+		{	// petals, turning over as they fall
+			const float H = Hash(i + 900u), T = Clock * (1.6f + H * 2.f) + H * 40.f; const Vec3 P = Hang(i, { 34.f, 12.f, 34.f }, { -1.7f - H, -.55f - .5f * H, -.5f }, Mid) + Vec3(std::sin(T) * .35f, std::cos(T * .8f) * .15f, 0.f); const float A = Soft(P, 17.f) * std::min(1.f, Green); if (A < .02f) continue;
+			const Colour C = Mul(i % 3 ? Colour(1.f, .62f, .74f) : Colour(1.f, .93f, .82f), Lit).WithAlpha(A); const Vec3 U = (X * std::cos(T) + Y * std::sin(T)) * (.05f + .03f * H), V = (Y * std::cos(T) - X * std::sin(T)) * ((.05f + .03f * H) * (.25f + .75f * std::fabs(std::sin(T * 1.3f))));
+			const FxVertex a{ P - U, C, .5f, .5f }, b{ P + V * .6f, C, .5f, .5f }, c{ P + U, C, .5f, .5f }, d{ P - V * .6f, C, .5f, .5f }; for (const FxVertex& W : { a, b, c, a, c, d }) O.Dust.push_back(W);
 		}
-		Sprite(O, X, Y, At + Up * (Size * .5f), Size * 2.3f, Orange.WithAlpha(.20f * Bright));
+		if (Green + Sea > .02f && Storm < .6f) for (uint32_t i = 0; i < 46; ++i) { const float H = Hash(i + 1700u); const Vec3 P = Hang(i + 300u, { 30.f, 9.f, 30.f }, { -.4f, .12f, -.2f }, Mid); Sprite(O.Glow, X, Y, P, .016f + .016f * H, Colour(1.f, .90f, .62f, Soft(P, 15.f) * (.35f + .35f * std::sin(Clock * 2.f + H * 30.f)) * (1.f - Storm))); }       // pollen and salt with the sun in it
+		if (Deep > .02f)
+		{
+			for (uint32_t i = 0; i < 90; ++i) { const float H = Hash(i + 2600u); const Vec3 P = Hang(i + 500u, { 30.f, 13.f, 36.f }, { .15f, .35f + .3f * H, 0.f }, Mid) + Vec3(std::sin(Clock * .7f + H * 50.f) * .6f, 0.f, 0.f); const float A = Soft(P, 17.f) * Deep * (.55f + .45f * std::sin(Clock * 1.7f + H * 60.f)); const Colour C = i % 4 ? Violet : Cyan; Sprite(O.Glow, X, Y, P, .025f + .03f * H, C.WithAlpha(A)); if (i % 5 == 0) Sprite(O.Glow, X, Y, P, .22f, C.WithAlpha(A * .22f)); }
+			for (int i = 0; i < 9; ++i) { const float At = std::floor(S / 24.f) * 24.f + 24.f * static_cast<float>(i) - 4.f, Side = i % 2 ? 1.f : -1.f, A = Deep * Clamp01((At - S + 4.f) / 12.f) * Clamp01((190.f - (At - S)) / 60.f) * Clamp01((At - Course::ForkAt - 60.f) / 30.f) * Clamp01((Course::MergeAt - 50.f - At) / 30.f); if (A < .02f) continue; const Spot Q = Course::Where(At, G.Branch); const float K = Side * (3.f + 5.f * Hash(static_cast<uint32_t>(At)));
+				Ribbon(O.Glow, Eye, { Q.Local(K, 0.f), Q.Local(K - 2.5f, 9.f), Q.Local(K - 6.f, 24.f) }, { 2.6f, 2.2f, 1.4f }, { 0.f, .050f * A, .11f * A }, Colour(.66f, .70f, 1.f)); }                                // pale light that falls through the cracks above
+		}
+		if (Sea + Green > .1f && Storm < .8f) for (uint32_t i = 0; i < 13; ++i)
+		{	// gulls, far off, beating and gliding in turn
+			const float H = Hash(i + 4000u), T = Clock * (.10f + .05f * H) + H * 20.f, R = 16.f + 26.f * H; const Spot Q = Course::Where(std::floor(S / 180.f) * 180.f + 90.f + 60.f * static_cast<float>(i % 4) + 30.f, G.Branch); const Vec3 P = Q.Local(-34.f - 20.f * H + R * std::cos(T), 15.f + 15.f * H + 2.f * std::sin(T * 3.f), R * std::sin(T)), Way = Q.Right * -std::sin(T) + Q.Ahead * std::cos(T), Out = Unit(Cross(Up, Way));
+			const float Beat = std::sin(Clock * 7.f + H * 9.f) * Clamp01(.5f + std::sin(Clock * .6f + H * 12.f)) * .55f + .12f, D = (P - Eye).Length(), A = Clamp01((D - 14.f) / 10.f) * Clamp01((230.f - D) / 60.f) * (1.f - Storm); if (A < .02f) continue;
+			for (float s : { -1.f, 1.f }) { const Vec3 El = P + Out * (.75f * s) + Up * (.75f * Beat + .12f), Ti = El + Out * (.85f * s) + Up * (.45f * Beat - .18f) - Way * .28f; const Colour C0 = Mul(Colour(.98f, .97f, .95f), Lit).WithAlpha(A), C1 = Mul(Colour(.42f, .44f, .50f), Lit).WithAlpha(A); const FxVertex a{ P + Way * .24f, C0, .5f, .5f }, b{ P - Way * .28f, C0, .5f, .5f }, c{ El - Way * .20f, C0, .5f, .5f }, d{ El + Way * .16f, C0, .5f, .5f }, e{ Ti, C1, .5f, .5f }; for (const FxVertex& W : { a, b, c, a, c, d, d, c, e }) O.Dust.push_back(W); }
+			const Colour Cb = Mul(Colour(.95f, .94f, .92f), Lit).WithAlpha(A); const FxVertex h{ P + Way * .55f, Cb, .5f, .5f }, l{ P - Out * .10f, Cb, .5f, .5f }, r{ P + Out * .10f, Cb, .5f, .5f }, t{ P - Way * .55f, Cb, .5f, .5f }; for (const FxVertex& W : { h, l, r, l, r, t }) O.Dust.push_back(W);
+		}
+		if (Storm > .05f)
+		{
+			const Vec3 Fall(-2.4f, -24.f, -3.f); for (uint32_t i = 0; i < 150; ++i) { const Vec3 P = Hang(i + 7000u, { 22.f, 12.f, 26.f }, Fall * (.85f + .3f * Hash(i + 7700u)), Mid); const float A = Soft(P, 14.f) * Storm; if (A < .03f) continue; Ribbon(O.Glow, Eye, { P, P - Fall * .034f }, { .006f, .006f }, { .30f * A, .04f * A }, Colour(.70f, .86f, 1.f)); }
+		}
+		for (int i = 0; i < 16; ++i)
+		{	// mist lying on the water on both sides
+			const float At = std::floor(S / 26.f) * 26.f + 26.f * static_cast<float>(i / 2) + 30.f, Side = i % 2 ? 1.f : -1.f, D = At - S, A = Sea * Clamp01((D - 14.f) / 30.f) * Clamp01((220.f - D) / 70.f); if (A < .02f || At > Course::BeaconAt - 40.f) continue; const uint32_t H = static_cast<uint32_t>(At) * 7u + static_cast<uint32_t>(i % 2); const Spot Q = Course::Where(At, G.Branch); Vec3 P = Q.Local(Side * (26.f + 26.f * Hash(H)) + 3.f * std::sin(Clock * .2f + static_cast<float>(H)), 0.f); P.y = 1.6f; Sprite(O.Dust, X * 2.6f, Y * .5f, P, 8.f + 5.f * Hash(H + 1u), Mul(Lerp(White, M.Haze, .5f), Lit).WithAlpha(.20f * A));
+		}
 	}
 
 	void Effects::Lane(const Game& G, std::vector<FxVertex>& O, float From, float To, float X, float Wide, const Colour& C) const
@@ -165,15 +207,23 @@ namespace Torch
 
 	void Effects::Build(const Game& G, FxLayer& Out) const
 	{
-		Out.Glow.clear(); Out.Dust.clear();
+		Out.Glow.clear(); Out.Dust.clear(); Out.Flame.clear();
 		const CameraView& Cam = G.Camera(); Vec3 X, Y, Z; Cam.Axes(X, Y, Z); const Vec3 Eye = Cam.Pos; const Mood M = G.Light(); const Spot F = G.Under();
 		const Colour Lit(Clamp01(M.Sun.r * M.SunPower * .62f + M.Ambient.r * .42f), Clamp01(M.Sun.g * M.SunPower * .62f + M.Ambient.g * .42f), Clamp01(M.Sun.b * M.SunPower * .62f + M.Ambient.b * .42f));
+		// soft shade where things touch the ground
+		const Vec3 Ex(1.f, 0.f, 0.f); auto Shade = [&](const Spot& At, float x, float y, float Wide, float Deep, float Dark) { if (Dark > .01f) Sprite(Out.Dust, At.Right * Wide, At.Ahead * Deep, At.Local(x, y + .085f), 1.f, Colour(.02f, .015f, .05f, Dark)); };
+		{
+			const float High = Clamp01(1.f - G.Y / 2.6f); Shade(F, G.X.x, 0.f, .62f * (1.3f - .3f * High), .50f * (1.3f - .3f * High), .62f * High * High); Shade(F, G.X.x, 0.f, .34f, .28f, .40f * High * High);
+			const Vec3 Gr = G.Griffin().Pos, To = Gr - F.Pos; const float Gx = Dot(To, F.Right), Gz = Dot(To, F.Ahead), Gh = Gr.y - F.Pos.y; if (std::fabs(Gz) < 12.f && std::fabs(Gx) < 4.2f) Shade(Course::Where(G.S + Gz, G.Branch), Gx, 0.f, .62f, .45f, .34f * Clamp01(1.f - Gh / 4.5f));
+			for (const Item& I : G.Items) { const float D = I.S - G.S; if (!G.IsShown(I) || I.bBroken || D < -6.f || D > 110.f) continue; const float Far = Clamp01((110.f - D) / 30.f); if (!IsObstacle(I.What)) { Shade(G.SpotOf(I), I.X, 0.f, .42f, .36f, .36f * Far); continue; } const float Wide = I.What == Kind::Block ? 1.35f : 4.5f; Shade(G.SpotOf(I), I.X, 0.f, Wide, I.What == Kind::Low ? .95f : 1.15f, (I.What == Kind::High ? .34f : .70f) * Far); }
+		}
 		for (const Bit& B : Bits)
 		{
 			const float K = B.Age / B.Life, Near = Clamp01(((B.P - Eye).Length() - 1.2f) / 2.f); Colour C = Lerp(B.A, B.B, K); C.a *= Near;
 			if (B.Stretch > 0.f) { const Vec3 Tail = B.P - B.V * B.Stretch; Ribbon(Out.Glow, Eye, { Tail, Lerp(Tail, B.P, .6f), B.P }, { B.Size * .15f, B.Size * .6f, B.Size * .4f }, { 0.f, C.a, C.a }, C); }
-			else Sprite(B.bGlow ? Out.Glow : Out.Dust, X, Y, B.P, std::max(.01f, B.Size + B.Grow * std::sqrt(K)), B.bGlow ? C : Mul(C, Lit));
+			else Sprite(B.bGlow ? Out.Glow : Out.Dust, X, Y, B.P, std::max(.01f, B.Size + B.Grow * std::sqrt(K)), B.bGlow ? C : Mul(C.WithAlpha(std::min(1.f, C.a * 1.9f)), Lit), B.bGlow ? 0 : 1 + static_cast<int>(static_cast<uint32_t>(B.Life * 9973.f) % 7u));
 		}
+		Life(G, Out, X, Y, Lit);
 		for (const Ring& R : Rings)
 		{
 			if (R.Age < 0.f) continue; const float K = R.Age / R.Life, Rad = R.Size * (1.f - (1.f - K) * (1.f - K)); const Vec3 A = R.bFlat ? Vec3(1.f, 0.f, 0.f) : X, B = R.bFlat ? Vec3(0.f, 0.f, 1.f) : Y; std::vector<Vec3> P; std::vector<float> W, Br;
@@ -183,19 +233,24 @@ namespace Torch
 
 		// her torch: a steady heart inside the moving tongues, and a soft halo
 		const Figure& H = G.Hero(); const Quat Q = H.Frame.Turn(); const Vec3 Head = H.Frame.Pos + Q.Rotate(H.Hold.Grip + H.Hold.Up * .46f); const float Big = (.5f + .65f * G.Flame) * (G.Now == State::Fallen ? Clamp01(1.f - G.StateFor * 2.5f) : 1.f), Flick = 1.f + .08f * std::sin(Clock * 31.f) + .06f * std::sin(Clock * 47.f);
-		if (Big > .01f) { Sprite(Out.Glow, X, Y * 1.5f, Head + Up * (.07f * Big), .17f * Big * Flick, Colour(1.f, .86f, .52f, .9f)); Sprite(Out.Glow, X, Y, Head + Up * .1f, .62f * Big * Flick, Orange.WithAlpha(.34f)); Sprite(Out.Glow, X, Y, Head + Up * .1f, 1.9f * Big, Orange.WithAlpha(.10f)); }
+		if (Big > .01f)
+		{	// three flames that share one foot; they lean back when she runs and away from where she leaps
+			const float Fast = Clamp01(G.Speed() / 16.f) * (G.Now == State::Running ? 1.f : 0.f); const Vec3 Lean = Up * (.92f * Big) - F.Ahead * (.30f * Fast * Big) - X * Clamp(G.X.v * .030f, -.34f, .34f), Foot = Head - Up * (.075f * Big), L = X * (.085f * Big);
+			Sprite(Out.Glow, X, Y, Head + Up * .16f, .78f * Big * Flick, Orange.WithAlpha(.26f)); Sprite(Out.Glow, X, Y, Head + Up * .16f, 2.3f * Big, Orange.WithAlpha(.075f));
+			Tongue(Out.Flame, X, Foot - L, Foot - L * 1.9f + Lean * .58f, .17f * Big, 1.f, 3); Tongue(Out.Flame, X, Foot + L, Foot + L * 2.1f + Lean * .66f, .17f * Big, 1.f, 5); Tongue(Out.Flame, X, Foot, Foot + Lean * Flick, .30f * Big, 1.f, 1);
+		}
 
 		for (const Brazier& B : G.Braziers)
 		{
-			if (B.Lit <= 0.f || std::fabs(B.S - G.S) > 120.f || (B.On != G.Here() && B.On != Course::At(B.S, G.Branch))) continue; const Vec3 At = Course::On(B.On, B.S - Course::StartOf(B.On)).Local(B.X, 1.62f); if (Dot(At - Eye, Z) < .5f) continue; Fire(Out.Glow, X, Y, At, .42f * Smooth01(B.Lit), 1.f, B.S * .37f + B.X);
+			if (B.Lit <= 0.f || std::fabs(B.S - G.S) > 120.f || (B.On != G.Here() && B.On != Course::At(B.S, G.Branch))) continue; const Vec3 At = Course::On(B.On, B.S - Course::StartOf(B.On)).Local(B.X, 1.62f); if (Dot(At - Eye, Z) < .5f) continue; Shade(Course::On(B.On, B.S - Course::StartOf(B.On)), B.X, 0.f, .95f, .95f, .5f); Fire(Out, X, Y, At, .46f * Smooth01(B.Lit), 1.f, B.S * .37f + B.X);
 		}
 		for (const Item& I : G.Items)
 		{
 			if (!G.IsShown(I) || I.bBroken || IsObstacle(I.What)) continue; const float D = I.S - G.S; if (D < -4.f || D > 130.f) continue; const Vec3 P = G.SpotOf(I).Local(I.X, I.Y + .06f * std::sin(Clock * 3.f + I.S)); const float Pulse = .85f + .15f * std::sin(Clock * 6.f + I.S), Far = Clamp01((130.f - D) / 40.f);
 			if (I.What == Kind::Ember)
-			{	// a coal with a body of its own, so that it shows on pale stone as well as in the dark
-				for (int k = 0; k < 2; ++k) Sprite(Out.Dust, X, Y, P, .46f, Colour(.34f, .05f, .02f, .62f * Far)); for (int k = 0; k < 3; ++k) Sprite(Out.Dust, X, Y * 1.1f, P, .33f * Pulse, Colour(1.f, .36f, .03f, .95f * Far));
-				Sprite(Out.Glow, X, Y, P, .55f * Pulse, Orange.WithAlpha(.34f * Far)); Sprite(Out.Glow, X, Y * 1.25f, P - Y * .03f, .15f * Pulse, Colour(1.f, .80f, .35f, .95f * Far));
+			{	// a little flame of its own with a dark edge, so that it shows on pale stone as well as in the dark
+				const int N = static_cast<int>(I.Id % 6u); const Vec3 Foot = P - Up * .30f; Sprite(Out.Dust, X, Y * 1.15f, P + Up * .04f, .50f, Colour(.26f, .03f, .02f, .55f * Far)); Sprite(Out.Glow, X, Y, P, .85f * Pulse, Orange.WithAlpha(.24f * Far));
+				Tongue(Out.Flame, X, Foot, P + Up * (.62f + .05f * std::sin(Clock * 9.f + I.S)), .36f, Far, N); Sprite(Out.Glow, X, Y, P - Up * .14f, .13f * Pulse, Colour(1.f, .90f, .60f, .9f * Far)); for (int i = 0; i < 2; ++i) { const float A = Clock * 3.1f + I.S + static_cast<float>(i) * Pi; Sprite(Out.Glow, X, Y, P + X * (std::cos(A) * .36f) + Y * (std::sin(A * .7f) * .24f), .030f, Gold.WithAlpha(.9f * Far)); }
 			}
 			else
 			{
@@ -214,7 +269,7 @@ namespace Torch
 		if (B.Fire.bOn)
 		{
 			const Spot P = Course::Where(B.Fire.S, G.Branch); const float In = Smooth01(B.Fire.Age * 5.f), Base = B.Fire.bHigh ? 1.55f : .05f, S = B.Fire.bHigh ? .80f : .66f;
-			for (int i = 0; i < 12; ++i) { const float U = static_cast<float>(i) / 11.f; Fire(Out.Glow, X, Y, P.Local((U * 2.f - 1.f) * 4.2f, Base + .1f * std::sin(Clock * 13.f + U * 9.f)), S, In, U * 5.3f); if (B.Fire.bHigh) Sprite(Out.Glow, X, Y, P.Local((U * 2.f - 1.f) * 4.2f, 2.5f), .7f, Orange.WithAlpha(.5f * In)); }
+			for (int i = 0; i < 12; ++i) { const float U = static_cast<float>(i) / 11.f; Fire(Out, X, Y, P.Local((U * 2.f - 1.f) * 4.2f, Base + .1f * std::sin(Clock * 13.f + U * 9.f)), S, In, U * 5.3f); if (B.Fire.bHigh) Sprite(Out.Glow, X, Y, P.Local((U * 2.f - 1.f) * 4.2f, 2.5f), .7f, Orange.WithAlpha(.5f * In)); }
 			Lane(G, Out.Glow, B.Fire.S - 7.f, B.Fire.S + 2.f, 0.f, 4.3f, Orange.WithAlpha(.5f * In));
 		}
 		for (const HydraHead& D : B.Heads) if (D.bShown && D.Glow > .03f) { const Quat T = D.Turn[HydraJoints - 2]; const Vec3 J = D.At[HydraJoints - 1], Mouth = J + T.Rotate(Vec3(0.f, -.1f, 1.3f)); Sprite(Out.Glow, X, Y, Mouth, .9f + 1.3f * D.Glow, Orange.WithAlpha(.6f * D.Glow)); if (D.Glow > .55f) for (int i = 0; i < 9; ++i) { const float A = Clock * 3.f + static_cast<float>(i) / 9.f, K = A - std::floor(A); Sprite(Out.Glow, X, Y, Mouth + T.Rotate(Vec3(.5f * std::sin(static_cast<float>(i) * 7.f + Clock * 9.f) * K, -.2f * K, 7.f * K)), .35f + 1.5f * K, Lerp(Colour(1.f, .8f, .4f), Red, K).WithAlpha(D.Glow * .8f * (1.f - K))); } }

@@ -42,7 +42,19 @@ length = L[-1] * SIZE
 G = 1.05; co, T, UV = load('griffin'); P = np.c_[-co[:, 1], co[:, 2], co[:, 0]]; x, y, z = P.T; W = np.zeros((len(P), 5)); gn = ['Body', 'WingL', 'TipL', 'WingR', 'TipR']; gj = [(0, -.02, 0)] + [(s * a, b, .03) for s in (-1, 1) for a, b in ((.115, -.01), (.285, .13))]
 wing = smooth(.115, .175, np.abs(x)) * ((z < .115) | (np.abs(x) > .20)) * (y > -.12) * (z > -.10); tip = wing * smooth(.20, .34, np.abs(x)); W[:, 0] = 1 - wing
 for k, s in ((1, -1), (3, 1)): m = x * s > 0; W[m, k] = (wing - tip)[m]; W[m, k + 1] = tip[m]
-gj = np.array(gj)[[0, 1, 2, 3, 4]]; save('Griffin', 'griffin', P * G, T, UV, W, gj * G, gn, [-1, 0, 1, 0, 3], 1024)
+gj = np.array(gj)[[0, 1, 2, 3, 4]]; save('Griffin', 'griffin', P * G, T, UV, W, gj * G, gn, [-1, 0, 1, 0, 3], 2048)
+
+def paint(name, T, UV, K, size=2048):
+    """Lays colours given at the corners of the model over its picture, as a glaze: the painted light and shade stays."""
+    from PIL import Image, ImageDraw; from scipy.ndimage import distance_transform_edt, gaussian_filter
+    f = os.path.join(WORLD, f'T_{name}_Color.jpg'); im = Image.open(f).convert('RGB'); size = im.size[0]; lay = Image.new('RGBA', (size, size), (0, 0, 0, 0)); d = ImageDraw.Draw(lay); c = (np.clip(K[T].mean(1), 0, 1) * 255).astype(int); q = UV * [size, -size] + [0, size]
+    for p, k in zip(q, c): d.polygon([tuple(v) for v in p], fill=(*k.tolist(), 255), outline=(*k.tolist(), 255))
+    a = np.asarray(lay, float); i = distance_transform_edt(a[..., 3] == 0, return_distances=False, return_indices=True); g = a[..., :3][i[0], i[1]] / 255; g = np.dstack([gaussian_filter(g[..., j], 2.) for j in range(3)]); b = np.asarray(im, float) / 255; grey = (b.max(2) - b.min(2))[..., None]
+    free = np.clip(1 - (grey - .34) / .16, 0, 1); Image.fromarray((np.clip(b * (g * free + 1 - free), 0, 1) * 255).astype(np.uint8)).save(f, quality=90)      # eyes and beak keep their own colour
+x, y, z = P.T; wing = W[:, 1:].sum(1); out_ = np.abs(x) / np.abs(x).max(); lo, hi = z.min(), z.max(); along = (z - lo) / (hi - lo); mix = lambda a, b, t: a + (b - a) * np.clip(t, 0, 1)[:, None]; r_ = np.random.default_rng(8); speck = np.sin(x * 190 + y * 130) * np.sin(z * 170 - y * 90)
+cream, honey, russet, teal, deep = (np.array(v) for v in ((1.08, 1.02, .94), (1.10, .72, .38), (.78, .36, .17), (.30, .78, .82), (.10, .34, .52)))
+K = np.tile(honey, (len(P), 1)); K = mix(K, np.tile(cream, (len(P), 1)), smooth(.50, .66, along + .05 * speck)); K = mix(K, np.tile(russet, (len(P), 1)), smooth(.17, .08, along)); K = mix(K, np.tile(cream * [1, .96, .88], (len(P), 1)), smooth(.30, .10, (y - y.min()) / (y.max() - y.min())) * .7 * (along < .75)); ear = smooth(.86, .97, (y - y.min()) / (y.max() - y.min())) * (wing < .3); K = mix(K, np.tile(russet * 1.1, (len(P), 1)), ear)
+w = np.tile(honey * [1, .92, .86], (len(P), 1)); w = mix(w, np.tile(cream, (len(P), 1)), smooth(.34, .46, out_)); w = mix(w, np.tile(teal, (len(P), 1)), smooth(.56, .74, out_ + .03 * speck)); w = mix(w, np.tile(deep, (len(P), 1)), smooth(.82, .97, out_)); K = mix(K, w, smooth(.25, .7, wing)); paint('Griffin', T, UV, K)
 
 row = lambda a: ''.join('\tVec3(%.4ff, %.4ff, %.4ff),\n' % tuple(p) for p in a)
 with open(os.path.join(ROOT, 'Source', 'LastTorch', 'Sim', 'TorchBeasts.inl'), 'w') as f:

@@ -112,7 +112,7 @@ UStaticMeshComponent* ALastTorchDirector::NewMesh(const FString& Name)
 	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 	C->SetMobility(EComponentMobility::Movable); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetGenerateOverlapEvents(false); C->bReceivesDecals = false;
 	C->SetStaticMesh(Mesh(Name));
-	C->SetCastShadow(Name != TEXT("SM_Sky") && Name != TEXT("SM_Sea") && Name != TEXT("SM_Mountains") && !Name.StartsWith(TEXT("SM_Bolt")));
+	C->SetCastShadow(Name != TEXT("SM_Sky") && Name != TEXT("SM_Sea") && Name != TEXT("SM_Mountains") && Name != TEXT("SM_Falls") && !Name.StartsWith(TEXT("SM_Bolt")));
 	C->SetupAttachment(RootComponent); C->RegisterComponent(); Dress(C);
 	return C;
 }
@@ -134,7 +134,7 @@ void ALastTorchDirector::BuildWorld()
 {
 	const FString Data = FPaths::ProjectContentDir() / TEXT("LastTorch/Data");
 	TArray<FString> Lines; FFileHelper::LoadFileToStringArray(Lines, *(Data / TEXT("World.txt")));
-	for (const FString& L : Lines) if (!L.IsEmpty()) { UStaticMeshComponent* C = NewMesh(L); if (L == TEXT("SM_Sky")) { Sky = C; Sky->TranslucencySortPriority = -10; } if (L == TEXT("SM_Road_Ocean_End")) RoadEnds[0] = C; if (L == TEXT("SM_Road_Underworld_End")) RoadEnds[1] = C; }
+	for (const FString& L : Lines) if (!L.IsEmpty()) { UStaticMeshComponent* C = NewMesh(L); if (L == TEXT("SM_Sky")) { Sky = C; Sky->TranslucencySortPriority = -30; } if (L == TEXT("SM_Mountains")) C->TranslucencySortPriority = -20; if (L == TEXT("SM_Falls")) C->TranslucencySortPriority = -5; if (L == TEXT("SM_Road_Ocean_End")) RoadEnds[0] = C; if (L == TEXT("SM_Road_Underworld_End")) RoadEnds[1] = C; }
 	if (!RoadEnds[0] || !RoadEnds[1]) { MissingAssets++; UE_LOG(LogLastTorch, Error, TEXT("World.txt does not name the ends of the two roads")); }
 	if (!Sky) { MissingAssets++; UE_LOG(LogLastTorch, Error, TEXT("World.txt does not name the sky")); }
 
@@ -365,7 +365,7 @@ void ALastTorchDirector::ShowView()
 	const FVector Light = TorchToUnrealDirection(M.SunTo); FLinearColor Day = TorchToLinear(M.Sun) * M.SunPower, Soft = TorchToLinear(M.Ambient) * M.AmbientPower;
 	for (const TPair<FName, TObjectPtr<UMaterialInstanceDynamic>>& P : Materials)
 		if (UMaterialInstanceDynamic* D = P.Value) D->SetVectorParameterValue(TEXT("Reach"), Reach);
-	for (const TCHAR* N : { TEXT("M_Sky"), TEXT("M_Sea") })
+	for (const TCHAR* N : { TEXT("M_Sky"), TEXT("M_Sea"), TEXT("M_Far"), TEXT("M_Falls"), TEXT("M_Leaf"), TEXT("MI_Hero"), TEXT("MI_Griffin"), TEXT("MI_Hydra") })
 		if (UMaterialInstanceDynamic* D = Material(N))
 		{
 			D->SetScalarParameterValue(TEXT("Storm"), M.Storm); D->SetVectorParameterValue(TEXT("SkyTint"), FLinearColor(M.SkyTint.r, M.SkyTint.g, M.SkyTint.b)); D->SetVectorParameterValue(TEXT("Haze"), TorchToLinear(M.Haze));
@@ -474,6 +474,6 @@ void ALastTorchDirector::FillSection(int32 Section, const std::vector<Torch::FxV
 
 void ALastTorchDirector::ShowEffects()
 {
-	Layer.Glow.clear(); Layer.Dust.clear(); Fx.Build(Game, Layer);
-	FillSection(0, Layer.Dust, Material(TEXT("M_Dust"))); FillSection(1, Layer.Glow, Material(TEXT("M_Glow_Fx")));
+	Fx.Build(Game, Layer);
+	FillSection(0, Layer.Dust, Material(TEXT("M_Dust"))); FillSection(1, Layer.Flame, Material(TEXT("M_Flame"))); FillSection(2, Layer.Glow, Material(TEXT("M_Glow_Fx")));
 }

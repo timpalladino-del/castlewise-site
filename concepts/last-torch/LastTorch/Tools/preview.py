@@ -46,10 +46,12 @@ def material(k, mood):
     elif k in ('Glow', 'Glass'): l(c, p.inputs[0]); l(c, p.inputs['Emission Color']); p.inputs['Emission Strength'].default_value = 2.5 if k == 'Glow' else .8
     elif k == 'Sky': e = n.nodes.new('ShaderNodeEmission'); l(mixc(n, image(n, 'T_SkyGold.jpg').outputs[0], image(n, 'T_SkyStorm.jpg').outputs[0], mood), e.inputs[0]); l(e.outputs[0], n.nodes['Material Output'].inputs[0])
     elif k == 'Sea': s = n.nodes.new('ShaderNodeSeparateColor'); l(c, s.inputs[0]); w = mixc(n, (.01, .13, .20, 1), (.03, .48, .48, 1), s.outputs[1]); f = n.nodes.new('ShaderNodeMath'); f.operation = 'MULTIPLY'; fo = image(n, 'T_Sea_Foam.jpg', True); fs = n.nodes.new('ShaderNodeSeparateColor'); l(fo.outputs[0], fs.inputs[0]); l(fs.outputs[0], f.inputs[0]); l(s.outputs[0], f.inputs[1]); l(mixc(n, w, (.9, .97, 1, 1), f.outputs[0]), p.inputs[0]); p.inputs['Roughness'].default_value = .12; nm = n.nodes.new('ShaderNodeNormalMap'); nm.inputs[0].default_value = .45; l(image(n, 'T_Sea_Normal.jpg', True).outputs[0], nm.inputs[1]); l(nm.outputs[0], p.inputs['Normal'])
-    elif k == 'Far': p.inputs[0].default_value = (.30, .24, .42, 1)
+    elif k in ('Border', 'Mosaic'): l(mixc(n, image(n, f'T_{k}.jpg').outputs[0], c, 1., 'MULTIPLY'), p.inputs[0]); p.inputs['Roughness'].default_value = .35
+    elif k in ('Far', 'Falls'):
+        e, t, x = (n.nodes.new('ShaderNode' + q) for q in ('Emission', 'BsdfTransparent', 'MixShader')); i = image(n, 'T_Mountains.png' if k == 'Far' else 'T_Falls.jpg'); l(mixc(n, i.outputs[0], (.62, .58, .66, 1) if k == 'Far' else (.9, .97, 1, 1), .45), e.inputs[0]); l(i.outputs[1] if k == 'Far' else i.outputs[0], x.inputs[0]); l(t.outputs[0], x.inputs[1]); l(e.outputs[0], x.inputs[2]); l(x.outputs[0], n.nodes['Material Output'].inputs[0])
     else: l(c, p.inputs[0])
     return m
-PBR = ('Goddess', 'Colossus', 'Temple', 'Olive', 'Boulder', 'Coral', 'Crystal', 'Dolphin'); MESHES = {}
+PBR = ('Goddess', 'Colossus', 'Temple', 'Olive', 'Boulder', 'Coral', 'Crystal', 'Dolphin', 'Fallen', 'Mast', 'DarkColumn', 'Garland', 'Yardarm', 'Lintel', 'Lion', 'Treasure', 'Seahorse', 'Tripod', 'Thunder', 'Amphora'); MESHES = {}
 def world(eye, mood, g):
     MESHES.clear(); mats = {}; W = os.path.join(ART, 'Work')
     def get(n):
@@ -76,6 +78,7 @@ def fx(k, a, hide):
             if isinstance(y, (int, float)): q.inputs[i].default_value = y
             else: l(y, q.inputs[i])
         return q.outputs[0]
+    if k == 'flame': U = op('FRACT', s.outputs[0]); Y = op('SUBTRACT', 1., s.outputs[1]); K = op('SUBTRACT', op('SUBTRACT', 1., op('DIVIDE', op('ABSOLUTE', op('SUBTRACT', op('MULTIPLY', U, 2.), 1.)), op('ADD', .02, op('MULTIPLY', .75, op('POWER', op('SUBTRACT', 1., Y), .8))))), op('MULTIPLY', Y, .5)); e = n.nodes.new('ShaderNodeEmission'); t = n.nodes.new('ShaderNodeBsdfTransparent'); x = n.nodes.new('ShaderNodeMixShader'); e.inputs[1].default_value = 1.; q = n.nodes.new('ShaderNodeValToRGB'); q.color_ramp.elements[0].color = (.9, .12, .01, 1); q.color_ramp.elements[1].color = (1, .9, .5, 1); q.color_ramp.elements[1].position = .6; l(K, q.inputs[0]); l(q.outputs[0], e.inputs[0]); l(op('GREATER_THAN', K, .01), x.inputs[0]); l(t.outputs[0], x.inputs[1]); l(e.outputs[0], x.inputs[2]); l(x.outputs[0], n.nodes['Material Output'].inputs[0]); me.materials.append(m); o = bpy.data.objects.new(k, me); bpy.context.scene.collection.objects.link(o); o.visible_shadow = o.visible_diffuse = o.visible_glossy = False; return
     cu, cv = op('SUBTRACT', s.outputs[0], .5), op('SUBTRACT', s.outputs[1], .5); r = op('MULTIPLY', op('ADD', op('MULTIPLY', cu, cu), op('MULTIPLY', cv, cv)), 4.); soft = op('POWER', op('MAXIMUM', op('SUBTRACT', 1., r), 0.), 1.6); al = op('MULTIPLY', v.outputs[1], soft); t = n.nodes.new('ShaderNodeBsdfTransparent'); e = n.nodes.new('ShaderNodeEmission'); l(v.outputs[0], e.inputs[0]); o_ = n.nodes['Material Output'].inputs[0]
     if k == 'glow': l(op('MULTIPLY', al, 2.2), e.inputs[1]); x = n.nodes.new('ShaderNodeAddShader'); l(t.outputs[0], x.inputs[0]); l(e.outputs[0], x.inputs[1]); l(x.outputs[0], o_)
     else: x = n.nodes.new('ShaderNodeMixShader'); l(al, x.inputs[0]); l(t.outputs[0], x.inputs[1]); l(e.outputs[0], x.inputs[2]); l(x.outputs[0], o_)
@@ -100,7 +103,7 @@ def frame(path, out, w=540, h=960, samples=24):
         k, a = l[0], l[1:]
         if k in ('hero', 'griffin'): q = np.array(a, float).reshape(-1, 7); n = k.title(); mesh(n, skin(D[n], q), D[n]['tri'], M[n], D[n]['uv'])
         elif k == 'hydra': q = np.array(a, float).reshape(-1, 8); mesh('Hydra', skin(D['Hydra'], q, q[:, 7]), D['Hydra']['tri'], M['Hydra'], D['Hydra']['uv'])
-        elif k in ('glow', 'dust'): fx(k, a[1:], 0) if WORLD else None
+        elif k in ('glow', 'dust', 'flame'): fx(k, a[1:], 0) if WORLD else None
         elif WORLD and k in ('torch', 'brazier', 'item'):
             n = {'torch': 'Torch', 'brazier': 'Brazier'}.get(k) or (('Low_', 'High_', 'Block_')[int(a[0])] + ROADS[int(a[1])] if int(a[0]) < 3 else [None, 'Bolt', 'Relic'][int(a[0]) - 3]); q = np.array(a[3:] if k == 'item' else a, float)
             if n: o = drop(n); o.location = B(q[4:7])[0]; o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (q[3], q[2], -q[0], q[1])

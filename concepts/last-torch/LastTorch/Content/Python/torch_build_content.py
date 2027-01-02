@@ -43,12 +43,12 @@ def import_textures():
     for f in files:
         n = os.path.splitext(f)[0]; t = unreal.load_asset(f'{ROOT}/Textures/{n}')
         if not isinstance(t, unreal.Texture2D): problems.append(f'{f}: not imported'); continue
-        colour = not n.endswith(('_Normal', '_ORM', '_Foam'))
+        plain = ('_ORM', '_Foam', 'T_Noise', 'T_Falls'); colour = not n.endswith(('_Normal',) + plain)
         t.set_editor_property('srgb', colour)
         if n.endswith('_Normal'): t.set_editor_property('compression_settings', TC.TC_NORMALMAP); t.set_editor_property('flip_green_channel', True)      # painted for OpenGL
-        elif n.endswith(('_ORM', '_Foam')): t.set_editor_property('compression_settings', TC.TC_MASKS)
+        elif n.endswith(plain): t.set_editor_property('compression_settings', TC.TC_MASKS)
         t.set_editor_property('lod_group', unreal.TextureGroup.TEXTUREGROUP_WORLD if colour else unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP if n.endswith('_Normal') else unreal.TextureGroup.TEXTUREGROUP_WORLD_SPECULAR)
-        if n.startswith('T_Sky'): t.set_editor_property('address_y', unreal.TextureAddress.TA_CLAMP)
+        if n.startswith(('T_Sky', 'T_Mountains')): t.set_editor_property('address_y', unreal.TextureAddress.TA_CLAMP)
         t.modify(); lib.save_loaded_asset(t); out[n] = t
     return out
 
@@ -86,112 +86,162 @@ class Graph:
         mel.recompile_material(s.m); lib.save_loaded_asset(s.m); return s.m
 
 
-# Everything in the world is painted in colour near her torch and sinks into blue dusk further off. Reach: where she is, and how far.
+# Everything in the world is painted in full colour near her torch and grows quiet and blue further off. Reach: where she is, and how far.
+# The shadows of slow clouds drift over all of it.
 REACH = '''
-float R = distance(P.xy, Reach.xy); float K = smoothstep(Reach.w * 0.72, Reach.w * 1.05, R); float L = dot(C, float3(0.3, 0.59, 0.11));
-return lerp(C, lerp(C, L * float3(0.55, 0.66, 1.05), 0.60) * 0.80, K);'''
+float Cloud = smoothstep(0.40, 0.62, Texture2DSampleLevel(Noise, NoiseSampler, P.xy / 21000 + T * float2(0.004, 0.0026), 2).r); C *= lerp(float3(0.66, 0.72, 0.86), float3(1.06, 1.04, 1.0), Cloud);
+float R = distance(P.xy, Reach.xy); float K = smoothstep(Reach.w * 0.70, Reach.w * 1.5, R); float L = dot(C, float3(0.3, 0.59, 0.11));
+return lerp(C, lerp(C, L * float3(0.72, 0.82, 1.10), 0.42) * 0.86, K);'''
 # What stands on the road thins out once it is between her and the camera, so nothing ever hides her.
 NEAR = '''
 float Hers = distance(Eye, Reach.xyz + float3(0, 0, 90)); float D = distance(Eye, P) / max(Hers, 1); float K = smoothstep(0.70, 0.96, D); K = max(K, 1 - smoothstep(30, 100, P.z - Reach.z));
 float2 At = Parameters.SvPosition.xy; return K > frac(52.9829189 * frac(dot(At, float2(0.06711056, 0.00583715)))) ? 1 : 0;'''
 RIM = '''
-float R = distance(P.xy, Reach.xy); float E = (R - Reach.w * 0.86) / (Reach.w * 0.05 + 60);
-return C * Lift + E0 + C * float3(1.0, 0.42, 0.10) * exp(-E * E) * 0.9;'''
+float R = distance(P.xy, Reach.xy); float E = (R - Reach.w * 0.92) / (Reach.w * 0.09 + 90);
+return C * Lift + E0 + C * float3(1.0, 0.46, 0.14) * exp(-E * E) * 0.45;'''
 SIDES = 'float3 W = pow(abs(N), 4); W /= W.x + W.y + W.z; '
-ROCKY = 'Texture2DSample(Cliff, CliffSampler, float2(P.y, -P.z) / Size).rgb * W.x + Texture2DSample(Cliff, CliffSampler, float2(P.x, -P.z) / Size).rgb * W.y + Texture2DSample(Cliff, CliffSampler, P.yx / Size).rgb * W.z'
+ON = lambda tex, size: f'(Texture2DSample({tex}, {tex}Sampler, float2(P.y, -P.z) / ({size})).rgb * W.x + Texture2DSample({tex}, {tex}Sampler, float2(P.x, -P.z) / ({size})).rgb * W.y + Texture2DSample({tex}, {tex}Sampler, P.yx / ({size})).rgb * W.z)'
 BUMPY = '''
 float2 A = Texture2DSample(Bump, BumpSampler, float2(P.y, -P.z) / Size).rg * 2 - 1, B = Texture2DSample(Bump, BumpSampler, float2(P.x, -P.z) / Size).rg * 2 - 1, C = Texture2DSample(Bump, BumpSampler, P.yx / Size).rg * 2 - 1;
-return normalize(N + Deep * (W.x * float3(0, A.x, -A.y) + W.y * float3(B.x, 0, -B.y) + W.z * float3(C.y, C.x, 0)));'''
+return normalize(N0 + Deep * (W.x * float3(0, A.x, -A.y) + W.y * float3(B.x, 0, -B.y) + W.z * float3(C.y, C.x, 0)));'''
 SKYMAP = 'float U = 0.5 + atan2(D.y, D.x) / 3.14159265; U = U > 1 ? 2 - U : U < 0 ? -U : U; float2 At = float2(U, 1 - clamp(asin(saturate(D.z)) * 57.2958 / 78, 0.004, 0.996)); '
+# Three sizes of wave, each running its own way. What is steep and turned to the eye lets the light of the water through; what lies flat mirrors the sky.
 SEA = '''
-float3 N1 = Texture2DSample(Bump, BumpSampler, P.yx / 2100 + T * float2(0.008, -0.021)).rgb * 2 - 1, N2 = Texture2DSample(Bump, BumpSampler, P.yx / 760 + T * float2(-0.017, -0.026)).rgb * 2 - 1, N3 = Texture2DSample(Bump, BumpSampler, P.yx / 9500 + T * float2(0.004, -0.006)).rgb * 2 - 1;
-float3 See = Eye - P; float Far = length(See); See /= Far; float Calm = 1 / (1 + Far / 16000);
-float2 S = (N1.yx * 0.55 + N2.yx * 0.40) * lerp(0.25, 1, Calm) + N3.yx * 0.45; float3 N = normalize(float3(S * 0.34, 1));
-float3 D = reflect(-See, N); D.z = abs(D.z); ''' + SKYMAP + '''
-float3 Sky = lerp(Texture2DSampleLevel(Gold, GoldSampler, At, 3).rgb, Texture2DSampleLevel(Dusk, DuskSampler, At, 3).rgb, Storm) * Tint;
-float F = min(0.03 + 0.97 * pow(1 - saturate(dot(N, See)), 5), 0.24);
-float3 Light = Soft * 0.55 + Sun * 0.75; Light = lerp(Light, dot(Light, 0.3333), 0.75) * 1.25; float3 Water = lerp(Deep * 1.7, Shallow, saturate(V.g * 1.1 + N3.x * 0.12 + 0.10)) * Light * (0.85 + 0.9 * saturate(N1.x * 0.5 + N2.x * 0.5));
-float3 C = lerp(Water, Sky, F) + Sun * (pow(saturate(dot(D, SunTo)), 260) * 7 + pow(saturate(dot(D, SunTo)), 24) * 0.06);
-float Lace = Texture2DSample(Foam, FoamSampler, P.yx / 900 + N1.xy * 0.035 + T * float2(0.006, -0.01)).r, Cloud = Texture2DSample(Foam, FoamSampler, P.yx / 2600 - T * 0.008).g;
-float Edge = saturate(V.r * 1.25 - 0.10 + (Cloud - 0.5) * 0.5 * step(0.01, V.r)); float White = saturate(Edge * Edge * 1.5 * (0.25 + Lace) + Edge * Lace * 0.9) + Lace * Cloud * 0.10 * Calm;
-return lerp(C, float3(0.92, 0.97, 1.0) * (Soft * 0.5 + Sun * 0.8), saturate(White));'''
+float3 See = Eye - P; float Far = length(See); See /= Far; float Calm = 1 / (1 + Far / 15000), Wild = lerp(1, 1.5, Storm); float2 Q = P.yx;
+float2 A = Q / 2600 + T * float2(0.006, -0.016) * Wild, B = Q.yx * float2(1, -1) / 1150 + T * float2(-0.014, 0.018) * Wild, G = Q / 430 + T * float2(0.021, -0.040) * Wild, H = Q / 9400 + T * float2(0.003, -0.005);
+float3 FA = Texture2DSample(Foam, FoamSampler, A).rgb, FH = Texture2DSample(Foam, FoamSampler, H).rgb; float2 NA = Texture2DSample(Bump, BumpSampler, A).rg * 2 - 1, NB = Texture2DSample(Bump, BumpSampler, B).rg * 2 - 1, NG = Texture2DSample(Bump, BumpSampler, G).rg * 2 - 1, NH = Texture2DSample(Bump, BumpSampler, H).rg * 2 - 1;
+float2 S = NA * 0.60 + float2(-NB.y, NB.x) * 0.34 * lerp(0.4, 1, Calm) + NG * 0.30 * Calm + NH * 0.55; S = S.yx * Wild;
+float3 N = normalize(float3(S * 0.36, 1)), Smooth = normalize(float3(S * 0.13, 1)); float3 D = reflect(-See, Smooth); D.z = abs(D.z) + 0.05; D = normalize(D); ''' + SKYMAP + '''
+float3 Sky = lerp(Texture2DSampleLevel(Gold, GoldSampler, At, 5).rgb, Texture2DSampleLevel(Dusk, DuskSampler, At, 5).rgb, Storm) * Tint; Sky = lerp(Sky, dot(Sky, 0.3333) * float3(0.72, 0.95, 1.10), 0.45);
+float F = min(0.02 + 0.98 * pow(1 - saturate(dot(N, See)), 5), 0.42); float High = saturate(FA.b * 0.62 + FH.b * 0.38);
+float3 Light = Soft * 0.60 + Sun * 0.62; Light = lerp(Light, dot(Light, 0.3333), 0.6) * 1.2;
+float3 Body = lerp(Deep * 1.35, Shallow, saturate(V.g * 1.05 + (High - 0.5) * 0.9 * (0.35 + V.g))); float Through = saturate(dot(N.xy, See.xy) * 2.2) * smoothstep(0.45, 0.85, High);
+float3 C = lerp(Body * Light * (0.62 + 0.62 * High), Sky, F) + Shallow * Light * Through * 0.55;
+float3 DN = reflect(-See, N); DN.z = abs(DN.z); float Spark = pow(saturate(dot(DN, SunTo)), 420); C += Sun * (Spark * 9 + pow(saturate(dot(DN, SunTo)), 40) * 0.16) * (1 - 0.55 * Storm);
+float Lace = Texture2DSample(Foam, FoamSampler, Q / 1050 + S * 0.05 + T * float2(0.004, -0.008)).r, Lace2 = Texture2DSample(Foam, FoamSampler, Q / 520 - S * 0.04 + T * float2(-0.006, -0.010)).r;
+float Roll = 0.5 + 0.5 * sin(V.r * 11 - T * 0.9 + FH.g * 9); float Edge = saturate(V.r * 1.3 - 0.08 + (FH.g - 0.5) * 0.5 * step(0.01, V.r)); float White = Edge * Edge * (0.35 + 1.3 * Lace) + Edge * Roll * (0.25 + Lace2) * 0.8;
+float Crest = smoothstep(0.66 - 0.10 * Storm, 0.90, High) * (0.15 + 1.25 * Lace2 * (0.4 + Lace)) * lerp(0.55, 1.25, Storm); White = saturate(White + Crest * lerp(0.35, 1, Calm));
+C = lerp(C, float3(0.90, 0.97, 1.0) * (Soft * 0.62 + Sun * 0.62), White);
+return lerp(C, Haze, smoothstep(30000, 420000, Far) * 0.92);'''
 BL, SM = unreal.BlendMode, unreal.MaterialShadingModel
-MODELS = ('Goddess', 'Colossus', 'Temple', 'Olive', 'Boulder', 'Coral', 'Crystal', 'Dolphin')
+MODELS = ('Goddess', 'Colossus', 'Temple', 'Olive', 'Boulder', 'Coral', 'Crystal', 'Dolphin', 'Seahorse', 'Tripod', 'Thunder', 'Amphora')
+ON_ROAD = ('Fallen', 'Mast', 'DarkColumn', 'Garland', 'Yardarm', 'Lintel', 'Lion', 'Treasure', 'Boulder', 'Crystal', 'Seahorse')
 
 
 def make_materials(tex):
     out = {}; E, U = unreal, unreal.MaterialUsage; grey = (1., 1., 1.)
     def start(name, **p):
-        g = Graph(name, tex, **p); g.P = g.node(E.MaterialExpressionWorldPosition); g.N = g.node(E.MaterialExpressionVertexNormalWS); g.V = g.node(E.MaterialExpressionVertexColor); g.reach = g.node(E.MaterialExpressionVectorParameter, parameter_name='Reach', default_value=E.LinearColor(0, 0, 0, 9e6))
+        g = Graph(name, tex, **p); g.P = g.node(E.MaterialExpressionWorldPosition); g.N = g.node(E.MaterialExpressionVertexNormalWS); g.V = g.node(E.MaterialExpressionVertexColor); g.T = g.node(E.MaterialExpressionTime); g.noise = g.sheet('Noise', 'T_Noise', 'MASKS'); g.reach = g.node(E.MaterialExpressionVectorParameter, parameter_name='Reach', default_value=E.LinearColor(0, 0, 0, 9e6))
         for u in (U.MATUSAGE_INSTANCED_STATIC_MESHES,): mel.set_material_usage(g.m, u)
         return g
     def finish(g, colour, extra=None, lift=.05, **links):
-        """Colour near the torch, dusk beyond it, and a warm rim where the two meet."""
-        c = g.code(REACH, F3, C=colour, P=g.P, Reach=(g.reach, 'RGBA')); none = g.node(E.MaterialExpressionConstant3Vector, constant=E.LinearColor(0, 0, 0, 0))
+        '''Colour near the torch, quiet blue beyond it, and a warm rim where the two meet.'''
+        c = g.code(REACH, F3, C=colour, P=g.P, T=g.T, Noise=g.noise, Reach=(g.reach, 'RGBA')); none = g.node(E.MaterialExpressionConstant3Vector, constant=E.LinearColor(0, 0, 0, 0))
         if g.name.endswith('_Near'): links['OPACITY_MASK'] = g.code(NEAR, F1, P=g.P, Eye=g.node(E.MaterialExpressionCameraPositionWS), Reach=(g.reach, 'RGBA'))
         return g.out(BASE_COLOR=c, EMISSIVE_COLOR=g.code(RIM, F3, C=c, P=g.P, Reach=(g.reach, 'RGBA'), Lift=g.scalar('Lift', lift), E0=extra or none), **links)
     white = lambda g: g.colour('Tint', grey); near = lambda name: dict(blend_mode=BL.BLEND_MASKED) if name.endswith('_Near') else {}
     PAINT = 'pow(max(V, 0.0001), 2.2)'
 
-    g = start('M_Land', tangent_space_normal=False); cliff, grass = g.sheet('Cliff', 'T_Cliff'), g.sheet('Grass', 'T_Grass'); size = g.scalar('Size', 900.)
-    c = g.code(SIDES + 'float3 Rock = ' + ROCKY + '; Rock = lerp(Rock, ' + ROCKY.replace('Size', '(Size * 2.63)') + ', 0.5); float Broad = dot(Texture2DSample(Cliff, CliffSampler, float2(P.x + P.y, -P.z * 1.7) / 5200).rgb, 0.3333); Rock *= lerp(0.72, 1.5, Broad); Rock *= lerp(float3(1, 1, 1), float3(0.40, 0.34, 0.66), V.g);'
-        'float3 Green = Texture2DSample(Grass, GrassSampler, P.yx / 700).rgb * lerp(0.70, 1.55, Texture2DSample(Grass, GrassSampler, P.yx / 6100).g * 1.6); return lerp(Rock, Green * float3(1.05, 1.0, 0.85), V.r) * lerp(1, V.b, 0.65) * Tint;', F3, P=g.P, N=g.N, V=(g.V, ''), Cliff=cliff, Grass=grass, Size=size, Tint=white(g))
-    out['Land'] = finish(g, c, NORMAL=g.code(SIDES + BUMPY, F3, P=g.P, N=g.N, Bump=g.sheet('Bump', 'T_Cliff_Normal', 'NORMAL'), Size=size, Deep=g.code('return lerp(1.0, 0.25, V.r);', F1, V=(g.V, ''))), ROUGHNESS=g.scalar('Rough', .9), SPECULAR=g.scalar('Shine', .25))
+    # the land: blocks of rock in two sizes with bands of warmer and cooler stone, wet and green at the waterline, moss on the ledges, trodden earth, and grass in many greens
+    g = start('M_Land', tangent_space_normal=False); cliff, grass = g.sheet('Cliff', 'T_Cliff'), g.sheet('Grass', 'T_Grass'); size = g.scalar('Size', 1150.)
+    c = g.code(SIDES + 'float3 Wide = ' + ON('Noise', '7300') + ', Mid = ' + ON('Noise', '1900') + '; float3 One = ' + ON('Cliff', 'Size') + ', Two = ' + ON('Cliff', 'Size * 2.37') + '; float3 Rock = lerp(One, Two * 1.04, smoothstep(0.42, 0.58, Mid.r)); '
+        'float Band = Texture2DSample(Noise, NoiseSampler, float2(P.z / 5200 + Wide.r * 0.09, 0.37)).r; Rock *= lerp(float3(0.74, 0.70, 0.72), float3(1.22, 1.10, 0.94), smoothstep(0.34, 0.64, Band)) * lerp(0.74, 1.22, Wide.g); Rock *= lerp(1, 0.62, saturate(Mid.g - 0.62) * 2.2 * W.x + saturate(Mid.g - 0.62) * 2.2 * W.y);'
+        'float Ledge = smoothstep(0.50, 0.82, N.z + (Mid.r - 0.5) * 0.5); Rock = lerp(Rock, float3(0.15, 0.23, 0.055) * (0.55 + Mid.b * 0.9), Ledge * (1 - V.g) * 0.80); float Wet = 1 - smoothstep(40, 420, P.z + (Mid.r - 0.5) * 300); Rock = lerp(Rock, Rock * float3(0.42, 0.52, 0.46), Wet);'
+        'Rock *= lerp(float3(1, 1, 1), float3(0.44, 0.36, 0.74), V.g); float3 Earth = lerp(float3(0.30, 0.205, 0.125), float3(0.46, 0.35, 0.23), Mid.r) * (0.62 + 0.75 * Mid.b); Rock = lerp(Rock, Earth, smoothstep(0.88, 0.97, N.z) * (1 - V.g));'
+        'float3 Green = lerp(Texture2DSample(Grass, GrassSampler, P.yx / 640).rgb, Texture2DSample(Grass, GrassSampler, P.xy / 1510).rgb, smoothstep(0.35, 0.65, Mid.r)); Green *= lerp(float3(0.66, 0.86, 0.70), float3(1.50, 1.24, 0.76), smoothstep(0.30, 0.70, Wide.r)) * lerp(0.82, 1.22, Mid.b);'
+        'return lerp(Rock, Green, smoothstep(0.25, 0.75, V.r + (Mid.b - 0.5) * 0.7)) * V.b * lerp(1, V.b, 0.4) * 1.16 * Tint;', F3, P=g.P, N=g.N, V=(g.V, ''), Cliff=cliff, Grass=grass, Noise=g.noise, Size=size, Tint=white(g))
+    out['Land'] = finish(g, c, NORMAL=g.code(SIDES + 'float3 N0 = N; ' + BUMPY, F3, P=g.P, N=g.N, Bump=g.sheet('Bump', 'T_Cliff_Normal', 'NORMAL'), Size=size, Deep=g.code('return lerp(1.15, 0.22, V.r);', F1, V=(g.V, ''))), ROUGHNESS=g.code('return lerp(0.42, 0.92, smoothstep(40, 420, P.z));', F1, P=g.P), SPECULAR=g.scalar('Shine', .28))
 
-    g = start('M_Road'); uv = g.uv(); c = g.code('return T * ' + PAINT + ' * Tint * 0.85;', F3, T=g.picture('Sheet', 'T_Road'), V=(g.V, ''), Tint=white(g)); out['Road'] = finish(g, c, NORMAL=(g.picture('Bumps', 'T_Road_Normal', 'NORMAL'), ''), ROUGHNESS=g.scalar('Rough', .72), SPECULAR=g.scalar('Shine', .35))
+    # the road: every flagstone a little different, polished where feet have gone
+    g = start('M_Road'); c = g.code('float3 A = Texture2DSample(Noise, NoiseSampler, P.yx / 2300).rgb, B = Texture2DSample(Noise, NoiseSampler, P.yx / 520).rgb; return S * lerp(float3(0.80, 0.76, 0.76), float3(1.10, 1.02, 0.90), smoothstep(0.32, 0.66, A.r)) * lerp(0.84, 1.10, B.r) * ' + PAINT + ' * Tint * 0.80;', F3, S=g.picture('Sheet', 'T_Road'), V=(g.V, ''), P=g.P, Noise=g.noise, Tint=white(g))
+    out['Road'] = finish(g, c, NORMAL=(g.picture('Bumps', 'T_Road_Normal', 'NORMAL'), ''), ROUGHNESS=g.code('return lerp(0.50, 0.86, smoothstep(0.34, 0.62, Texture2DSample(Noise, NoiseSampler, P.yx / 900).r));', F1, P=g.P, Noise=g.noise), SPECULAR=g.scalar('Shine', .38))
 
-    for name, size, much, rough in (('Marble', 350., .5, .55), ('Marble_Near', 350., .5, .55), ('Rock', 800., 1., .85)):
-        g = start('M_' + name, tangent_space_normal=False, **near(name)); k = g.scalar('Size', size)
-        c = g.code(SIDES + 'float3 Grain = ' + ROCKY + '; return ' + PAINT + ' * lerp(float3(1, 1, 1), Grain * 1.1, Much) * Tint;', F3, P=g.P, N=g.N, V=(g.V, ''), Cliff=g.sheet('Cliff', 'T_Cliff'), Size=k, Much=g.scalar('Much', much), Tint=white(g))
-        out[name] = finish(g, c, NORMAL=g.code(SIDES + BUMPY, F3, P=g.P, N=g.N, Bump=g.sheet('Bump', 'T_Cliff_Normal', 'NORMAL'), Size=k, Deep=g.scalar('Deep', .45 if 'Marble' in name else 1.)), ROUGHNESS=g.scalar('Rough', rough), SPECULAR=g.scalar('Shine', .4))
+    # glazed little stones, worn down to the road in places
+    for name in ('Border', 'Mosaic'):
+        g = start('M_' + name); t = g.picture('Sheet', 'T_' + name); bare = g.code('float2 A = float2(Texture2DSample(Noise, NoiseSampler, P.yx / 1700).r, Texture2DSample(Noise, NoiseSampler, P.yx / 330).g); return smoothstep(Much, Much + 0.05, A.x * 0.75 + A.y * 0.25);', F1, P=g.P, Noise=g.noise, Much=g.scalar('Worn', .60 if name == 'Border' else .66))
+        c = g.code('return lerp(S, Texture2DSample(Old, OldSampler, P.yx / 660).rgb * 0.72, Bare) * ' + PAINT + ' * Tint;', F3, S=t, V=(g.V, ''), P=g.P, Bare=bare, Old=g.sheet('Old', 'T_Road'), Tint=white(g))
+        out[name] = finish(g, c, lift=.07, NORMAL=(g.picture('Bumps', f'T_{name}_Normal', 'NORMAL'), ''), METALLIC=g.code('return smoothstep(0.30, 0.60, S.r - S.b) * 0.55 * (1 - Bare);', F1, S=t, Bare=bare), ROUGHNESS=g.code('return lerp(0.30, 0.8, Bare);', F1, Bare=bare), SPECULAR=g.scalar('Shine', .55))
 
-    for name, metal, rough in (('Gold', .75, .34), ('Gold_Near', .75, .34), ('Bronze', .55, .40), ('Bronze_Near', .55, .40), ('Wood', 0., .8)):
-        g = start('M_' + name, **near(name)); c = g.code(SIDES + 'float3 Grain = ' + ROCKY + '; return ' + PAINT + ' * lerp(float3(1, 1, 1), dot(Grain, 0.3333) * 2.4, Much) * Tint;', F3, P=g.P, N=g.N, V=(g.V, ''), Cliff=g.sheet('Cliff', 'T_Cliff'), Size=g.scalar('Size', 260.), Much=g.scalar('Much', .5 if 'Bronze' in name else .22), Tint=white(g)); out[name] = finish(g, c, lift=.16 if metal else .05, METALLIC=g.scalar('Metal', metal), ROUGHNESS=g.scalar('Rough', rough))
+    for name in ('Marble', 'Marble_Near'):
+        g = start('M_' + name, tangent_space_normal=False, **near(name)); k = g.scalar('Size', 240.)
+        c = g.code(SIDES + 'float3 Grain = ' + ON('Stone', 'Size') + '; float Run = Texture2DSample(Noise, NoiseSampler, float2(P.x + P.y, -P.z * 0.16) / 260).r * (1 - W.z) + 0.4 * W.z; float Big = Texture2DSample(Noise, NoiseSampler, (P.yx + P.z) / 1300).r; return ' + PAINT + ' * lerp(float3(1, 1, 1), Grain * 1.28, Much) * lerp(float3(0.62, 0.60, 0.55), float3(1.05, 1.03, 1.0), smoothstep(0.26, 0.52, Run)) * lerp(0.86, 1.08, Big) * Tint;', F3, P=g.P, N=g.N, V=(g.V, ''), Stone=g.sheet('Stone', 'T_Marble'), Noise=g.noise, Size=k, Much=g.scalar('Much', .9), Tint=white(g))
+        out[name] = finish(g, c, NORMAL=g.code(SIDES + 'float3 N0 = N; ' + BUMPY, F3, P=g.P, N=g.N, Bump=g.sheet('Bump', 'T_Marble_Normal', 'NORMAL'), Size=k, Deep=g.scalar('Deep', .8)), ROUGHNESS=g.scalar('Rough', .50), SPECULAR=g.scalar('Shine', .45))
+    g = start('M_Rock', tangent_space_normal=False); k = g.scalar('Size', 700.)
+    c = g.code(SIDES + 'float3 Grain = lerp(' + ON('Cliff', 'Size') + ', ' + ON('Cliff', 'Size * 2.3') + ', 0.35); float Mid = Texture2DSample(Noise, NoiseSampler, (P.yx + P.z) / 1500).r; float3 C = ' + PAINT + ' * Grain * lerp(0.80, 1.25, Mid); float Wet = 1 - smoothstep(30, 380, P.z + (Mid - 0.5) * 420); return lerp(C, C * float3(0.40, 0.56, 0.46), Wet) * Tint;', F3, P=g.P, N=g.N, V=(g.V, ''), Cliff=g.sheet('Cliff', 'T_Cliff'), Noise=g.noise, Size=k, Tint=white(g))
+    out['Rock'] = finish(g, c, NORMAL=g.code(SIDES + 'float3 N0 = N; ' + BUMPY, F3, P=g.P, N=g.N, Bump=g.sheet('Bump', 'T_Cliff_Normal', 'NORMAL'), Size=k, Deep=g.scalar('Deep', 1.)), ROUGHNESS=g.scalar('Rough', .85), SPECULAR=g.scalar('Shine', .35))
+
+    for name, metal, rough in (('Gold', .75, .30), ('Gold_Near', .75, .30), ('Bronze', .55, .38), ('Bronze_Near', .55, .38), ('Wood', 0., .8)):
+        g = start('M_' + name, **near(name)); grain = g.code(SIDES + 'return ' + ON('Noise', 'Size') + ';', F3, P=g.P, N=g.N, Noise=g.noise, Size=g.scalar('Size', 120.)); c = g.code('float K = lerp(1, lerp(0.45, 1.15, smoothstep(0.25, 0.60, Grain.r)) * lerp(0.9, 1.1, Grain.b), Much); return ' + PAINT + ' * K * Tint;', F3, V=(g.V, ''), Grain=grain, Much=g.scalar('Much', .8 if 'Bronze' in name else .55), Tint=white(g))
+        out[name] = finish(g, c, lift=.14 if metal else .05, METALLIC=g.scalar('Metal', metal), ROUGHNESS=g.code('return saturate(Rough + (0.5 - Grain.r) * 0.45);', F1, Grain=grain, Rough=g.scalar('Rough', rough)))
 
     for name, power in (('Glow', 3.2), ('Glow_Near', 3.2), ('Glass', 1.0), ('Glass_Near', 1.0), ('Leaf_Near', .12)):
         g = start('M_' + name, **near(name), **(dict(two_sided=True) if 'Leaf' in name else {})); c = g.code('return ' + PAINT + ' * Tint;', F3, V=(g.V, ''), Tint=white(g)); f = g.node(E.MaterialExpressionFresnel)
         out[name] = finish(g, c, g.code('return C * Power * (0.55 + 1.6 * F);', F3, C=c, F=f, Power=g.scalar('Power', power)), ROUGHNESS=g.scalar('Rough', .18))
 
-    # leaves, grass and petals: lit as one soft surface from both sides, and moved by the wind (V of the map says how freely)
-    g = start('M_Leaf', two_sided=True, tangent_space_normal=False); uv = g.uv(); c = g.code('return ' + PAINT + ' * Tint;', F3, V=(g.V, ''), Tint=white(g))
-    blow = g.code('float K = saturate(1 - UV.y); float A = T * 1.7 + P.x * 0.006 + P.y * 0.004; return float3(sin(A) * 0.6 + sin(A * 2.7 + P.y * 0.02) * 0.3, cos(A * 0.8) * 0.5 + 0.4, -0.15 * abs(sin(A))) * K * Wind;', F3, UV=uv, P=g.P, T=g.node(E.MaterialExpressionTime), Wind=g.scalar('Wind', 9.))
-    out['Leaf'] = finish(g, c, lift=.16, NORMAL=g.code('return N * S;', F3, N=g.N, S=g.node(E.MaterialExpressionTwoSidedSign)), ROUGHNESS=g.scalar('Rough', .75), SPECULAR=g.scalar('Shine', .2), WORLD_POSITION_OFFSET=blow)
+    # leaves, grass and petals: lit as one soft surface from both sides, each plant its own shade, the sun shining through them, and waves of wind running over the meadow (V of the map says how freely they move)
+    g = start('M_Leaf', two_sided=True, tangent_space_normal=False); uv = g.uv(); wave = g.code('return Texture2DSampleLevel(Noise, NoiseSampler, P.xy / 3800 - T * float2(0.10, 0.045), 1).r;', F1, P=g.P, T=g.T, Noise=g.noise)
+    c = g.code('float Wide = Texture2DSampleLevel(Noise, NoiseSampler, P.yx / 7300, 1).r; float3 K = lerp(float3(0.78, 0.90, 0.80), float3(1.28, 1.12, 0.78), saturate(smoothstep(0.30, 0.70, Wide) * 0.65 + R * 0.35)); return ' + PAINT + ' * K * lerp(0.92, 1.22, smoothstep(0.45, 0.72, Wave) * saturate(1 - UV.y)) * Tint;', F3, V=(g.V, ''), P=g.P, UV=uv, Wave=wave, R=g.node(E.MaterialExpressionPerInstanceRandom), Noise=g.noise, Tint=white(g))
+    blow = g.code('float K = saturate(1 - UV.y); K *= K; float A = T * 2.1 + P.x * 0.012 + P.y * 0.009; float G = smoothstep(0.35, 0.75, Wave); return float3(-1.0 * G - 0.25 + sin(A) * (0.25 + 0.3 * G), 0.45 * G + cos(A * 0.8) * 0.28, -0.35 * G) * K * Wind;', F3, UV=uv, P=g.P, T=g.T, Wave=wave, Wind=g.scalar('Wind', 15.))
+    through = g.code('float3 See = normalize(Eye - P); return C * SunColour * pow(saturate(dot(-See, SunTo)), 3) * 0.55;', F3, C=c, P=g.P, Eye=g.node(E.MaterialExpressionCameraPositionWS), SunTo=g.colour('SunTo', (.9, -.3, .36)), SunColour=g.colour('SunColour', (1., .6, .3)))
+    out['Leaf'] = finish(g, c, through, lift=.13, NORMAL=g.code('return N * S;', F3, N=g.N, S=g.node(E.MaterialExpressionTwoSidedSign)), ROUGHNESS=g.scalar('Rough', .70), SPECULAR=g.scalar('Shine', .22), WORLD_POSITION_OFFSET=blow)
 
-    g = start('M_Far', two_sided=True); out['Far'] = g.out(BASE_COLOR=g.code('return Tint * (0.7 + 0.5 * saturate(P.z / 50000));', F3, Tint=g.colour('Tint', (.09, .07, .17)), P=g.P), ROUGHNESS=g.scalar('Rough', 1.))
+    # the far ranges: a painting lit by whatever light there is, standing in the haze (red of the corners: how far back)
+    clear = dict(shading_model=SM.MSM_UNLIT, blend_mode=BL.BLEND_TRANSLUCENT, two_sided=True, use_translucency_vertex_fog=False)
+    g = Graph('M_Far', tex, **clear); t = g.picture('Sheet', 'T_Mountains'); v = g.node(E.MaterialExpressionVertexColor)
+    out['Far'] = g.out(EMISSIVE_COLOR=g.code('float3 Light = SunColour * 0.60 + Soft * 0.52; float3 C = S * Light; C = lerp(C, dot(C, 0.3333) * float3(0.62, 0.86, 1.30), Storm * 0.55); float H = lerp(0.34, 0.66, V.r) + 0.40 * smoothstep(0.35, 0.95, UV.y); return lerp(C, Haze * lerp(1, float3(0.86, 0.95, 1.15), 0.5), saturate(H)) * Tint;', F3, S=t, V=(v, ''), UV=g.uv(), SunColour=g.colour('SunColour', (1., .7, .4)), Soft=g.colour('Soft', (.3, .4, .8)), Haze=g.colour('Haze', (.9, .6, .4)), Storm=g.scalar('Storm', 0.), Tint=g.colour('Tint', grey)), OPACITY=(t, 'A'))
 
-    # the sea is painted rather than lit: its own colour, the painted sky mirrored in it, the sun's road, and foam where it is shallow
+    # falling water: long threads and the clots that fall with them, white at the lip and the foot; red of the corners: the glowing falls of the underworld
+    g = Graph('M_Falls', tex, **clear); v = g.node(E.MaterialExpressionVertexColor); pins = dict(UV=g.uv(), T=g.node(E.MaterialExpressionTime), Falls=g.sheet('Falls', 'T_Falls', 'MASKS')); look = 'float Y = pow(UV.y, 0.72); float3 A = Texture2DSample(Falls, FallsSampler, float2(UV.x * 0.9, Y * 1.1 - T * 0.34)).rgb, B = Texture2DSample(Falls, FallsSampler, float2(UV.x * 1.7 + 0.3, Y * 1.7 - T * 0.55)).rgb; float Foam = saturate(A.r * 0.55 + B.r * 0.45 + 0.9 * saturate(0.06 - UV.y) * 10 + smoothstep(0.80, 1.0, UV.y) * 0.5); float X = frac(UV.x / max(Wide, 0.01)); '
+    wide = g.scalar('Wide', 1.5)
+    out['Falls'] = g.out(EMISSIVE_COLOR=g.code(look + 'float3 C = lerp(float3(0.20, 0.46, 0.52), float3(0.94, 0.98, 1.0), smoothstep(0.30, 0.72, Foam)) * (SunColour * 0.55 + Soft * 0.65); return lerp(C, lerp(float3(0.20, 0.06, 0.55), float3(0.75, 0.60, 1.0), smoothstep(0.35, 0.8, Foam)) * 1.1, V.r);', F3, V=(v, ''), Wide=wide, SunColour=g.colour('SunColour', (1., .7, .4)), Soft=g.colour('Soft', (.3, .4, .8)), **pins),
+        OPACITY=g.code(look + 'return saturate(smoothstep(0.16, 0.50, Foam) * 1.05) * smoothstep(0, 0.02, UV.y) * (1 - 0.6 * smoothstep(0.93, 1.0, UV.y));', F1, Wide=wide, **pins))
+
+    # the sea is painted rather than lit: its own colour, the painted sky mirrored in it, the sun's road, and foam where it is shallow and on the crests
     g = start('M_Sea', shading_model=SM.MSM_UNLIT); eye = g.node(E.MaterialExpressionCameraPositionWS)
-    c = g.code(SEA, F3, P=g.P, V=(g.V, ''), Eye=eye, T=g.node(E.MaterialExpressionTime), Bump=g.sheet('Bump', 'T_Sea_Normal', 'NORMAL'), Foam=g.sheet('Foam', 'T_Sea_Foam', 'MASKS'), Gold=g.sheet('Gold', 'T_SkyGold'), Dusk=g.sheet('Dusk', 'T_SkyStorm'), Storm=g.scalar('Storm', 0.), Tint=g.colour('SkyTint'), SunTo=g.colour('SunTo', (.9, -.3, .36)), Sun=g.colour('SunColour', (1., .6, .3)), Soft=g.colour('Soft', (.3, .4, .8)), Deep=g.colour('Deep', (.01, .1, .18)), Shallow=g.colour('Shallow', (.04, .5, .5)))
+    c = g.code(SEA, F3, P=g.P, V=(g.V, ''), Eye=eye, T=g.T, Bump=g.sheet('Bump', 'T_Sea_Normal', 'NORMAL'), Foam=g.sheet('Foam', 'T_Sea_Foam', 'MASKS'), Gold=g.sheet('Gold', 'T_SkyGold'), Dusk=g.sheet('Dusk', 'T_SkyStorm'), Storm=g.scalar('Storm', 0.), Tint=g.colour('SkyTint'), Haze=g.colour('Haze', (.9, .6, .4)), SunTo=g.colour('SunTo', (.9, -.3, .36)), Sun=g.colour('SunColour', (1., .6, .3)), Soft=g.colour('Soft', (.3, .4, .8)), Deep=g.colour('Deep', (.01, .1, .18)), Shallow=g.colour('Shallow', (.04, .5, .5)))
     out['Sea'] = g.out(EMISSIVE_COLOR=c)
 
-    # the haze stops before the painted sky (see the game's fog cut-off); it sinks into the haze at the horizon by itself
+    # the haze stops before the painted sky (see the game's fog cut-off); it sinks into the haze at the horizon by itself, and glows round the sun
     g = Graph('M_Sky', tex, shading_model=SM.MSM_UNLIT, two_sided=True); uv = g.uv()
-    out['Sky'] = g.out(EMISSIVE_COLOR=g.code('return lerp(lerp(A, B, Storm) * Tint * Power, Haze, 0.75 * smoothstep(0.90, 1.0, UV.y));', F3, A=g.picture('Gold', 'T_SkyGold'), B=g.picture('Dusk', 'T_SkyStorm'), Storm=g.scalar('Storm', 0.), Tint=g.colour('SkyTint'), Haze=g.colour('Haze', (.9, .6, .4)), Power=g.scalar('Power', 1.05), UV=uv))
+    out['Sky'] = g.out(EMISSIVE_COLOR=g.code('float3 D = normalize(P - Eye); float S = saturate(dot(D, SunTo)); float3 C = lerp(lerp(A, B, Storm) * Tint * Power, Haze, 0.85 * smoothstep(0.88, 1.0, UV.y)); return C + SunColour * (pow(S, 900) * 6 + pow(S, 60) * 0.35 + pow(S, 9) * 0.16) * (1 - 0.8 * Storm);', F3, A=g.picture('Gold', 'T_SkyGold'), B=g.picture('Dusk', 'T_SkyStorm'), Storm=g.scalar('Storm', 0.), Tint=g.colour('SkyTint'), Haze=g.colour('Haze', (.9, .6, .4)), Power=g.scalar('Power', 1.05), SunTo=g.colour('SunTo', (.9, -.3, .36)), SunColour=g.colour('SunColour', (1., .6, .3)), P=g.node(E.MaterialExpressionWorldPosition), Eye=g.node(E.MaterialExpressionCameraPositionWS), UV=uv))
 
-    # painted models: colour, bumps, and roughness with metal in one picture each
-    def model(name, moving):
-        g = start(name); 
-        if moving: mel.set_material_usage(g.m, U.MATUSAGE_SKELETAL_MESH)
-        first = 'Hero' if moving else 'Temple'; t = g.picture('Colour', f'T_{first}_Color'); orm = g.picture('ORM', f'T_{first}_ORM', 'MASKS'); c = g.code('return T * Tint;', F3, T=t, Tint=white(g)); links = dict(NORMAL=(g.picture('Bumps', f'T_{first}_Normal', 'NORMAL'), ''), ROUGHNESS=(orm, 'G'))
-        if not moving: return finish(g, c, g.code('return C * Glow;', F3, C=c, Glow=g.scalar('Glow', 0.)), **links)
-        f = g.node(E.MaterialExpressionFresnel)
-        return g.out(BASE_COLOR=c, EMISSIVE_COLOR=g.code('return C * Lift + F * (Rim * 0.35 + Charge * float3(0.25, 1.1, 2.4)) + Charge * C * 0.7;', F3, C=c, Lift=g.scalar('Lift', .12), F=f, Rim=g.colour('Rim', (1., .62, .34)), Charge=g.scalar('Charge', 0.)), **links)
-    still, live = model('M_Model', False), model('M_Body', True)
+    # painted models: colour, bumps, and shade, roughness and metal in one picture each. Big ones get the grain of real stone on top, and moss where it is flat.
+    def model(name):
+        g = start(name, tangent_space_normal=False, **near(name)); t = g.picture('Colour', 'T_Temple_Color'); orm = g.picture('ORM', 'T_Temple_ORM', 'MASKS'); k = g.scalar('GrainSize', 420.); much = g.scalar('Grain', 0.)
+        c = g.code(SIDES + 'float3 C = T0; float3 Mid = ' + ON('Noise', '900') + '; float3 Stone = ' + ON('Cliff', 'Size') + '; C *= lerp(float3(1, 1, 1), Stone * 2.15 * lerp(0.84, 1.2, Mid.r), Much); float Top = smoothstep(0.35, 0.80, N.z + (Mid.r - 0.5) * 0.9); C = lerp(C, float3(0.14, 0.22, 0.05) * (0.5 + Mid.b), Top * Moss); float Wet = (1 - smoothstep(30, 330, P.z + (Mid.r - 0.5) * 260)) * saturate(Much * 3); C *= lerp(float3(1, 1, 1), float3(0.46, 0.58, 0.50), Wet); return C * lerp(0.35, 1, O.r) * V * Tint;', F3, T0=t, O=orm, V=(g.V, ''), P=g.P, N=g.N, Noise=g.noise, Cliff=g.sheet('Cliff', 'T_Cliff'), Size=k, Much=much, Moss=g.scalar('Moss', 0.), Tint=white(g))
+        turn = g.node(E.MaterialExpressionTransform, transform_source_type=E.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_TANGENT, transform_type=E.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+        if not mel.connect_material_expressions(g.picture('Bumps', 'T_Temple_Normal', 'NORMAL'), '', turn, ''): problems.append(f'{name}: could not turn the bumps')
+        bump = g.code(SIDES + 'N0 = normalize(N0); ' + BUMPY, F3, P=g.P, N=g.N, N0=turn, Bump=g.sheet('Bump', 'T_Cliff_Normal', 'NORMAL'), Size=k, Deep=g.code('return Much * 1.3;', F1, Much=much))
+        return finish(g, c, g.code('float K = saturate((max(T0.r, max(T0.g, T0.b)) - min(T0.r, min(T0.g, T0.b))) * 2); return C * (Glow + Gleam * K * K);', F3, C=c, T0=t, Glow=g.scalar('Glow', 0.), Gleam=g.scalar('Gleam', 0.)), lift=.07, NORMAL=bump, ROUGHNESS=g.code('return saturate(O.g * Rough);', F1, O=orm, Rough=g.scalar('Rough', .92)), METALLIC=g.code('return O.b * Metal;', F1, O=orm, Metal=g.scalar('Metal', .55)))
+    def body():
+        # the living: the sun catches their edges from behind, and the torch warms the side that faces it
+        g = start('M_Body'); mel.set_material_usage(g.m, U.MATUSAGE_SKELETAL_MESH); t = g.picture('Colour', 'T_Hero_Color'); orm = g.picture('ORM', 'T_Hero_ORM', 'MASKS'); c = g.code('return T0 * lerp(0.45, 1, O.r) * Tint;', F3, T0=t, O=orm, Tint=white(g)); f = g.node(E.MaterialExpressionFresnel)
+        glow = g.code('float3 See = normalize(Eye - P); float Back = saturate(dot(N, SunTo) * 0.6 + 0.4) * saturate(0.35 - dot(See, SunTo) * 0.65); return C * Lift + F * (Rim * 0.22 + SunColour * Back * 0.85) * (0.35 + C * 1.6) + F * Charge * float3(0.25, 1.1, 2.4) + Charge * C * 0.7;', F3, C=c, P=g.P, N=g.N, Eye=g.node(E.MaterialExpressionCameraPositionWS), SunTo=g.colour('SunTo', (.9, -.3, .36)), SunColour=g.colour('SunColour', (1., .6, .3)), Lift=g.scalar('Lift', .12), F=f, Rim=g.colour('Rim', (1., .62, .34)), Charge=g.scalar('Charge', 0.))
+        return g.out(BASE_COLOR=c, EMISSIVE_COLOR=glow, NORMAL=(g.picture('Bumps', 'T_Hero_Normal', 'NORMAL'), ''), ROUGHNESS=g.code('return saturate(O.g * 0.95);', F1, O=orm))
+    still, thinned, live = model('M_Model'), model('M_Model_Near'), body()
     def instance(name, parent, values=(), rim=None, **pics):
         i = fresh(name, 'Materials', E.MaterialInstanceConstant, E.MaterialInstanceConstantFactoryNew()); mel.set_material_instance_parent(i, parent)
         for k, v in pics.items(): mel.set_material_instance_texture_parameter_value(i, k, tex[v])
         for k, v in values: mel.set_material_instance_scalar_parameter_value(i, k, v)
-        if name == 'MI_Griffin': mel.set_material_instance_vector_parameter_value(i, 'Tint', E.LinearColor(1., .60, .30, 1))
         if rim: mel.set_material_instance_vector_parameter_value(i, 'Rim', E.LinearColor(*rim, 1))
         mel.update_material_instance(i); lib.save_loaded_asset(i); return i
-    look = {'Crystal': (('Glow', .30),), 'Olive': (('Lift', .12),), 'Hydra': (('Lift', .10),), 'Hero': (('Lift', .16),)}
-    for who in MODELS + ('Hero', 'Hydra', 'Griffin'): out[who] = instance('MI_' + who, still if who in MODELS else live, look.get(who, ()), {'Hydra': (.02, .32, .38), 'Griffin': (.5, .32, .2)}.get(who), Colour=f'T_{who}_Color', ORM=f'T_{who}_ORM', Bumps=f'T_{who}_Normal')
+    big = lambda grain, size, moss=0.: (('Grain', grain), ('GrainSize', size), ('Moss', moss)); metal = (('Metal', .7), ('Lift', .14), ('Rough', .8))
+    look = {'Crystal': (('Glow', .42), ('Rough', .35)), 'Olive': (('Lift', .13),), 'Goddess': big(.55, 520., .25), 'Colossus': big(.7, 1500., .5), 'Temple': big(.55, 620., .30), 'Boulder': big(.60, 420., .55), 'Coral': big(.60, 620., .0), 'Hydra': (('Lift', .10),), 'Hero': (('Lift', .15),), 'Tripod': metal, 'Thunder': metal + (('Gleam', .9), ('Glow', .15)), 'Amphora': metal + (('Glow', .22),), 'Lintel': (('Gleam', .5),), 'DarkColumn': (('Gleam', .5),), 'Garland': (('Lift', .10),)}
+    sheets = lambda who: dict(Colour=f'T_{who}_Color', ORM=f'T_{who}_ORM', Bumps=f'T_{who}_Normal')
+    for who in MODELS + ('Hero', 'Hydra', 'Griffin'): out[who] = instance('MI_' + who, still if who in MODELS else live, look.get(who, ()), {'Hydra': (.02, .32, .38), 'Griffin': (.5, .32, .2)}.get(who), **sheets(who))
+    for who in ON_ROAD: out[who + '_Near'] = instance(f'MI_{who}_Near', thinned, big(.35, 300.) if who == 'Boulder' else look.get(who, ()), **sheets(who))
 
-    SOFT = 'float2 Q = UV * 2 - 1; float S = pow(saturate(1 - dot(Q, Q)), 1.6); '
+    # the effects. U of the map carries a whole number that makes each puff and flame its own.
+    SOFT = 'float2 Q = float2(frac(UV.x), UV.y) * 2 - 1; float S = pow(saturate(1 - dot(Q, Q)), 1.6); '
     g = Graph('M_Glow_Fx', tex, shading_model=SM.MSM_UNLIT, blend_mode=BL.BLEND_ADDITIVE, two_sided=True, use_translucency_vertex_fog=False); v = g.node(E.MaterialExpressionVertexColor)
     g.out(EMISSIVE_COLOR=g.code(SOFT + 'return pow(max(C, 0.0001), 2.2) * A * S * Power;', F3, C=(v, ''), A=(v, 'A'), UV=g.uv(), Power=g.scalar('Power', 2.4)))
-    g = Graph('M_Dust', tex, shading_model=SM.MSM_UNLIT, blend_mode=BL.BLEND_TRANSLUCENT, two_sided=True); v = g.node(E.MaterialExpressionVertexColor)
-    g.out(EMISSIVE_COLOR=g.code('return pow(max(C, 0.0001), 2.2) * Bright;', F3, C=(v, ''), Bright=g.scalar('Bright', .9)), OPACITY=g.code(SOFT + 'return A * S;', F1, A=(v, 'A'), UV=g.uv()))
+    g = Graph('M_Dust', tex, shading_model=SM.MSM_UNLIT, blend_mode=BL.BLEND_TRANSLUCENT, two_sided=True); v = g.node(E.MaterialExpressionVertexColor); pins = dict(UV=g.uv(), Noise=g.sheet('Noise', 'T_Noise', 'MASKS'), T=g.node(E.MaterialExpressionTime)); puff = SOFT + 'float I = floor(UV.x); float2 R = Q * 0.17 + I * float2(0.37, 0.61); float M = Texture2DSampleLevel(Noise, NoiseSampler, R + T * 0.02, 1).r, Lump = Texture2DSampleLevel(Noise, NoiseSampler, R - float2(0.03, 0.04), 1).r; float Body = I < 1 ? S : smoothstep(0.10, 0.46, S - (M - 0.38) * 0.9); '
+    g.out(EMISSIVE_COLOR=g.code(puff + 'return pow(max(C, 0.0001), 2.2) * Bright * (I < 1 ? 1 : lerp(0.66, 1.25, saturate(0.5 + (M - Lump) * 3.5 - Q.y * 0.25)));', F3, C=(v, ''), Bright=g.scalar('Bright', .9), **pins), OPACITY=g.code(puff + 'return A * Body;', F1, A=(v, 'A'), **pins))
+    # fire with a body: tongues torn by rising noise, in clear steps from a white heart through gold and orange to a dark red edge
+    g = Graph('M_Flame', tex, shading_model=SM.MSM_UNLIT, blend_mode=BL.BLEND_TRANSLUCENT, two_sided=True, use_translucency_vertex_fog=False); v = g.node(E.MaterialExpressionVertexColor); pins = dict(UV=g.uv(), A=(v, 'A'), Noise=g.sheet('Noise', 'T_Noise', 'MASKS'), T=g.node(E.MaterialExpressionTime))
+    flame = '''float I = floor(UV.x), X = frac(UV.x) * 2 - 1, Y = 1 - UV.y; float2 O = I * float2(0.377, 0.213); float N1 = Texture2DSampleLevel(Noise, NoiseSampler, float2(X * 0.10, Y * 0.16 - T * 0.55) + O, 2).r, N2 = Texture2DSampleLevel(Noise, NoiseSampler, float2(X * 0.24, Y * 0.30 - T * 0.95) + O.yx, 2).r;
+X += (N1 - 0.5) * 1.9 * Y + (N2 - 0.5) * 0.7 * Y * Y; float Wide = 0.78 * pow(saturate(1 - Y), 0.72) * pow(saturate(Y * 5 + 0.28), 0.55) + 0.02; float K = 1 - abs(X) / Wide - saturate(Y - 0.18) * (N2 * 1.35 - 0.18) * 1.1; K *= smoothstep(0.0, 0.05, Y); '''
+    g.out(EMISSIVE_COLOR=g.code(flame + 'float3 F = lerp(float3(0.55, 0.05, 0.01), float3(2.6, 0.55, 0.05), smoothstep(0.02, 0.16, K)); F = lerp(F, float3(4.0, 1.75, 0.22), smoothstep(0.24, 0.36, K)); F = lerp(F, float3(5.2, 4.0, 1.9), smoothstep(0.50, 0.66, K + 0.10 * (1 - Y))); return F * pow(max(C, 0.0001), 2.2) * Power;', F3, C=(v, ''), Power=g.scalar('Power', .85), **pins), OPACITY=g.code(flame + 'return smoothstep(0.0, 0.07, K) * A;', F1, **pins))
     return out
 
 
@@ -207,7 +257,7 @@ def options(skeletal):
     return ui
 
 
-LIGHTER = ('Olive', 'Boulder', 'Temple', 'Coral', 'Crystal', 'Cypress', 'BushPink', 'BushGreen', 'Goddess', 'Colossus')
+LIGHTER = ('Guardian', 'Column', 'ColumnBroken', 'GrassA', 'GrassB', 'Low_Cliffs', 'Low_Ocean', 'Low_Underworld', 'High_Cliffs', 'High_Ocean', 'High_Underworld', 'Block_Cliffs', 'Block_Ocean', 'Block_Underworld', 'Brazier', 'GateOcean', 'GateUnderworld', 'Olive', 'Boulder', 'Temple', 'Coral', 'Crystal', 'Cypress', 'BushPink', 'BushGreen', 'Goddess', 'Colossus')
 def thin(name, mesh):
     """Lighter copies for the distance: what is small on screen needs few triangles."""
     try:

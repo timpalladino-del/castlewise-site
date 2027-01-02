@@ -302,14 +302,14 @@ namespace Torch
 	Mood Game::Light() const
 	{
 		struct Look { Vec3 Sun; Colour SunC, Amb, Haze, Sky, Sea, Shallow; float P, A, H, Storm; };
-		static const Look Gold = { { -.30f, .36f, .88f }, { 1.f, .86f, .68f }, { .62f, .68f, .92f }, { .95f, .74f, .62f }, { 1.f, 1.f, 1.f }, { .05f, .34f, .46f }, { .22f, .78f, .76f }, 1.f, 1.f, 1.f, 0.f };
-		static const Look Sea = { { -.42f, .50f, .75f }, { 1.f, .86f, .66f }, { .55f, .80f, .95f }, { .72f, .80f, .88f }, { .95f, 1.f, 1.05f }, { .03f, .40f, .52f }, { .25f, .92f, .86f }, 1.05f, 1.1f, .8f, .05f };
-		static const Look Deep = { { -.25f, .75f, .61f }, { .62f, .60f, 1.f }, { .70f, .62f, .84f }, { .36f, .27f, .48f }, { .62f, .50f, .80f }, { .08f, .16f, .30f }, { .22f, .50f, .66f }, .42f, 1.05f, 2.2f, .7f };
-		static const Look Night = { { .28f, .46f, .84f }, { .70f, .78f, 1.f }, { .42f, .52f, .80f }, { .26f, .32f, .48f }, { .80f, .86f, 1.f }, { .02f, .14f, .22f }, { .10f, .42f, .50f }, .62f, .95f, 1.15f, 1.f };
+		static const Look Gold = { { -.66f, .42f, .62f }, { 1.f, .83f, .62f }, { .56f, .66f, .96f }, { .97f, .77f, .64f }, { 1.f, 1.f, 1.f }, { .04f, .34f, .48f }, { .20f, .78f, .78f }, 1.30f, .84f, .9f, 0.f };
+		static const Look Sea = { { -.62f, .52f, .58f }, { 1.f, .87f, .68f }, { .50f, .76f, 1.f }, { .76f, .84f, .90f }, { .97f, 1.f, 1.04f }, { .02f, .38f, .54f }, { .22f, .94f, .88f }, 1.34f, .90f, .75f, .0f };
+		static const Look Deep = { { -.42f, .80f, .43f }, { .70f, .76f, 1.f }, { .54f, .56f, .92f }, { .24f, .24f, .46f }, { .62f, .56f, .86f }, { .06f, .18f, .32f }, { .20f, .56f, .70f }, .80f, .80f, 1.9f, .7f };
+		static const Look Night = { { .58f, .50f, .64f }, { .68f, .84f, 1.f }, { .40f, .56f, .88f }, { .24f, .36f, .50f }, { .84f, .92f, 1.f }, { .02f, .20f, .31f }, { .10f, .56f, .62f }, .86f, .86f, 1.05f, 1.f };
 		static const Look Morning = { { -.20f, .30f, -.93f }, { 1.f, .84f, .58f }, { .80f, .84f, 1.f }, { 1.f, .80f, .64f }, { 1.05f, 1.02f, 1.f }, { .05f, .40f, .52f }, { .30f, .90f, .84f }, .82f, 1.0f, .7f, 0.f };
 		auto Mix = [](const Look& A, const Look& B, float K) { Look M; M.Sun = Lerp(A.Sun, B.Sun, K); M.SunC = Lerp(A.SunC, B.SunC, K); M.Amb = Lerp(A.Amb, B.Amb, K); M.Haze = Lerp(A.Haze, B.Haze, K); M.Sky = Lerp(A.Sky, B.Sky, K); M.Sea = Lerp(A.Sea, B.Sea, K); M.Shallow = Lerp(A.Shallow, B.Shallow, K); M.P = Lerp(A.P, B.P, K); M.A = Lerp(A.A, B.A, K); M.H = Lerp(A.H, B.H, K); M.Storm = Lerp(A.Storm, B.Storm, K); return M; };
 		Look L = Mix(Gold, bChosen && Branch == Road::Underworld ? Deep : Sea, Smooth01((S - Course::ForkAt - 6.f) / 90.f)); L = Mix(L, Night, Smooth01((S - Course::MergeAt + 50.f) / 90.f)); L = Mix(L, Morning, Smooth01(Dawn)); if (Now == State::Title) L.SunC = { 1.f, .95f, .88f };
 		Mood M; M.SunTo = Unit(L.Sun); M.Sun = L.SunC; M.Ambient = L.Amb; M.Haze = L.Haze; M.SkyTint = L.Sky; M.Sea = L.Sea; M.SeaShallow = L.Shallow; M.SunPower = L.P; M.AmbientPower = L.A; M.HazeThick = L.H; M.Storm = L.Storm;
-		M.Wake = (26.f + 34.f * Flame + 30.f * Dash) * (Now == State::Fallen ? std::max(.15f, 1.f - StateFor) : 1.f) + 1600.f * Dawn * Dawn; return M;
+		M.Wake = (44.f + 44.f * Flame + 30.f * Dash) * (Now == State::Fallen ? std::max(.15f, 1.f - StateFor) : 1.f) + 1600.f * Dawn * Dawn; return M;
 	}
 }

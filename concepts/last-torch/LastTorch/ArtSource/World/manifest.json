@@ -20,7 +20,7 @@
   "slots": [
    "Griffin"
   ],
-  "tris": 19804
+  "tris": 16000
  },
  "SK_Hero": {
   "joints": [
@@ -116,105 +116,104 @@
  },
  "SM_Block_Cliffs": {
   "max": [
-   67.4,
-   117.3,
-   202.5
+   93.2,
+   105.2,
+   198.8
   ],
   "min": [
-   -134.5,
-   -120.4,
-   -11.5
+   -100.0,
+   -98.0,
+   -13.6
   ],
   "slots": [
    "Marble_Near",
-   "Gold_Near"
+   "Lion_Near",
+   "Boulder_Near"
   ],
-  "tris": 1808
+  "tris": 14024
  },
  "SM_Block_Ocean": {
   "max": [
-   70.6,
-   117.3,
-   202.5
+   74.0,
+   98.0,
+   191.6
   ],
   "min": [
-   -134.5,
-   -122.4,
-   -11.6
+   -92.4,
+   -99.3,
+   -14.2
   ],
   "slots": [
    "Marble_Near",
-   "Gold_Near"
+   "Treasure_Near",
+   "Boulder_Near"
   ],
-  "tris": 1808
+  "tris": 15024
  },
  "SM_Block_Underworld": {
   "max": [
-   106.3,
-   120.1,
-   215.7
+   103.1,
+   112.4,
+   215.6
   ],
   "min": [
-   -91.1,
-   -112.3,
+   -96.4,
+   -113.2,
    -19.9
   ],
   "slots": [
-   "Crystal",
-   "Marble_Near"
+   "Crystal_Near",
+   "Boulder_Near"
   ],
-  "tris": 9352
+  "tris": 17040
  },
  "SM_Bolt": {
   "max": [
-   9.0,
-   35.2,
-   76.0
+   13.7,
+   80.4,
+   87.5
   ],
   "min": [
-   -9.0,
-   -33.6,
-   -76.0
+   -13.7,
+   -80.4,
+   -87.5
   ],
   "slots": [
-   "Glow",
-   "Gold"
+   "Thunder"
   ],
-  "tris": 38
+  "tris": 6000
  },
  "SM_Boulder": {
   "max": [
-   49.0,
-   48.9,
-   100.4
+   48.5,
+   49.6,
+   100.1
   ],
   "min": [
-   -49.0,
-   -48.9,
+   -48.5,
+   -49.6,
    0.0
   ],
   "slots": [
    "Boulder"
   ],
-  "tris": 3200
+  "tris": 4200
  },
  "SM_Brazier": {
   "max": [
-   65.0,
-   65.0,
-   155.0
+   60.7,
+   61.6,
+   160.0
   ],
   "min": [
-   -65.0,
-   -65.0,
+   -60.7,
+   -61.6,
    0.0
   ],
   "slots": [
-   "Marble",
-   "Bronze",
-   "Gold"
+   "Tripod"
   ],
-  "tris": 984
+  "tris": 8000
  },
  "SM_Bridge": {
   "max": [
@@ -234,14 +233,14 @@
  },
  "SM_BushGreen": {
   "max": [
-   138.5,
-   126.7,
-   109.5
+   132.7,
+   120.2,
+   108.5
   ],
   "min": [
-   -132.4,
-   -127.7,
-   -10.9
+   -131.4,
+   -121.9,
+   -12.1
   ],
   "slots": [
    "Leaf"
@@ -250,14 +249,14 @@
  },
  "SM_BushPink": {
   "max": [
-   131.1,
-   132.0,
-   115.7
+   125.5,
+   130.3,
+   114.7
   ],
   "min": [
-   -128.6,
-   -125.2,
-   -13.1
+   -125.9,
+   -122.3,
+   -12.4
   ],
   "slots": [
    "Leaf"
@@ -266,61 +265,61 @@
  },
  "SM_Chunk0": {
   "max": [
-   34.0,
-   34.0,
-   23.8
+   35.1,
+   36.7,
+   43.1
   ],
   "min": [
-   -30.6,
-   -34.0,
-   -27.2
+   -35.1,
+   -36.7,
+   -43.1
   ],
   "slots": [
    "Marble"
   ],
-  "tris": 44
+  "tris": 220
  },
  "SM_Chunk1": {
   "max": [
-   24.0,
-   24.0,
-   16.8
+   24.2,
+   25.2,
+   29.7
   ],
   "min": [
-   -21.6,
-   -24.0,
-   -19.2
+   -24.2,
+   -25.2,
+   -29.7
   ],
   "slots": [
    "Marble"
   ],
-  "tris": 44
+  "tris": 220
  },
  "SM_Chunk2": {
   "max": [
-   17.0,
-   17.0,
-   11.9
+   19.5,
+   20.4,
+   24.0
   ],
   "min": [
-   -15.3,
-   -17.0,
-   -13.6
+   -19.5,
+   -20.4,
+   -24.0
   ],
   "slots": [
    "Marble"
   ],
-  "tris": 44
+  "tris": 220
  },
  "SM_Colossus": {
   "max": [
    2567.7,
-   3112.0,
-   9200.0
+   3112.1,
+   9200.3
   ],
   "min": [
    -2567.7,
-   -3112.0,
+   -3112.1,
    0.0
   ],
   "slots": [
@@ -362,45 +361,45 @@
  },
  "SM_Coral": {
   "max": [
-   28.7,
-   49.8,
-   66.6
+   28.5,
+   50.0,
+   66.8
   ],
   "min": [
-   -28.7,
-   -49.8,
+   -28.5,
+   -50.0,
    0.0
   ],
   "slots": [
    "Coral"
   ],
-  "tris": 11000
+  "tris": 22000
  },
  "SM_Crystal": {
   "max": [
-   40.6,
+   40.7,
    43.1,
    100.0
   ],
   "min": [
-   -40.6,
+   -40.7,
    -43.1,
    0.0
   ],
   "slots": [
    "Crystal"
   ],
-  "tris": 3000
+  "tris": 3600
  },
  "SM_Cypress": {
   "max": [
-   141.2,
-   131.7,
-   749.3
+   138.4,
+   135.6,
+   768.0
   ],
   "min": [
-   -130.3,
-   -145.8,
+   -136.4,
+   -143.3,
    -30.0
   ],
   "slots": [
@@ -410,19 +409,19 @@
  },
  "SM_Daisy": {
   "max": [
-   62.0,
-   72.8,
-   48.2
+   68.1,
+   61.2,
+   50.7
   ],
   "min": [
-   -67.0,
-   -53.3,
-   -4.0
+   -68.6,
+   -53.6,
+   -5.0
   ],
   "slots": [
    "Leaf"
   ],
-  "tris": 332
+  "tris": 372
  },
  "SM_Dolphin": {
   "max": [
@@ -438,47 +437,67 @@
   "slots": [
    "Dolphin"
   ],
-  "tris": 3600
+  "tris": 4200
+ },
+ "SM_Falls": {
+  "max": [
+   64158.4,
+   10418.7,
+   3704.2
+  ],
+  "min": [
+   11045.0,
+   14.9,
+   -40.0
+  ],
+  "slots": [
+   "Falls"
+  ],
+  "tris": 3024
  },
  "SM_GateOcean": {
   "max": [
-   142.5,
+   150.0,
    840.0,
-   1240.0
+   1635.7
   ],
   "min": [
-   -142.5,
+   -150.0,
    -840.0,
-   0.0
+   -60.0
   ],
   "slots": [
    "Marble_Near",
-   "Glow_Near"
+   "Mast_Near",
+   "Seahorse_Near",
+   "Yardarm_Near"
   ],
-  "tris": 2740
+  "tris": 97264
  },
  "SM_GateUnderworld": {
   "max": [
-   142.5,
+   150.0,
    840.0,
-   1240.0
+   1530.7
   ],
   "min": [
-   -142.5,
+   -150.0,
    -840.0,
-   0.0
+   -60.0
   ],
   "slots": [
    "Marble_Near",
-   "Glass_Near"
+   "DarkColumn_Near",
+   "Crystal_Near",
+   "Lintel_Near"
   ],
-  "tris": 2740
+  "tris": 76464
  },
  "SM_Goddess": {
   "max": [
    366.9,
    484.1,
-   1600.1
+   1599.9
   ],
   "min": [
    -366.9,
@@ -492,107 +511,126 @@
  },
  "SM_GrassA": {
   "max": [
-   67.4,
-   69.1,
-   48.0
+   67.0,
+   67.8,
+   31.8
   ],
   "min": [
-   -61.9,
-   -62.4,
-   -4.0
+   -62.1,
+   -66.0,
+   -5.0
   ],
   "slots": [
    "Leaf"
   ],
-  "tris": 138
+  "tris": 316
  },
  "SM_GrassB": {
   "max": [
-   57.4,
-   59.9,
-   87.5
+   72.8,
+   62.2,
+   89.5
   ],
   "min": [
-   -47.0,
-   -62.4,
-   -4.0
+   -42.6,
+   -60.2,
+   -5.0
   ],
   "slots": [
    "Leaf"
   ],
-  "tris": 102
+  "tris": 199
+ },
+ "SM_Guardian": {
+  "max": [
+   235.0,
+   235.0,
+   472.6
+  ],
+  "min": [
+   -235.0,
+   -235.0,
+   -1100.0
+  ],
+  "slots": [
+   "Marble",
+   "Gold",
+   "Seahorse"
+  ],
+  "tris": 13080
  },
  "SM_High_Cliffs": {
   "max": [
-   52.0,
-   505.0,
-   244.5
+   77.2,
+   488.0,
+   260.0
   ],
   "min": [
-   -62.5,
-   -505.0,
-   0.0
+   -82.2,
+   -495.5,
+   -13.5
   ],
   "slots": [
+   "Garland_Near",
    "Marble_Near",
-   "Gold_Near",
-   "Leaf_Near"
+   "Fallen_Near",
+   "Boulder_Near"
   ],
-  "tris": 3100
+  "tris": 41168
  },
  "SM_High_Ocean": {
   "max": [
-   52.0,
-   505.0,
-   238.0
+   84.0,
+   494.7,
+   254.0
   ],
   "min": [
-   -52.0,
-   -505.0,
-   0.0
+   -78.6,
+   -488.0,
+   -14.1
   ],
   "slots": [
+   "Yardarm_Near",
    "Marble_Near",
-   "Gold_Near",
-   "Bronze_Near",
-   "Glow_Near"
+   "Mast_Near",
+   "Boulder_Near"
   ],
-  "tris": 3076
+  "tris": 46168
  },
  "SM_High_Underworld": {
   "max": [
-   52.0,
-   505.0,
-   238.0
+   72.6,
+   489.6,
+   264.0
   ],
   "min": [
-   -52.0,
-   -505.0,
-   0.0
+   -90.8,
+   -488.0,
+   -15.6
   ],
   "slots": [
+   "Lintel_Near",
    "Marble_Near",
-   "Gold_Near",
-   "Bronze_Near",
-   "Glow_Near"
+   "DarkColumn_Near",
+   "Boulder_Near"
   ],
-  "tris": 3076
+  "tris": 44168
  },
  "SM_Iris": {
   "max": [
-   52.1,
-   58.9,
-   62.4
+   50.1,
+   68.4,
+   59.5
   ],
   "min": [
-   -71.5,
-   -60.2,
-   -4.0
+   -56.3,
+   -69.5,
+   -5.0
   ],
   "slots": [
    "Leaf"
   ],
-  "tris": 284
+  "tris": 324
  },
  "SM_Land_00": {
   "max": [
@@ -916,121 +954,120 @@
  },
  "SM_Low_Cliffs": {
   "max": [
-   79.8,
-   418.2,
-   86.5
+   72.6,
+   436.8,
+   85.4
   ],
   "min": [
-   -73.0,
-   -418.5,
-   -6.5
+   -69.1,
+   -432.1,
+   -11.0
   ],
   "slots": [
-   "Gold_Near",
-   "Marble_Near"
+   "Fallen_Near",
+   "Boulder_Near",
+   "Leaf_Near"
   ],
-  "tris": 2748
+  "tris": 31480
  },
  "SM_Low_Ocean": {
   "max": [
-   74.5,
-   417.8,
-   117.6
+   84.1,
+   432.2,
+   94.8
   ],
   "min": [
-   -62.7,
-   -418.6,
-   -8.0
+   -63.5,
+   -431.8,
+   -12.9
   ],
   "slots": [
-   "Gold_Near",
-   "Marble_Near",
-   "Glow_Near"
+   "Mast_Near",
+   "Boulder_Near"
   ],
-  "tris": 3180
+  "tris": 35300
  },
  "SM_Low_Underworld": {
   "max": [
-   70.1,
-   418.2,
-   104.1
+   83.2,
+   432.3,
+   86.0
   ],
   "min": [
-   -67.2,
-   -418.1,
-   -7.4
+   -90.8,
+   -432.2,
+   -12.0
   ],
   "slots": [
-   "Gold_Near",
-   "Marble_Near",
-   "Crystal"
+   "DarkColumn_Near",
+   "Boulder_Near",
+   "Crystal_Near"
   ],
-  "tris": 23748
+  "tris": 60100
  },
  "SM_Mountains": {
   "max": [
-   462972.2,
-   380993.0,
-   58590.7
+   645000.0,
+   563000.0,
+   246300.9
   ],
   "min": [
-   -293000.0,
-   -374993.0,
-   -2000.0
+   -475000.0,
+   -557000.0,
+   -7000.0
   ],
   "slots": [
    "Far"
   ],
-  "tris": 3108
+  "tris": 576
  },
  "SM_Olive": {
   "max": [
-   239.2,
-   308.3,
-   591.5
+   242.5,
+   307.2,
+   588.5
   ],
   "min": [
-   -239.2,
-   -308.3,
+   -242.5,
+   -307.2,
    0.0
   ],
   "slots": [
    "Olive"
   ],
-  "tris": 5200
+  "tris": 7500
  },
  "SM_Poppy": {
   "max": [
-   72.6,
-   61.3,
-   66.9
+   60.0,
+   74.7,
+   66.1
   ],
   "min": [
-   -61.0,
-   -70.7,
-   -4.0
+   -68.7,
+   -65.9,
+   -5.0
   ],
   "slots": [
    "Leaf"
   ],
-  "tris": 268
+  "tris": 308
  },
  "SM_Relic": {
   "max": [
-   37.2,
-   38.9,
-   70.0
+   31.4,
+   34.3,
+   74.1
   ],
   "min": [
-   -37.2,
-   -38.9,
-   -50.0
+   -31.4,
+   -34.3,
+   -58.1
   ],
   "slots": [
-   "Gold",
-   "Glow"
+   "Amphora"
   ],
-  "tris": 940
+  "tris": 7000
  },
  "SM_Road_Causeway_0": {
   "max": [
@@ -1045,10 +1082,12 @@
   ],
   "slots": [
    "Road",
+   "Border",
+   "Mosaic",
    "Marble",
    "Rock"
   ],
-  "tris": 10714
+  "tris": 12082
  },
  "SM_Road_Causeway_1": {
   "max": [
@@ -1063,10 +1102,12 @@
   ],
   "slots": [
    "Road",
+   "Border",
+   "Mosaic",
    "Marble",
    "Rock"
   ],
-  "tris": 11042
+  "tris": 12069
  },
  "SM_Road_Causeway_2": {
   "max": [
@@ -1081,10 +1122,12 @@
   ],
   "slots": [
    "Road",
+   "Border",
+   "Mosaic",
    "Marble",
    "Rock"
   ],
-  "tris": 10726
+  "tris": 11750
  },
  "SM_Road_Causeway_3": {
   "max": [
@@ -1099,10 +1142,12 @@
   ],
   "slots": [
    "Road",
+   "Border",
+   "Mosaic",
    "Marble",
    "Rock"
   ],
-  "tris": 11037
+  "tris": 12065
  },
  "SM_Road_Causeway_4": {
   "max": [
@@ -1117,10 +1162,12 @@
   ],
   "slots": [
    "Road",
+   "Border",
+   "Mosaic",
    "Marble",
    "Rock"
   ],
-  "tris": 10699
+  "tris": 11723
  },
  "SM_Road_Causeway_5": {
   "max": [
@@ -1135,10 +1182,12 @@
   ],
   "slots": [
    "Road",
+   "Border",
+   "Mosaic",
    "Marble",
    "Rock"
   ],
-  "tris": 9070
+  "tris": 10349
  },
  "SM_Road_Cliffs_0": {
   "max": [
@@ -1153,9 +1202,11 @@
   ],
   "slots": [
    "Road",
+   "Border",
+   "Mosaic",
    "Marble"
   ],
-  "tris": 9082
+  "tris": 10482
  },
  "SM_Road_Cliffs_1": {
   "max": [
@@ -1170,9 +1221,11 @@
   ],
   "slots": [
    "Road",
+   "Border",
+   "Mosaic",
    "Marble"
   ],
-  "tris": 8686
+  "tris": 9748
  },
  "SM_Road_Cliffs_2": {
   "max": [
@@ -1181,15 +1234,17 @@
    3132.6
   ],
   "min": [
-   33949.8,
+   33931.0,
    2033.1,
    3049.0
   ],
   "slots": [
    "Road",
+   "Border",
+   "Mosaic",
    "Marble"
   ],
-  "tris": 3064
+  "tris": 3656
  },
  "SM_Road_Ocean_0": {
   "max": [
@@ -1204,10 +1259,12 @@
   ],
   "slots": [
    "Road",
+   "Border",
+   "Mosaic",
    "Marble",
    "Rock"
   ],
-  "tris": 11326
+  "tris": 12824
  },
  "SM_Road_Ocean_1": {
   "max": [
@@ -1222,10 +1279,12 @@
   ],
   "slots": [
    "Road",
+   "Border",
+   "Mosaic",
    "Marble",
    "Rock"
   ],
-  "tris": 8560
+  "tris": 9445
  },
  "SM_Road_Ocean_End": {
   "max": [
@@ -1240,10 +1299,11 @@
   ],
   "slots": [
    "Road",
+   "Border",
    "Marble",
    "Rock"
   ],
-  "tris": 1342
+  "tris": 1510
  },
  "SM_Road_Underworld_0": {
   "max": [
@@ -1258,9 +1318,11 @@
   ],
   "slots": [
    "Road",
+   "Border",
+   "Mosaic",
    "Marble"
   ],
-  "tris": 9097
+  "tris": 10254
  },
  "SM_Road_Underworld_1": {
   "max": [
@@ -1275,9 +1337,11 @@
   ],
   "slots": [
    "Road",
+   "Border",
+   "Mosaic",
    "Marble"
   ],
-  "tris": 6735
+  "tris": 7619
  },
  "SM_Road_Underworld_End": {
   "max": [
@@ -1292,9 +1356,10 @@
   ],
   "slots": [
    "Road",
+   "Border",
    "Marble"
   ],
-  "tris": 1036
+  "tris": 1204
  },
  "SM_Sea": {
   "max": [
@@ -1330,19 +1395,19 @@
  },
  "SM_Temple": {
   "max": [
-   1499.8,
-   1280.5,
+   1500.0,
+   1280.2,
    2270.4
   ],
   "min": [
-   -1499.8,
-   -1280.5,
+   -1500.0,
+   -1280.2,
    0.0
   ],
   "slots": [
    "Temple"
   ],
-  "tris": 15000
+  "tris": 20000
  },
  "SM_Torch": {
   "max": [

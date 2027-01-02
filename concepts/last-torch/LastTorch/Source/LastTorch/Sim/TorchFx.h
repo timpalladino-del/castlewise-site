@@ -6,9 +6,10 @@
 namespace Torch
 {
 	/// Alpha is brightness for Glow (added to the picture) and cover for Dust (laid over it). U runs across a streak or puff and
-	/// V along it, both 0..1, so the material can soften the edges.
+	/// V along it, both 0..1, so the material can soften the edges. Whole numbers added to U give a puff or a flame a shape of its own
+	/// (a puff without one is just soft, like a shadow). Flame is fire with a body: V runs from its tip down to its foot.
 	struct FxVertex { Vec3 P; Colour C; float U = 0.f, V = 0.f; };
-	struct FxLayer { std::vector<FxVertex> Glow, Dust; };                     // three vertices a triangle
+	struct FxLayer { std::vector<FxVertex> Glow, Dust, Flame; };                     // three vertices a triangle
 
 	class Effects
 	{
@@ -30,8 +31,10 @@ namespace Torch
 		Past PathAt(float SecondsAgo) const;
 		void Ribbon(std::vector<FxVertex>& O, const Vec3& Eye, const std::vector<Vec3>& P, const std::vector<float>& Width, const std::vector<float>& Bright, const Colour& C) const;
 		void Arc(std::vector<FxVertex>& O, const Vec3& Eye, const Vec3& A, const Vec3& B, float Wild, float Width, float Bright, const Colour& C, uint32_t Seed) const;
-		void Fire(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Y, const Vec3& At, float Size, float Bright, float Seed) const;
-		static void Sprite(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Y, const Vec3& P, float Size, const Colour& C);
+		void Tongue(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Foot, const Vec3& Tip, float Wide, float Bright, int Seed, const Colour& C = Colour(1.f, 1.f, 1.f)) const;
+		void Fire(FxLayer& O, const Vec3& X, const Vec3& Y, const Vec3& At, float Size, float Bright, float Seed) const;
+		static void Sprite(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Y, const Vec3& P, float Size, const Colour& C, int Seed = 0);
+		void Life(const Game& G, FxLayer& O, const Vec3& X, const Vec3& Y, const Colour& Lit) const;
 		void Lane(const Game& G, std::vector<FxVertex>& O, float From, float To, float X, float Wide, const Colour& C) const;
 
 		std::vector<Past> Path; std::vector<Bit> Bits; std::vector<Streak> Streaks; std::vector<Ring> Rings;
