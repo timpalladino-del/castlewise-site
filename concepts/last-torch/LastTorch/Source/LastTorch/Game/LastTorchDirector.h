@@ -133,5 +133,5 @@ private:
 	bool bFilmLearns = false;                                                 // -TorchLearn: from the first page through the lesson, with real key presses
 	float FilmTime = 0.f, FilmFrom = 0.f;
 	bool bTimed = false; TArray<float> Times;                                 // -TorchTimed: play in real time, save no pictures, and say how long the frames took
-	int32 FilmHold = 0, FilmFrames = 0, FilmFrame = 0;
+	int32 FilmStuck = 0, FilmHold = 0, FilmFrames = 0, FilmFrame = 0;
 };

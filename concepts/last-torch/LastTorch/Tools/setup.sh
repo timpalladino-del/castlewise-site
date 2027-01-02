@@ -12,6 +12,7 @@ project="$here/LastTorch.uproject"
 case "$(uname)" in Darwin) platform=Mac; editor="$ue/Engine/Binaries/Mac/UnrealEditor-Cmd"; build="$ue/Engine/Build/BatchFiles/Mac/Build.sh";; *) platform=Linux; editor="$ue/Engine/Binaries/Linux/UnrealEditor-Cmd"; build="$ue/Engine/Build/BatchFiles/Linux/Build.sh";; esac
 [ -x "$build" ] || { echo "Unreal not found at $ue. Set UE_ROOT to your engine folder." >&2; exit 2; }
 mkdir -p "$here/Saved/Logs"
+[ "$(uname)" = Darwin ] && { caffeinate -u -t 2; caffeinate -di -w $$ & } 2>/dev/null      # a sleeping screen draws nothing, so keep it awake for as long as this runs
 
 # NO_BUILD=1 or NO_ART=1 skips a step that has not changed.
 if [ -z "${NO_BUILD:-}" ]; then

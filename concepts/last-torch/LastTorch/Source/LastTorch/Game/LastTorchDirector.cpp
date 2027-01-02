@@ -297,7 +297,8 @@ void ALastTorchDirector::Tick(float DeltaSeconds)
 /// Plays by itself at a fixed 30 frames a second, however long each takes to draw, and saves every frame or only the chosen moments.
 void ALastTorchDirector::TickFilm()
 {
-	if (FilmHold > 0) { FilmHold--; return; }                               // time for shaders and textures to arrive
+	if (FScreenshotRequest::IsScreenshotRequested() && ++FilmStuck < 6000) { FPlatformProcess::Sleep(.01f); return; }      // the last picture has not been drawn yet: the screen may be asleep
+	FilmStuck = 0; if (FilmHold > 0) { FilmHold--; return; }                               // time for shaders and textures to arrive
 	if (bTimed)
 	{
 		const float Dt = GetWorld()->GetDeltaSeconds(); if (Game.Now == Torch::State::Title) Game.Journey(false); if (FilmFrame++ > 30) Times.Add(Dt); Step(FMath::Min(Dt, .1f)); if (FilmTime - FilmFrom < static_cast<float>(FilmFrames) / 30.f) return;
