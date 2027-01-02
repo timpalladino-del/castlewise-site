@@ -213,12 +213,12 @@ namespace Torch
 	void Effects::Bolt(FxLayer& Out, const Vec3& Eye, const Vec3& X, const Vec3& Y, const Strike& S) const
 	{
 		std::vector<FxVertex>& O = Out.Glow;
-		const float T = S.Age, K = T / S.Life, Pulse = std::max(std::exp(-T * 11.f), std::max(T > .11f ? .80f * std::exp(-(T - .11f) * 12.f) : 0.f, T > .24f ? .55f * std::exp(-(T - .24f) * 8.f) : 0.f)), Left = .30f * (1.f - K) * (1.f - K), Big = S.Big; constexpr int N = 22;
+		const float T = S.Age, K = T / S.Life, Pulse = std::max(std::min(1.f, 1.9f * std::exp(-T * 9.f)), std::max(T > .11f ? .80f * std::exp(-(T - .11f) * 12.f) : 0.f, T > .24f ? .55f * std::exp(-(T - .24f) * 8.f) : 0.f)), Left = .30f * (1.f - K) * (1.f - K), Big = S.Big; constexpr int N = 34;
 		auto H = [&S](uint32_t n) { return Hash(S.Seed + n) - .5f; }; std::vector<Vec3> P; const Vec3 Along = S.To - S.From; const float Long = Along.Length();
-		for (int i = 0; i <= N; ++i) { const float q = static_cast<float>(i) / N, E = std::min(1.f, 5.f * (1.f - q)) * std::min(1.f, 6.f * q + .2f); const uint32_t n = static_cast<uint32_t>(i) * 3u; P.push_back(S.From + Along * q + (X * (H(n) + .8f * H(900u + n / 12u * 12u)) + Y * (.35f * H(n + 1u))) * (Long * .075f * E)); }
+		for (int i = 0; i <= N; ++i) { const float q = static_cast<float>(i) / N, E = std::min(1.f, 5.f * (1.f - q)) * std::min(1.f, 6.f * q + .2f); const uint32_t n = static_cast<uint32_t>(i) * 3u; P.push_back(S.From + Along * q + (X * (.75f * H(n) + 1.5f * H(900u + n / 9u * 9u)) + Y * (.35f * H(n + 1u))) * (Long * .075f * E)); }
 		auto Draw = [&](const std::vector<Vec3>& Q, float Wide, float Power)
 		{	// light in the air round it, its colour, and a white core
-			const struct { float W, A; Colour C; } Coat[4] = { { 5.2f, .10f, S.C }, { 1.7f, .30f, S.C }, { .62f, .95f, Lerp(S.C, White, .35f) }, { .30f, 1.f, White } };
+			const struct { float W, A; Colour C; } Coat[4] = { { 5.2f, .12f, S.C }, { 1.7f, .42f, S.C }, { .80f, 1.f, Lerp(S.C, White, .35f) }, { .48f, 1.f, White } };
 			for (int c = 0; c < 4; ++c) { std::vector<float> W, B; for (size_t i = 0; i < Q.size(); ++i) { const float q = static_cast<float>(i) / static_cast<float>(Q.size() - 1); W.push_back(Wide * Coat[c].W * (1.f - .45f * q)); B.push_back(Power * Coat[c].A * std::min(1.f, 6.f * q + .25f)); } Ribbon(O, Eye, Q, W, B, Coat[c].C); }
 			std::vector<float> W, B; for (size_t i = 0; i < Q.size(); ++i) { W.push_back(Wide * .5f); B.push_back(Left * Power / std::max(.05f, Pulse)); } Ribbon(O, Eye, Q, W, B, Violet);
 		};
