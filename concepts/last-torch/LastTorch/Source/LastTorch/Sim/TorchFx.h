@@ -37,7 +37,7 @@ namespace Torch
 		Past PathAt(float SecondsAgo) const;
 		void Ribbon(std::vector<FxVertex>& O, const Vec3& Eye, const std::vector<Vec3>& P, const std::vector<float>& Width, const std::vector<float>& Bright, const Colour& C) const;
 		void Arc(std::vector<FxVertex>& O, const Vec3& Eye, const Vec3& A, const Vec3& B, float Wild, float Width, float Bright, const Colour& C, uint32_t Seed) const;
-		void Bolt(std::vector<FxVertex>& O, const Vec3& Eye, const Vec3& X, const Vec3& Y, const Strike& S) const;
+		void Bolt(FxLayer& Out, const Vec3& Eye, const Vec3& X, const Vec3& Y, const Strike& S) const;
 		void Shrines(const Game& G, FxLayer& O, const Vec3& X, const Vec3& Y, const Vec3& Eye) const;
 		void Tongue(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Foot, const Vec3& Tip, float Wide, float Bright, int Seed, const Colour& C = Colour(1.f, 1.f, 1.f)) const;
 		void Fire(FxLayer& O, const Vec3& X, const Vec3& Y, const Vec3& At, float Size, float Bright, float Seed) const;

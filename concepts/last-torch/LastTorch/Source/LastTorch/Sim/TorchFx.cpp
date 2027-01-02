@@ -210,8 +210,9 @@ namespace Torch
 	}
 
 	/// Lightning: one crooked trunk with branches that fork again. It strikes three times down the same path, each time a little weaker, and what is left of the path glows violet.
-	void Effects::Bolt(std::vector<FxVertex>& O, const Vec3& Eye, const Vec3& X, const Vec3& Y, const Strike& S) const
+	void Effects::Bolt(FxLayer& Out, const Vec3& Eye, const Vec3& X, const Vec3& Y, const Strike& S) const
 	{
+		std::vector<FxVertex>& O = Out.Glow;
 		const float T = S.Age, K = T / S.Life, Pulse = std::max(std::exp(-T * 11.f), std::max(T > .11f ? .80f * std::exp(-(T - .11f) * 12.f) : 0.f, T > .24f ? .55f * std::exp(-(T - .24f) * 8.f) : 0.f)), Left = .30f * (1.f - K) * (1.f - K), Big = S.Big; constexpr int N = 22;
 		auto H = [&S](uint32_t n) { return Hash(S.Seed + n) - .5f; }; std::vector<Vec3> P; const Vec3 Along = S.To - S.From; const float Long = Along.Length();
 		for (int i = 0; i <= N; ++i) { const float q = static_cast<float>(i) / N, E = std::min(1.f, 5.f * (1.f - q)) * std::min(1.f, 6.f * q + .2f); const uint32_t n = static_cast<uint32_t>(i) * 3u; P.push_back(S.From + Along * q + (X * (H(n) + .8f * H(900u + n / 12u * 12u)) + Y * (.35f * H(n + 1u))) * (Long * .075f * E)); }
@@ -221,12 +222,14 @@ namespace Torch
 			for (int c = 0; c < 4; ++c) { std::vector<float> W, B; for (size_t i = 0; i < Q.size(); ++i) { const float q = static_cast<float>(i) / static_cast<float>(Q.size() - 1); W.push_back(Wide * Coat[c].W * (1.f - .45f * q)); B.push_back(Power * Coat[c].A * std::min(1.f, 6.f * q + .25f)); } Ribbon(O, Eye, Q, W, B, Coat[c].C); }
 			std::vector<float> W, B; for (size_t i = 0; i < Q.size(); ++i) { W.push_back(Wide * .5f); B.push_back(Left * Power / std::max(.05f, Pulse)); } Ribbon(O, Eye, Q, W, B, Violet);
 		};
-		const float Power = std::max(.05f, Pulse) * (S.bFar ? .85f : 1.f); Draw(P, .42f * Big, Power);
+		const float Power = std::max(.05f, Pulse) * (S.bFar ? .85f : 1.f);
+		{ std::vector<float> W, B; for (size_t i = 0; i < P.size(); ++i) { const float q = static_cast<float>(i) / static_cast<float>(N); W.push_back(3.4f * Big * (1.f - .5f * q)); B.push_back(std::min(.62f, 1.3f * Pulse) * std::min(1.f, 5.f * q) * std::min(1.f, 4.f * (1.f - q) + .2f)); } Ribbon(Out.Dust, Eye, P, W, B, Colour(.07f, .06f, .20f)); Sprite(Out.Dust, X, Y, S.From, 20.f * Big, Colour(.10f, .09f, .22f, .5f * std::min(1.f, 2.f * Pulse))); }      // the air goes dark round it: light only shows against the dark
+		Draw(P, .62f * Big, Power);
 		for (uint32_t b = 0; b < 6u; ++b)
 		{
 			const size_t At = 3 + static_cast<size_t>(Hash(S.Seed + 300u + b) * static_cast<float>(N - 8)); const float Side = b % 2u ? 1.f : -1.f, Len = Long * (.13f + .16f * Hash(S.Seed + 320u + b)); std::vector<Vec3> Q; const Vec3 Way = Unit(Unit(Along) * .75f + X * (Side * (.5f + .5f * Hash(S.Seed + 340u + b))));
-			for (int i = 0; i <= 7; ++i) { const uint32_t n = 400u + b * 40u + static_cast<uint32_t>(i) * 2u; Q.push_back(P[At] + Way * (Len * static_cast<float>(i) / 7.f) + (X * H(n) + Y * H(n + 1u)) * (i ? Len * .16f : 0.f)); } Draw(Q, .17f * Big, Power * .62f);
-			std::vector<Vec3> R; const Vec3 Off = Unit(Unit(Along) + X * (-Side * .7f)); for (int i = 0; i <= 4; ++i) { const uint32_t n = 700u + b * 20u + static_cast<uint32_t>(i) * 2u; R.push_back(Q[3] + Off * (Len * .45f * static_cast<float>(i) / 4.f) + (X * H(n) + Y * H(n + 1u)) * (i ? Len * .09f : 0.f)); } Draw(R, .09f * Big, Power * .42f);
+			for (int i = 0; i <= 7; ++i) { const uint32_t n = 400u + b * 40u + static_cast<uint32_t>(i) * 2u; Q.push_back(P[At] + Way * (Len * static_cast<float>(i) / 7.f) + (X * H(n) + Y * H(n + 1u)) * (i ? Len * .16f : 0.f)); } Draw(Q, .27f * Big, Power * .75f);
+			std::vector<Vec3> R; const Vec3 Off = Unit(Unit(Along) + X * (-Side * .7f)); for (int i = 0; i <= 4; ++i) { const uint32_t n = 700u + b * 20u + static_cast<uint32_t>(i) * 2u; R.push_back(Q[3] + Off * (Len * .45f * static_cast<float>(i) / 4.f) + (X * H(n) + Y * H(n + 1u)) * (i ? Len * .09f : 0.f)); } Draw(R, .15f * Big, Power * .55f);
 		}
 		Sprite(O, X, Y, S.From, 16.f * Big, S.C.WithAlpha(.42f * Pulse));                                // the cloud it came out of
 		if (S.bFar) { Sprite(O, X, Y, S.To + Up * 14.f, 30.f, S.C.WithAlpha(.22f * Pulse)); return; }
@@ -410,7 +413,7 @@ namespace Torch
 			if (B.Stretch > 0.f) { const Vec3 Tail = B.P - B.V * B.Stretch; Ribbon(Out.Glow, Eye, { Tail, Lerp(Tail, B.P, .6f), B.P }, { B.Size * .15f, B.Size * .6f, B.Size * .4f }, { 0.f, C.a, C.a }, C); }
 			else Sprite(B.bGlow ? Out.Glow : Out.Dust, X, Y, B.P, std::max(.01f, B.Size + B.Grow * std::sqrt(K)), B.bGlow ? C : Mul(C.WithAlpha(std::min(1.f, C.a * 1.9f)), Lit), B.bGlow ? 0 : 1 + static_cast<int>(static_cast<uint32_t>(B.Life * 9973.f) % 7u));
 		}
-		for (const Strike& S : Strikes) Bolt(Out.Glow, Eye, X, Y, S);
+		for (const Strike& S : Strikes) Bolt(Out, Eye, X, Y, S);
 		Shrines(G, Out, X, Y, Eye);
 		for (const Item& I : G.Items) if (I.Rolled > 0.f && !I.bBroken && !I.bPassed && I.S > G.S + 1.f) { const float K = Clamp01(1.f - (I.S - G.S) / 62.f); Lane(G, Out.Glow, std::max(G.S + 1.f, I.S - 30.f), I.S - .9f, I.X, 1.05f, Lerp(Orange, Red, K).WithAlpha((.30f + .30f * K) * (.75f + .25f * std::sin(Clock * 14.f)))); }      // stay out of its way
 		Gods(G, Out, X, Y, Lit);

@@ -205,7 +205,7 @@ def step_falls():
 def step_sea():
     rng = np.random.default_rng(9); piers = np.array([p[[0, 2]] for k in ('Ocean', 'Causeway') for p in C[k]['pos'][::7]]); pt = cKDTree(piers)
     def want(x, z): h, u, d, i = land(x, z); return np.where((h > -11) & (d < 260), 4.5, np.where(d < 70, 7., np.where(h > -12, 12., 45.)))
-    q = np.concatenate([scatter(want, (-520, 760, -300, END[2] + 390), (4.5, 7., 12., 45.), rng), np.array([(-300 + r * math.cos(a), 2500 + r * math.sin(a)) for r in (3100, 3600, 4300, 5400, 7200, 10500) for a in np.arange(0, 6.28, .1)])]); h = land(q[:, 0], q[:, 1])[0]; T = Delaunay(q).simplices; keep = h[T].min(1) < 2.5; T = T[keep]
+    q = np.concatenate([scatter(want, (-520, 760, -300, END[2] + 390), (4.5, 7., 12., 45.), rng), np.array([(-300 + r * math.cos(a), 2500 + r * math.sin(a)) for r in (3100, 3600, 4300, 5400, 7200, 10500) for a in np.arange(0, 6.28, .1)])]); h = land(q[:, 0], q[:, 1])[0]; T = Delaunay(q).simplices; keep = h[T].min(1) < 2.5; T = T[keep]; u_, T = np.unique(T, return_inverse=True); T = T.reshape(-1, 3); q, h = q[u_], h[u_]      # corners that no triangle uses would only confuse the import
     a, b, c = q[T[:, 0]], q[T[:, 1]], q[T[:, 2]]; f = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) > 0; T[f] = T[f][:, ::-1]; dp = pt.query(q)[0]; foam = np.maximum(sm(-4.5, -.4, h), .55 * sm(6.5, 3.5, dp)); m = Mesh(); m.add(np.c_[q[:, 0], np.zeros(len(q)), q[:, 1]], T, 'Sea', np.c_[foam, np.maximum(sm(-13, -3, h), .5 * sm(22, 6, dp)), np.ones(len(q))], q / 9, (0, 1, 0)); export('SM_Sea', m)
 
 TINT = {'Cliffs': (1, 1, 1), 'Ocean': (.86, 1, 1), 'Underworld': (.66, .64, .80), 'Causeway': (.86, .90, .96), 'Harbour': (1.02, .96, .90)}
