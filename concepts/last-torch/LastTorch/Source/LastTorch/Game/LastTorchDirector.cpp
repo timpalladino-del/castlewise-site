@@ -33,7 +33,7 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogLastTorch, Log, All);
 
-static const TCHAR* const RoadNames[] = { TEXT("Cliffs"), TEXT("Ocean"), TEXT("Underworld"), TEXT("Causeway") };
+static const TCHAR* const RoadNames[] = { TEXT("Cliffs"), TEXT("Ocean"), TEXT("Underworld"), TEXT("Causeway"), TEXT("Harbour") };
 
 static FString MeshFor(const Torch::Item& I)
 {
@@ -115,7 +115,7 @@ UStaticMeshComponent* ALastTorchDirector::NewMesh(const FString& Name)
 	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 	C->SetMobility(EComponentMobility::Movable); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetGenerateOverlapEvents(false); C->bReceivesDecals = false;
 	C->SetStaticMesh(Mesh(Name));
-	C->SetCastShadow(Name != TEXT("SM_Sky") && Name != TEXT("SM_Sea") && Name != TEXT("SM_Mountains") && Name != TEXT("SM_Falls") && !Name.StartsWith(TEXT("SM_Bolt")));
+	C->SetCastShadow(Name != TEXT("SM_Sky") && Name != TEXT("SM_Sea") && Name != TEXT("SM_Sea_Harbour") && Name != TEXT("SM_Mountains") && Name != TEXT("SM_Falls") && !Name.StartsWith(TEXT("SM_Bolt")));
 	C->SetupAttachment(RootComponent); C->RegisterComponent(); Dress(C);
 	return C;
 }
@@ -175,6 +175,7 @@ void ALastTorchDirector::BeginPlay()
 	Hero = NewFigure(TEXT("SK_Hero"), Torch::JointName.data(), static_cast<int32>(Torch::JointCount), 2.f);
 	Griffin = NewFigure(TEXT("SK_Griffin"), Torch::GriffinJointName.data(), static_cast<int32>(Torch::GriffinJoints), 2.f);
 	for (int32 i = 0; i < 3; ++i) { Hydra.Add(NewFigure(TEXT("SK_Hydra"), Torch::HydraJointName.data(), static_cast<int32>(Torch::HydraJoints), 4.f)); Dolphins.Add(NewMesh(TEXT("SM_Dolphin"))); Dolphins[i]->SetVisibility(false); }
+	Talos = NewFigure(TEXT("SK_Talos"), Torch::GiantNames.data(), static_cast<int32>(Torch::GiantJoints), 3.f); Talos->SetVisibility(false);
 	TorchMesh = NewMesh(TEXT("SM_Torch"));
 	for (const char* Id : Torch::EffectIds) for (int32 i = 0; i < Torch::TakesOf(Id); ++i) Sound(FString(Id) + (i ? FString::FromInt(i) : FString()));
 	for (const Torch::VoiceLine& V : Torch::Voices()) Sound(V.Id);
@@ -186,10 +187,11 @@ void ALastTorchDirector::BeginPlay()
 		FString Way; FParse::Value(Line, TEXT("TorchRoad="), Way); FParse::Value(Line, TEXT("TorchFrom="), FilmFrom);
 		FilmFolder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("TorchFilm")); FParse::Value(Line, TEXT("TorchOut="), FilmFolder);
 		TArray<FString> Parts; Names.ParseIntoArray(Parts, TEXT("+")); for (const FString& P : Parts) Shots.Add(FCString::Atof(*P));
+		bFilmNight = Way == TEXT("harbour");
 		Pilot = MakeUnique<Torch::AutoPilot>(Way == TEXT("underworld") ? Torch::Road::Underworld : Torch::Road::Ocean); FilmFrames = FMath::RoundToInt(FilmSeconds * 30.f); FilmHold = 120;
 		bTimed = FParse::Param(Line, TEXT("TorchTimed")); bFilmLearns = FParse::Param(Line, TEXT("TorchLearn")); FParse::Value(Line, TEXT("TorchPage="), FilmPage);
 		if (bFilmLearns) Pilot->Press = [this](Torch::Swipe S) { TapKey(S == Torch::Swipe::Left ? EKeys::Left : S == Torch::Swipe::Right ? EKeys::Right : S == Torch::Swipe::Up ? EKeys::Up : EKeys::Down); };
-		if (FilmFrom > 0.f) { Game.Journey(bFilmLearns); const auto Keyed = Pilot->Press; Pilot->Press = nullptr; while (FilmTime < FilmFrom) Step(1.f / 60.f); Pilot->Press = Keyed; SoundLog.Reset(); Logged.fill(-1.f); }
+		if (FilmFrom > 0.f) { FilmStarts(bFilmLearns); const auto Keyed = Pilot->Press; Pilot->Press = nullptr; while (FilmTime < FilmFrom) Step(1.f / 60.f); Pilot->Press = Keyed; SoundLog.Reset(); Logged.fill(-1.f); }
 	}
 
 	Pages.bKeys = Pages.bDesktop = PLATFORM_DESKTOP != 0; if (FParse::Param(Line, TEXT("TorchTouch"))) Pages.bKeys = Pages.bDesktop = false;
@@ -262,7 +264,7 @@ void ALastTorchDirector::Step(float Seconds)
 	TickTracks(Seconds);
 
 	// dolphins race her along the sea road
-	const bool bSea = Game.bChosen && Game.Branch == Torch::Road::Ocean && Game.S > 455.f && Game.S < 690.f && Game.Now == Torch::State::Running;
+	const bool bSea = Game.bChosen && Game.Branch == Torch::Road::Ocean && Game.S > 455.f && Game.S < 690.f && Game.Id != Torch::LevelNight && Game.Now == Torch::State::Running;
 	for (int32 i = 0; i < 3; ++i)
 	{
 		FLeap& L = Leaps[i]; constexpr float Takes = 1.25f;
@@ -297,13 +299,16 @@ void ALastTorchDirector::Tick(float DeltaSeconds)
 	ShowAll();
 }
 
+/// -TorchRoad=harbour goes straight to the long night; the other roads begin on the mountain.
+void ALastTorchDirector::FilmStarts(bool bLearn) { if (bFilmNight) Game.Begin(Torch::LevelNight, bLearn); else Game.Journey(bLearn); }
+
 /// Plays by itself at a fixed 30 frames a second, however long each takes to draw, and saves every frame or only the chosen moments.
 void ALastTorchDirector::TickFilm()
 {
 	if (FilmHold > 0) { FilmHold--; return; }                               // time for shaders and textures to arrive
 	if (bTimed)
 	{
-		const float Dt = GetWorld()->GetDeltaSeconds(); if (Game.Now == Torch::State::Title) Game.Journey(false); if (FilmFrame++ > 30) Times.Add(Dt); Step(FMath::Min(Dt, .1f)); if (FilmTime - FilmFrom < static_cast<float>(FilmFrames) / 30.f) return;
+		const float Dt = GetWorld()->GetDeltaSeconds(); if (Game.Now == Torch::State::Title) FilmStarts(false); if (FilmFrame++ > 30) Times.Add(Dt); Step(FMath::Min(Dt, .1f)); if (FilmTime - FilmFrom < static_cast<float>(FilmFrames) / 30.f) return;
 		Times.Sort(); float All = 0.f; for (float T : Times) All += T; const int32 N = Times.Num();
 		UE_LOG(LogLastTorch, Display, TEXT("Timed: %d frames, %.1f a second, middle %.1f ms, slowest in a hundred %.1f ms, slowest %.1f ms"), N, static_cast<float>(N) / All, Times[N / 2] * 1000.f, Times[N * 99 / 100] * 1000.f, Times.Last() * 1000.f); FPlatformMisc::RequestExit(false); FilmHold = MAX_int32; return;
 	}
@@ -316,7 +321,7 @@ void ALastTorchDirector::TickFilm()
 	if (bStills)
 	{
 		// the last seconds before each picture are drawn as usual so that everything in it has arrived
-		if (Game.Now == Torch::State::Title && Shots[FilmFrame] > 0.f && FilmTime <= 0.f) Game.Journey(false);
+		if (Game.Now == Torch::State::Title && Shots[FilmFrame] > 0.f && FilmTime <= 0.f) FilmStarts(false);
 		while (FilmTime < Shots[FilmFrame] - .2f) Step(1.f / 60.f);
 		if (FilmTime < Shots[FilmFrame]) { Step(1.f / 60.f); return; }
 		if (!FilmPage.IsEmpty())
@@ -330,7 +335,7 @@ void ALastTorchDirector::TickFilm()
 		FScreenshotRequest::RequestScreenshot(FilmFolder / FString::Printf(TEXT("shot%06.2f.png"), Shots[FilmFrame]), true, false); FilmFrame++; FilmHold = 3; return;
 	}
 	if (bFilmLearns && FilmFrom <= 0.f) { for (int32 At : { 90, 90 + 630, 90 + 630 + 135, 90 + 630 + 135 + 120 }) if (FilmFrame == At) TapKey(EKeys::Enter); }      // title, story, "first time?", moves, and off she goes
-	else if (FilmFrom <= 0.f && FilmFrame == 75) Game.Journey(false);       // two and a half seconds of the title page first
+	else if (FilmFrom <= 0.f && FilmFrame == 75) FilmStarts(false);       // two and a half seconds of the title page first
 	if (FilmFrom <= 0.f && !bFilmLearns && FilmFrame < 75) { for (int32 i = 0; i < 2; ++i) TickPages(1.f / 60.f); }
 	else for (int32 i = 0; i < 2; ++i) Step(1.f / 60.f);
 	FScreenshotRequest::RequestScreenshot(FilmFolder / FString::Printf(TEXT("%05d.png"), FilmFrame++), true, false);
@@ -412,10 +417,10 @@ void ALastTorchDirector::ShowView()
 	const FVector Light = TorchToUnrealDirection(M.SunTo); FLinearColor Day = TorchToLinear(M.Sun) * M.SunPower, Soft = TorchToLinear(M.Ambient) * M.AmbientPower;
 	for (const TPair<FName, TObjectPtr<UMaterialInstanceDynamic>>& P : Materials)
 		if (UMaterialInstanceDynamic* D = P.Value) D->SetVectorParameterValue(TEXT("Reach"), Reach);
-	for (const TCHAR* N : { TEXT("M_Sky"), TEXT("M_Sea"), TEXT("M_Far"), TEXT("M_Falls"), TEXT("M_Leaf"), TEXT("MI_Hero"), TEXT("MI_Griffin"), TEXT("MI_Hydra") })
+	for (const TCHAR* N : { TEXT("M_Sky"), TEXT("M_Sea"), TEXT("M_Far"), TEXT("M_Falls"), TEXT("M_Leaf"), TEXT("MI_Hero"), TEXT("MI_Griffin"), TEXT("MI_Hydra"), TEXT("MI_Talos") })
 		if (UMaterialInstanceDynamic* D = Material(N))
 		{
-			D->SetScalarParameterValue(TEXT("Storm"), M.Storm); D->SetVectorParameterValue(TEXT("SkyTint"), FLinearColor(M.SkyTint.r, M.SkyTint.g, M.SkyTint.b)); D->SetVectorParameterValue(TEXT("Haze"), TorchToLinear(M.Haze));
+			D->SetScalarParameterValue(TEXT("Storm"), M.Storm); D->SetScalarParameterValue(TEXT("Stars"), M.bStars ? 1.f - Game.Dawn : 0.f); D->SetVectorParameterValue(TEXT("SkyTint"), FLinearColor(M.SkyTint.r, M.SkyTint.g, M.SkyTint.b)); D->SetVectorParameterValue(TEXT("Haze"), TorchToLinear(M.Haze));
 			D->SetVectorParameterValue(TEXT("SunTo"), FLinearColor(static_cast<float>(Light.X), static_cast<float>(Light.Y), static_cast<float>(Light.Z))); D->SetVectorParameterValue(TEXT("SunColour"), Day); D->SetVectorParameterValue(TEXT("Soft"), Soft);
 			D->SetVectorParameterValue(TEXT("Deep"), TorchToLinear(M.Sea)); D->SetVectorParameterValue(TEXT("Shallow"), TorchToLinear(M.SeaShallow));
 		}
@@ -423,6 +428,7 @@ void ALastTorchDirector::ShowView()
 	const FVector Front = TorchToUnrealDirection(Game.Hero().Frame.Ahead); const float Gust = FMath::Clamp(1.6f + Game.Speed() * .30f, 1.6f, 8.5f);
 	for (const TCHAR* N : { TEXT("MI_Hero"), TEXT("MI_Griffin") }) if (UMaterialInstanceDynamic* D = Material(N)) D->SetVectorParameterValue(TEXT("Wind"), FLinearColor(static_cast<float>(-Front.X) * Gust, static_cast<float>(-Front.Y) * Gust, Gust * .05f));
 	if (UMaterialInstanceDynamic* D = Material(TEXT("MI_Hero"))) D->SetScalarParameterValue(TEXT("Charge"), Game.Dash * (1.f - .8f * Game.Surf));
+	if (UMaterialInstanceDynamic* D = Material(TEXT("MI_Talos"))) { D->SetScalarParameterValue(TEXT("Heat"), Game.Giant.Heat); D->SetScalarParameterValue(TEXT("Kind"), Game.Giant.Kind_); }
 }
 
 UStaticMeshComponent* ALastTorchDirector::Take(const FString& Name)
@@ -470,7 +476,7 @@ void ALastTorchDirector::ShowItems()
 		V->Meshes[0]->SetRelativeTransform(FTransform(Turn, TorchToUnreal(Here.Local(I.X, I.Y + Lift)), FVector(Size)));
 	}
 	for (int32 i = 0; i < 2; ++i) if (RoadEnds[i]) RoadEnds[i]->SetVisibility(!Game.bChosen || Game.Branch == (i ? Torch::Road::Underworld : Torch::Road::Ocean));      // where the roads grow together, only hers is there
-	TArray<TPair<float, FVector>, TInlineAllocator<8>> Lit; const float Blaze = FMath::Min(1.f, Game.Dawn * 8.f); if (Blaze > 0.f) Lit.Add({ 3.f * Blaze, TorchToUnreal(Game.World(0.f, 9.2f, Torch::Course::BeaconAt)) });
+	TArray<TPair<float, FVector>, TInlineAllocator<8>> Lit; const float Blaze = FMath::Min(1.f, Game.Dawn * 8.f); if (Blaze > 0.f) Lit.Add({ 3.f * Blaze, TorchToUnreal(Game.Bowl() + Torch::Vec3(0.f, 1.9f, 0.f)) });
 	for (int32 k = 0; k < static_cast<int32>(Game.Braziers.size()); ++k)
 	{
 		const Torch::Brazier& B = Game.Braziers[static_cast<size_t>(k)]; const float Ahead = B.S - Game.S;
@@ -502,8 +508,10 @@ void ALastTorchDirector::ShowFigures()
 	for (int32 i = 0; i < Hydra.Num(); ++i)
 	{
 		const Torch::HydraHead& D = Game.Boss.Heads[static_cast<size_t>(i)];
-		if (D.bShown) Hydra[i]->Show(D.At[6], D.Turn.data(), D.At.data(), D.Size.data()); else if (Hydra[i]->IsVisible()) Hydra[i]->SetVisibility(false);
+		if (D.bShown && Game.Id != Torch::LevelNight) Hydra[i]->Show(D.At[6], D.Turn.data(), D.At.data(), D.Size.data()); else if (Hydra[i]->IsVisible()) Hydra[i]->SetVisibility(false);
 	}
+	const Torch::Talos& Giant = Game.Giant; const bool bGiant = Giant.bShown && Game.Id == Torch::LevelNight;
+	if (bGiant) Talos->Show(Giant.At[Torch::GHips], Giant.Turn.data(), Giant.At.data()); else if (Talos->IsVisible()) Talos->SetVisibility(false);
 }
 
 void ALastTorchDirector::ShowDolphins()

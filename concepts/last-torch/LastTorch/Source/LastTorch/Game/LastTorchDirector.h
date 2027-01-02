@@ -89,6 +89,7 @@ private:
 	void Asked(const char* What);                                             // the pages want something only the host can do
 	FString KeptAt() const;
 	void FitWindow();
+	void FilmStarts(bool bLearn);
 	void TapKey(const FKey& Key);                                             // goes through the whole input system, like a real key
 
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
@@ -104,6 +105,7 @@ private:
 	UPROPERTY() TObjectPtr<UTorchFigure> Hero;
 	UPROPERTY() TObjectPtr<UTorchFigure> Griffin;
 	UPROPERTY() TArray<TObjectPtr<UTorchFigure>> Hydra;
+	UPROPERTY() TObjectPtr<UTorchFigure> Talos;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Dolphins;
 	UPROPERTY() TMap<FName, TObjectPtr<UStaticMesh>> Meshes;
 	UPROPERTY() TMap<FName, TObjectPtr<UMaterialInstanceDynamic>> Materials;
@@ -126,6 +128,7 @@ private:
 	Torch::Levels Loud{}, Logged{}; float VoiceLeft = 0.f; TMap<FName, int32> LastTake;
 
 	TUniquePtr<Torch::AutoPilot> Pilot;                                       // -TorchFilm=<seconds>: play itself and save every frame at 30 a second
+	bool bFilmNight = false;                                                  // -TorchRoad=harbour
 	TArray<float> Shots;                                                      // -TorchShots=1.5+7+14: play itself and save these moments only
 	FString FilmFolder, SoundLog, FilmPage;
 	TArray<FString> Keys; float KeyIn = 2.5f;                                 // -TorchKeys=Down+Right+Enter: a key every second and a half, to try the real game out
