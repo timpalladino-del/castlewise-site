@@ -305,7 +305,8 @@ namespace Torch
 		for (const Strike& S : Strikes)
 		{	// the bolt itself, twice over, then the light it leaves
 			const float K = S.Age / S.Life, B = (1.f - K) * (.6f + .4f * std::sin(S.Age * 90.f)); Arc(Out.Glow, Eye, S.From, S.To, 2.2f, .55f * (1.f - .6f * K), B, S.C, S.Seed); Arc(Out.Glow, Eye, Lerp(S.From, S.To, .45f) + X * 4.f, S.To, 1.6f, .25f, B * .8f, White, S.Seed + 77u);
-			Sprite(Out.Glow, X, Y, S.To + Up * .6f, 3.4f * (1.f - .4f * K), S.C.WithAlpha(.75f * (1.f - K))); Sprite(Out.Glow, X, Y, S.To + Up * 6.f, 13.f, S.C.WithAlpha(.22f * (1.f - K)));
+			Sprite(Out.Glow, X, Y, S.To + Up * 1.9f, 1.8f, S.C.WithAlpha(.70f * (1.f - K))); Sprite(Out.Glow, X, Y, S.To + Up * 8.5f, 8.f, S.C.WithAlpha(.13f * (1.f - K)));
+			Sprite(Out.Glow, Vec3(1.f, 0.f, 0.f), Vec3(0.f, 0.f, 1.f), S.To + Up * .10f, 5.5f * (.6f + .4f * K), S.C.WithAlpha(.55f * (1.f - K)));      // upright glows end above the ground, which would cut them off in a line; what falls on the road lies on it
 		}
 		Gods(G, Out, X, Y, Lit);
 		Life(G, Out, X, Y, Lit);
@@ -388,7 +389,7 @@ namespace Torch
 		// ---- the shield: a green ring of light round it, one bead for each blow it can still take
 		if (G.Guard > .02f) for (const Prop& T : G.Props()) if (T.Key == 0)
 		{
-			const float Hot = std::max(0.f, 1.f - G.Stoned * 1.8f); Sprite(Out.Glow, X, Y, T.P, 1.1f + 2.2f * Hot, Venom.WithAlpha((.13f + .6f * Hot) * G.Guard));
+			const float Hot = std::max(0.f, 1.f - G.Stoned * 1.8f); Sprite(Out.Glow, X, Y, T.P + Up * (.9f * Hot), 1.1f + .9f * Hot, Venom.WithAlpha((.13f + .6f * Hot) * G.Guard));
 			for (int i = 0; i < G.Stones; ++i) { const float A = Clock * 2.6f + 2.f * Pi * static_cast<float>(i) / 3.f; const Vec3 E = T.P + T.Turn.Rotate(Vec3(std::cos(A) * .60f, std::sin(A) * .60f, .06f)); Sprite(Out.Glow, X, Y, E, .16f, Venom.WithAlpha(.95f * G.Guard)); Sprite(Out.Glow, X, Y, E, .06f, White.WithAlpha(.95f * G.Guard)); }
 		}
 

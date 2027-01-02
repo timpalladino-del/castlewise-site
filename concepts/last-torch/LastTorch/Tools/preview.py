@@ -121,7 +121,7 @@ def frame(path, out, w=540, h=960, samples=24):
     r = []
     for l in L:
         k, a = l[0], l[1:]
-        if k in ('hero', 'griffin'): q = np.array(a, float).reshape(-1, 7); n = k.title(); mesh(n, skin(D[n], q), D[n]['tri'], M[n], D[n]['uv'])
+        if k in ('hero', 'griffin'): big = None if k == 'hero' else float(a.pop(0)); q = np.array(a, float).reshape(-1, 7); n = k.title(); mesh(n, skin(D[n], q, big and [big] * len(q)), D[n]['tri'], M[n], D[n]['uv'])
         elif k == 'hydra': q = np.array(a, float).reshape(-1, 8); mesh('Hydra', skin(D['Hydra'], q, q[:, 7]), D['Hydra']['tri'], M['Hydra'], D['Hydra']['uv'])
         elif k in ('glow', 'dust', 'flame'): fx(k, a[1:], 0) if WORLD else None
         elif WORLD and k in ('torch', 'brazier', 'item'):

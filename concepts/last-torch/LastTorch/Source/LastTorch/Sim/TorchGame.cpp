@@ -322,6 +322,7 @@ namespace Torch
 			}
 			const float Reach = IsDashing() ? 2.9f : 1.25f;
 			if (I.What == Kind::Ember && IsDashing() && Ahead < 9.f && Ahead > -2.f) { I.X += (X.x - I.X) * (1.f - std::exp(-9.f * Dt)); I.Y += (Y + 1.f - I.Y) * (1.f - std::exp(-9.f * Dt)); }
+			else if (I.What == Kind::Ember && PipStage > 0 && Now == State::Running && !IsFlying() && Ahead < 7.f && Ahead > -1.f && std::fabs(Off) > 1.f && std::fabs(Off) < .95f + .42f * static_cast<float>(PipStage)) { const float K = 1.f - std::exp(-(5.f + static_cast<float>(PipStage)) * Dt); I.X += (X.x - I.X) * K; I.Y += (Y + 1.f - I.Y) * K; }      // Pip fetches it
 			if (I.What == Kind::Bolt && Boss.IsOn()) I.X += (X.x - I.X) * (1.f - std::exp(-6.f * Dt));
 			if (Ahead < .9f && Ahead > -2.2f && std::fabs(Off) < Reach + (I.Lanes > 1 ? 2.4f : 0.f) && (I.Lanes > 1 || Boss.IsOn() || std::fabs(Y + 1.f - I.Y) < 1.35f))
 			{
@@ -430,16 +431,17 @@ namespace Torch
 	{
 		const Spot F = Under(); const float Side = (S < 20.f || X.x < -1.f || (!bChosen && Lane < 0)) ? 1.f : -1.f;      // at the start the camera swings round her left
 		if ((Now == State::Title || Now == State::Running) && !Boss.IsOn() && (Chatter -= Dt) <= 0.f) { Chatter = 8.5f + 4.f * std::sin(Clock * 1.3f); if (Clock > 2.f) Say("chirp", Now == State::Title ? .55f : .35f); }
-		Vec3 To = F.Local(X.x + Side * 1.35f + .18f * std::sin(Clock * 1.7f), Y * .8f + 1.30f + .16f * std::sin(Clock * 2.3f), .1f + .8f * Dash);
-		if (Now == State::Title) To = F.Local(-.12f, 1.80f + .10f * std::sin(Clock * 2.3f), -.93f); if (Now == State::Won) To = F.Local(-1.5f, 1.7f + .12f * std::sin(Clock * 2.3f), .2f);
+		Pet.Size = PipSize(PipStage); const float Big = Pet.Size - 1.f;
+		Vec3 To = F.Local(X.x + Side * (1.35f + .9f * Big) + .18f * std::sin(Clock * 1.7f), Y * .8f + 1.30f + .55f * Big + .16f * std::sin(Clock * 2.3f), .1f + .8f * Dash);
+		if (Now == State::Title) To = F.Local(-.12f - .5f * Big, 1.80f + .35f * Big + .10f * std::sin(Clock * 2.3f), -.93f - .5f * Big); if (Now == State::Won) To = F.Local(-1.5f - .6f * Big, 1.7f + .4f * Big + .12f * std::sin(Clock * 2.3f), .2f);
 		if (Boss.IsOn()) { To = F.Local(X.x - 1.9f, Y + 2.5f, .8f); for (const Item& I : Items) if (I.What == Kind::Bolt && !I.bGone && I.S > S) To = World(I.X, I.Y + 1.1f, I.S); }
 		const Vec3 Ride = F.Ahead * (Pace * Going); const float K = 34.f, D = 9.5f; PetV = PetV + ((To - Pet.Pos) * K - (PetV - Ride) * D) * Dt; if (Dt > .5f) { Pet.Pos = To; PetV = Ride; } else Pet.Pos = Pet.Pos + PetV * Dt;
 		if ((Pet.Pos - To).Length() > 30.f) { Pet.Pos = To; PetV = Ride; }
 		const Vec3 V = PetV - Ride; const float Bank = Clamp(-Dot(V, F.Right) * .16f, -.7f, .7f), Nose = Clamp(-PetV.y * .05f - .08f - .25f * Dash, -.6f, .6f), Turned = F.Heading + Clamp(Dot(V, F.Right) * .06f, -.5f, .5f) + (Now == State::Title ? -.45f : 0.f);
 		Pet.Turn = Quat::Axis(Up, Turned) * Quat::Axis(Vec3(1.f, 0.f, 0.f), Nose) * Quat::Axis(Vec3(0.f, 0.f, 1.f), Bank);
-		Pet.Flap += Dt * (Now == State::Title ? 8.f : 11.f + 5.f * Dash + Clamp(PetV.y, 0.f, 4.f)); const float A = .62f * std::sin(Pet.Flap) + .12f, B = .55f * std::sin(Pet.Flap - .9f) - .1f;
+		Pet.Flap += Dt * (1.f - .32f * Big) * (Now == State::Title ? 8.f : 11.f + 5.f * Dash + Clamp(PetV.y, 0.f, 4.f)); const float A = .62f * std::sin(Pet.Flap) + .12f, B = .55f * std::sin(Pet.Flap - .9f) - .1f;
 		const std::array<Vec3, GriffinJoints>& R = GriffinBind(); const Vec3 Z(0.f, 0.f, 1.f); Pet.Bone[0] = Pet.Turn; Pet.At[0] = Pet.Pos;
-		for (size_t s = 0; s < 2; ++s) { const float Sg = s ? 1.f : -1.f; const size_t w = 1 + 2 * s; Pet.Bone[w] = Pet.Turn * Quat::Axis(Z, Sg * A); Pet.At[w] = Pet.Pos + Pet.Turn.Rotate(R[w] - R[0]); Pet.Bone[w + 1] = Pet.Bone[w] * Quat::Axis(Z, Sg * B); Pet.At[w + 1] = Pet.At[w] + Pet.Bone[w].Rotate(R[w + 1] - R[w]); }
+		for (size_t s = 0; s < 2; ++s) { const float Sg = s ? 1.f : -1.f; const size_t w = 1 + 2 * s; Pet.Bone[w] = Pet.Turn * Quat::Axis(Z, Sg * A); Pet.At[w] = Pet.Pos + Pet.Turn.Rotate((R[w] - R[0]) * Pet.Size); Pet.Bone[w + 1] = Pet.Bone[w] * Quat::Axis(Z, Sg * B); Pet.At[w + 1] = Pet.At[w] + Pet.Bone[w].Rotate((R[w + 1] - R[w]) * Pet.Size); }
 	}
 
 	void Game::TickCamera(float Dt, float Real)

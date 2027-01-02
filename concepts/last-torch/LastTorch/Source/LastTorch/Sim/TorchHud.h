@@ -40,7 +40,7 @@ namespace Torch
 	/// What the player has chosen and done. The host keeps it between visits.
 	struct Prefs
 	{
-		int Music = 7, Sound = 8; bool bEasy = false, bHints = true, bLearned = false, bStory = false, bGuide = true; int BestEmbers = 0, BestFlames = 0, Runs = 0, Day = 0, DayBest = 0, Streak = 0;      // bStory: has heard how it begins. bGuide: wants to be shown things
+		int Music = 7, Sound = 8; bool bEasy = false, bHints = true, bLearned = false, bStory = false, bGuide = true; int BestEmbers = 0, BestFlames = 0, Carried = 0, Seen = 0, Runs = 0, Day = 0, DayBest = 0, Streak = 0;      // bStory: has heard how it begins. bGuide: wants to be shown things
 		struct Entry { int Points = 0, Flames = 0; };
 		static constexpr int Places = 10; std::array<std::array<Entry, Places>, LevelCount> Board{};      // the best scores of every level, best first
 		int Best(int L) const { return Board[static_cast<size_t>(L)][0].Points; }
@@ -48,6 +48,14 @@ namespace Torch
 		bool IsOpen(int L) const { return L == LevelTheft || BestFlames > 0 || Best(L) > 0 || (L == LevelHydra ? Best(LevelSea) > 0 || Best(LevelDead) > 0 : Best(LevelTheft) > 0); }
 		/// Today's run: the same road for everyone on the same day, and a count of days in a row.
 		int DailyLevel(int Today) const { const int L = Today % 3; return IsOpen(L) ? L : LevelTheft; }
+		/// The village at home: seven fires lit by the embers she has carried there, and the great one that only the end of the road can light.
+		static constexpr int FireCount = 8, GreatFire = 7;
+		static int FireAt(int I) { static constexpr int At[GreatFire] = { 40, 110, 200, 320, 470, 650, 850 }; return At[I]; }
+		bool IsLit(int I) const { return I == GreatFire ? BestFlames > 0 || Best(LevelHydra) > 0 : Carried >= FireAt(I); }
+		int Fires() const { int M = 0; for (int I = 0; I < FireCount; ++I) M |= IsLit(I) ? 1 << I : 0; return M; }      // one bit for each
+		int FiresLit() const { int N = 0; for (int I = 0; I < FireCount; ++I) N += IsLit(I); return N; }
+		/// Pip grows with the fires: 0 a hatchling, 4 a guardian.
+		int PipStage() const { int N = 0; for (int I = 0; I < GreatFire; ++I) N += IsLit(I); return (N + 1) / 2; }
 		int Total() const { int N = 0; for (int L = 0; L < LevelCount; ++L) N += Best(L); return N; }
 		/// Puts a score on the board. Which place it took, from 0, or -1.
 		int Enter(int L, int Points, int Flames);
@@ -55,7 +63,7 @@ namespace Torch
 		void Read(const std::string& From);
 	};
 
-	enum class Page : uint8_t { None, Story, Lesson, Moves, HowTo, Settings, Map, Scores };    // pages that lie on top of the title or the pause page
+	enum class Page : uint8_t { None, Story, Lesson, Moves, HowTo, Settings, Map, Scores, Village };    // pages that lie on top of the title or the pause page
 
 	class Hud
 	{
@@ -161,6 +169,7 @@ namespace Torch
 		void DrawLesson();
 		void DrawMap();
 		void DrawScores();
+		void DrawVillage();
 		void DrawChapter(const Game& G);
 		void DrawCaption(const Notice& N, float Y);
 		void DrawDone(const Game& G, float T);
@@ -170,6 +179,6 @@ namespace Torch
 		void DrawFallen(const Game& G);
 		void Press(Game& G, const std::string& Id);
 
-		DrawList* Out = nullptr; Canvas C; std::vector<Button> Buttons; std::string Pressed, Focus; int Fell = 0, Place = -1, BoardOf = 0, Said = 0, Sel = 0; size_t From = 0; float SelFor = 0.f, MapU = .6f, MapV = .1f; Page CameFrom = Page::None; float PageFor = 0.f; bool bTracking = false; float StartX = 0.f, StartY = 0.f, Clock = 0.f, Punch = 0.f, Flash = 0.f, Shown = .85f, Veil = 0.f;
+		DrawList* Out = nullptr; Canvas C; std::vector<Button> Buttons; std::string Pressed, Focus; int Fell = 0, Place = -1, BoardOf = 0, Said = 0, Sel = 0, Spot_ = 0, Brought = 0, Newly = 0; size_t From = 0; float SelFor = 0.f, MapU = .6f, MapV = .1f; Page CameFrom = Page::None; float PageFor = 0.f; bool bTracking = false; float StartX = 0.f, StartY = 0.f, Clock = 0.f, Punch = 0.f, Flash = 0.f, Shown = .85f, Veil = 0.f;
 	};
 }

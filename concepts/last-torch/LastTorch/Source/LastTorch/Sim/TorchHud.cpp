@@ -218,7 +218,7 @@ namespace Torch
 	void Hud::RoundButton(const char* Id, float X, float Y, float R, int Icon)
 	{
 		Buttons.push_back({ Id, X - R, Y - R, R * 2.f, R * 2.f, true }); const bool bDown = Pressed == Id, bOn = bKeys && Focus == Id; if (bOn) Soft(X, Y, R * 2.1f, Gold.WithAlpha(.8f)); const float K = bDown ? .93f : 1.f, D = R * 1.72f * K; Gilt(X, Y, D, D, D * .5f, 6.f); Lit(X, Y, D, D, D * .5f, Tint(Deep, .16f), Shade(Deep, .5f));
-		if (Icon == 0) Arrow(X - 3.f, Y, -1.f, 0.f, R * .95f * K, Honey, 1.f); else if (Icon == 1) { const float B = R * .30f * K; const float H_[3] = { .62f, .95f, .42f }; for (int i = 0; i < 3; ++i) { const float h = R * H_[i] * K; Round(X + static_cast<float>(i - 1) * (B + 5.f), Y + R * .42f * K - h * .5f, B, h, 4.f, i == 1 ? Gold : Honey); } } else Line("?", X, Y - 1.f, Style(Font::Hand, R * 1.25f * K, Honey));
+		if (Icon == 0) Arrow(X - 3.f, Y, -1.f, 0.f, R * .95f * K, Honey, 1.f); else if (Icon == 1) { const float B = R * .30f * K; const float H_[3] = { .62f, .95f, .42f }; for (int i = 0; i < 3; ++i) { const float h = R * H_[i] * K; Round(X + static_cast<float>(i - 1) * (B + 5.f), Y + R * .42f * K - h * .5f, B, h, 4.f, i == 1 ? Gold : Honey); } } else if (Icon == 3) { Quad(X, Y, R * .95f * K, R * .20f, Honey, 45.f); Quad(X, Y, R * .95f * K, R * .20f, Honey, -45.f); } else Line("?", X, Y - 1.f, Style(Font::Hand, R * 1.25f * K, Honey));
 	}
 
 	void Hud::Disc(float Cx, float Cy, float R, Colour Col)
@@ -265,7 +265,7 @@ namespace Torch
 
 	std::string Prefs::Write() const
 	{
-		char B[240]; std::snprintf(B, sizeof B, "runs %d\nday %d\ndaybest %d\nstreak %d\nmusic %d\nsound %d\neasy %d\nhints %d\nlearned %d\nembers %d\nflames %d\nstory %d\nguide %d\n", Runs, Day, DayBest, Streak, Music, Sound, bEasy ? 1 : 0, bHints ? 1 : 0, bLearned ? 1 : 0, BestEmbers, BestFlames, bStory ? 1 : 0, bGuide ? 1 : 0); std::string S = B;
+		char B[320]; std::snprintf(B, sizeof B, "runs %d\nday %d\ndaybest %d\nstreak %d\nmusic %d\nsound %d\neasy %d\nhints %d\nlearned %d\nembers %d\nflames %d\ncarried %d\nseen %d\nstory %d\nguide %d\n", Runs, Day, DayBest, Streak, Music, Sound, bEasy ? 1 : 0, bHints ? 1 : 0, bLearned ? 1 : 0, BestEmbers, BestFlames, Carried, Seen, bStory ? 1 : 0, bGuide ? 1 : 0); std::string S = B;
 		for (size_t L = 0; L < Board.size(); ++L) for (size_t i = 0; i < Board[L].size(); ++i) if (Board[L][i].Points > 0) { std::snprintf(B, sizeof B, "p%zu_%zu %d\nf%zu_%zu %d\n", L, i, Board[L][i].Points, L, i, Board[L][i].Flames); S += B; }
 		return S;
 	}
@@ -279,13 +279,17 @@ namespace Torch
 		Runs = Get("runs", 0, 999999999, Runs); Day = Get("day", 0, 99991231, Day); DayBest = Get("daybest", 0, 999999999, DayBest); Streak = Get("streak", 0, 99999, Streak);
 		Music = Get("music", 0, 10, Music); Sound = Get("sound", 0, 10, Sound); bEasy = Get("easy", 0, 1, bEasy) != 0; bHints = Get("hints", 0, 1, bHints) != 0; bLearned = Get("learned", 0, 1, bLearned) != 0; BestEmbers = Get("embers", 0, 999999, BestEmbers); BestFlames = Get("flames", 0, 3, BestFlames); bStory = Get("story", 0, 1, bStory) != 0; bGuide = Get("guide", 0, 1, bGuide) != 0;
 		for (size_t L = 0; L < Board.size(); ++L) for (size_t i = 0; i < Board[L].size(); ++i) { const std::string K = std::to_string(L) + "_" + std::to_string(i); Board[L][i] = { Get(("p" + K).c_str(), 0, 999999999, 0), Get(("f" + K).c_str(), 0, 3, 0) }; }
+		Seen = Get("seen", 0, (1 << FireCount) - 1, 0); Carried = Get("carried", -1, 999999, -1); if (Carried < 0) { Carried = 0; for (const auto& L : Board) for (const Entry& E : L) Carried += E.Points > 0 ? 45 : 0; }      // kept before there was a village: about what those runs brought home
 	}
 
 	// ---- pages ----
 
 	void Hud::Show(Page P)
 	{
-		Open = P; PageFor = SelFor = 0.f; Said = 0; Focus.clear(); if (P != Page::Map) return;
+		if (Open == Page::Village && P != Page::Village && Chosen.Seen != Chosen.Fires()) { Chosen.Seen = Chosen.Fires(); if (Host) Host("save"); }
+		Open = P; PageFor = SelFor = 0.f; Said = 0; Focus.clear();
+		if (P == Page::Village) { Spot_ = -1; const int New = Chosen.Fires() & ~Chosen.Seen; for (int I = 0; I < Prefs::FireCount; ++I) if (Chosen.IsLit(I) && (!New || (New >> I & 1))) Spot_ = I; if (Spot_ < 0) Spot_ = 0; Focus = "back"; }
+		if (P != Page::Map) return;
 		int To = LevelTheft; for (int L = 0; L < LevelCount; ++L) if (Chosen.IsOpen(L) && !Chosen.Best(L)) { To = L; break; } else if (Chosen.IsOpen(L)) To = L; if (To == LevelDead && !Chosen.Best(LevelHydra) && Chosen.IsOpen(LevelHydra)) To = LevelHydra; Sel = To; Focus = "level:" + std::to_string(To); MapU = .6f; MapV = .12f;
 	}
 
@@ -303,18 +307,21 @@ namespace Torch
 		for (const auto& Q : { std::array<Vertex, 4>{ { A, B, b, a } }, std::array<Vertex, 4>{ { B, D, d, b } }, std::array<Vertex, 4>{ { D, E, e, d } }, std::array<Vertex, 4>{ { E, A, a, e } } }) { Tri(Q[0], Q[1], Q[2]); Tri(Q[0], Q[2], Q[3]); }
 	}
 
+	static float FireWait(int K) { return .9f + 1.3f * static_cast<float>(K); }      // when the K-th new fire of the village takes light
+
 	void Hud::Tick(const Game& G, const std::vector<Event>& Events, float Real)
 	{
 		Clock += Real; PageFor += Real; SelFor += Real;
 		{ static const float At[4][2] = { { .600f, .232f }, { .155f, .527f }, { .836f, .500f }, { .470f, .735f } }; const auto& P = At[std::max(0, std::min(3, Sel))]; const float K = 1.f - std::exp(-3.2f * Real); MapU += (P[0] - MapU) * K; MapV += (P[1] - MapV) * K; }
 		if (Open == Page::Story && (G.Now == State::Title)) { float At = .5f; for (int i = 0; i < 4; ++i) { const VoiceLine& V = Voices()[static_cast<size_t>(i)]; if (Said == i && PageFor > At) { ++Said; if (Host) Host((std::string("say:") + V.Id).c_str()); } At += V.Seconds + .25f; } }
+		if (Open == Page::Village) { int K = 0; const int New = Chosen.Fires() & ~Chosen.Seen; for (int I = 0; I < Prefs::FireCount; ++I) if (New >> I & 1) { if (Said == K && PageFor > FireWait(K)) { ++Said; if (Host) Host(I == Prefs::GreatFire ? "say:fire" : "say:light"); } ++K; } }
 		for (const Event& E : Events)
 		{
 			if (E.Type == EventType::Sound && E.Text == "ember") Punch = 1.f;
 			if (E.Type == EventType::Sound && E.Text == "hurt") Flash = 1.f;
 			if (E.Type == EventType::Sound && E.Text == "out") ++Fell;
 			if (E.Type == EventType::Save && E.Text == "learned") { Chosen.bLearned = true; if (Host) Host("save"); }
-			if (E.Type == EventType::Save && E.Text == "won") { Chosen.BestEmbers = std::max(Chosen.BestEmbers, G.Tally.Embers); if (bDaily) { if (Chosen.Day != Today) { Chosen.Streak = IsDayAfter(Chosen.Day, Today) ? Chosen.Streak + 1 : 1; Chosen.Day = Today; Chosen.DayBest = 0; } Chosen.DayBest = std::max(Chosen.DayBest, static_cast<int>(std::min(999999999LL, G.Tally.Total()))); } if (G.Id == LevelHydra) Chosen.BestFlames = std::max(Chosen.BestFlames, FlamesFor(G)); Place = Chosen.Enter(G.Id, static_cast<int>(std::min(999999999LL, G.Tally.Total())), FlamesFor(G)); BoardOf = G.Id; Fell = 0; if (Host) Host("save"); }
+			if (E.Type == EventType::Save && E.Text == "won") { const int Had = Chosen.Fires(); Brought = G.Tally.Embers; Chosen.Carried = std::min(999999, Chosen.Carried + Brought); Chosen.BestEmbers = std::max(Chosen.BestEmbers, G.Tally.Embers); if (bDaily) { if (Chosen.Day != Today) { Chosen.Streak = IsDayAfter(Chosen.Day, Today) ? Chosen.Streak + 1 : 1; Chosen.Day = Today; Chosen.DayBest = 0; } Chosen.DayBest = std::max(Chosen.DayBest, static_cast<int>(std::min(999999999LL, G.Tally.Total()))); } if (G.Id == LevelHydra) Chosen.BestFlames = std::max(Chosen.BestFlames, FlamesFor(G)); Place = Chosen.Enter(G.Id, static_cast<int>(std::min(999999999LL, G.Tally.Total())), FlamesFor(G)); Newly = Chosen.Fires() & ~Had; BoardOf = G.Id; Fell = 0; if (Host) Host("save"); }
 		}
 		Punch = std::max(0.f, Punch - Real * 5.f); Flash = std::max(0.f, Flash - Real * 2.2f); Shown += (G.Flame - Shown) * (1.f - std::exp(-7.f * Real)); Veil = std::max(0.f, Veil - Real * 2.f);
 	}
@@ -324,7 +331,7 @@ namespace Torch
 		C = InC; Out = &O; Buttons.clear();
 		const float Low = G.Now == State::Running ? Clamp01((.32f - G.Flame) * 4.f) : 0.f; Edges(Colour(.03f, .01f, .10f, .18f + .55f * Low * (.8f + .2f * std::sin(Clock * 5.f)))); Edges(Red.WithAlpha(.55f * Flash)); Edges((G.Surf > .5f ? Teal : Cyan).WithAlpha(.26f * G.Dash)); Edges(Gold.WithAlpha(.16f * G.Fly)); Edges(Colour(.25f, 1.f, .45f, .5f * std::max(0.f, 1.f - G.Stoned * 2.5f)));
 		if (Open != Page::None && (G.Now == State::Title || G.Now == State::Paused))
-			switch (Open) { case Page::Story: DrawStory(); break; case Page::Lesson: DrawLesson(); break; case Page::Map: DrawMap(); break; case Page::Scores: DrawScores(); break; case Page::Moves: DrawMoves(); break; case Page::HowTo: DrawHowTo(G); break; default: DrawSettings(); break; }
+			switch (Open) { case Page::Story: DrawStory(); break; case Page::Lesson: DrawLesson(); break; case Page::Map: DrawMap(); break; case Page::Scores: DrawScores(); break; case Page::Village: DrawVillage(); break; case Page::Moves: DrawMoves(); break; case Page::HowTo: DrawHowTo(G); break; default: DrawSettings(); break; }
 		else switch (G.Now)
 		{
 		case State::Title: DrawTitle(G); break;
@@ -444,7 +451,7 @@ namespace Torch
 		{	// one road a day, the same for everybody
 			const bool bRan = Chosen.Day == Today; PushButton("daily", "", X, B - 474.f, 760.f, 138.f, Teal, 54.f); Title("TODAY'S RUN", X, B - 498.f, 50.f, White); Line(bRan ? "Best today  " + Thousands(Chosen.DayBest) : Chosen.Streak > 0 && IsDayAfter(Chosen.Day, Today) ? std::to_string(Chosen.Streak) + (Chosen.Streak == 1 ? " day in a row. Keep it burning" : " days in a row. Keep it burning") : "A new road every day", X, B - 447.f, Style(Font::Hand, 40.f, Cream, 4.f));
 		}
-		PushButton("scores", "HIGH SCORES", X - 246.f, B - 322.f, 474.f, 124.f, Deep, 46.f); PushButton("howto", "HOW TO PLAY", X + 246.f, B - 322.f, 474.f, 124.f, Deep, 46.f); if (bDesktop) { PushButton("settings", "SETTINGS", X - 246.f, B - 182.f, 474.f, 124.f, Deep, 48.f); PushButton("quit", "QUIT", X + 246.f, B - 182.f, 474.f, 124.f, Deep, 48.f); } else PushButton("settings", "SETTINGS", X, B - 182.f, 474.f, 124.f, Deep, 48.f);
+		PushButton("village", "VILLAGE", X - 246.f, B - 322.f, 474.f, 124.f, Deep, 48.f); PushButton("scores", "HIGH SCORES", X + 246.f, B - 322.f, 474.f, 124.f, Deep, 46.f); PushButton("settings", "SETTINGS", X - 246.f, B - 182.f, 474.f, 124.f, Deep, 48.f); PushButton("howto", "HOW TO PLAY", X + 246.f, B - 182.f, 474.f, 124.f, Deep, 46.f); if (Chosen.Fires() & ~Chosen.Seen) { const float Bx = X - 246.f + 216.f, By = B - 322.f - 48.f; Soft(Bx, By, 70.f, Gold.WithAlpha(.6f + .3f * std::sin(Clock * 5.f))); Disc(Bx, By, 30.f, Ink); FlameIcon(Bx, By + 4.f, 18.f, 1.f); } if (bDesktop) RoundButton("quit", X + std::min(C.W, 1240.f) * .5f - 68.f, C.SafeTop + 72.f, 46.f, 3);
 		if (Chosen.Total() > 0 && !bToday) Line("Best journey   " + Thousands(Chosen.Total()), X, B - 626.f, Style(Font::Hand, 50.f, Honey, 5.f));
 		if (bKeys) { const TextStyle St = Style(Font::Hand, 38.f, Cream); const float Hy = B - 66.f; float Hx = X - 334.f; for (Swipe W : { Swipe::Left, Swipe::Right, Swipe::Up, Swipe::Down }) { KeyCap(Hx, Hy, 50.f, "", W); Hx += 58.f; } Hx += Left("Choose", Hx - 12.f, Hy, St) + 78.f; const float W = KeyCap(Hx, Hy, 50.f, "Enter"); Left("Select, or click", Hx + W * .5f + 16.f, Hy, St); }
 		Glide(G.StateFor - .5f);
@@ -514,6 +521,43 @@ namespace Torch
 			if (E.Points) { Left(Thousands(E.Points), X - 286.f, Y, Style(Font::Display, 58.f, bNew ? Gold : White, 5.f)); Flames(X + 316.f, Y, 24.f, 58.f, E.Flames); if (bNew) Line("NEW", X + 140.f, Y, Style(Font::Hand, 44.f, Honey)); } else Left(i == 0 ? "No one has run here yet" : "-", X - 286.f, Y, Style(Font::Hand, 46.f, Cream.WithAlpha(i == 0 ? .8f : .35f)));
 		}
 		Line("All chapters together   " + Thousands(Chosen.Total()), X, Top + Step * 10.f + 84.f, Style(Font::Hand, 50.f, Honey, 5.f)); PushButton("back", "BACK", X, B - 128.f, 520.f, 136.f, Orange, 62.f); Glide(PageFor);
+	}
+
+	struct Hearth { const char *Name, *Tale; float U, V, Ru, Rv; };      // a place in the village, and how far its light reaches over the painting
+	static const std::array<Hearth, Prefs::FireCount>& Hearths()
+	{
+		static const std::array<Hearth, Prefs::FireCount> H = { {
+			{ "NIKO'S WINDOW", "One lamp in one window. Niko sits beside it and waits.", .633f, .565f, .15f, .085f }, { "THE HARBOUR", "The fishing boats can find their way home again.", .575f, .462f, .19f, .085f },
+			{ "THE OLD SQUARE", "Neighbours come out of their doors, and nobody goes to bed.", .850f, .570f, .17f, .105f }, { "BAKER'S STREET", "The ovens are hot. The whole street smells of bread.", .715f, .385f, .14f, .055f },
+			{ "THE HIGH HOUSES", "The grandmothers light their lamps and talk about the summer.", .905f, .335f, .17f, .075f }, { "THE LANTERN STEPS", "The children hang a lantern on every step.", .880f, .455f, .17f, .075f },
+			{ "THE LITTLE TEMPLE", "Hestia of the hearth smiles, where no other god can see it.", .530f, .325f, .16f, .060f }, { "THE GREAT FIRE", "It burns for everyone, and no god will ever put it out.", .296f, .440f, .36f, .25f } } }; return H;
+	}
+
+	/// Home: the painting from the first page of the story, lit place by place with the same painting full of light.
+	void Hud::DrawVillage()
+	{
+		const float X = C.W * .5f, T = C.SafeTop, B = C.H - C.SafeBottom, Is = C.W / C.H, Pu = .66f; const bool bWide = Is > PicWide * 1.15f; Backdrop("story1", 1.f, Pu, .5f);
+		const float Du = bWide ? 1.f : std::min(1.f, Is / PicWide), Dv = bWide ? 1.f : std::min(1.f, PicWide / Is), Uo = std::max(Du * .5f, std::min(1.f - Du * .5f, Pu)) - Du * .5f, Vo = .5f - Dv * .5f, Wp = bWide ? C.H * PicWide : C.W / Du, Hp = C.H / Dv, Xo = bWide ? (C.W - Wp) * .5f : 0.f; auto At = [&](float u, float v) { return std::array<float, 2>{ Xo + (u - Uo) * Wp, (v - Vo) * Hp }; };
+		float Burn[Prefs::FireCount] = {}; int K = 0; const int New = Chosen.Fires() & ~Chosen.Seen; for (int I = 0; I < Prefs::FireCount; ++I) if (Chosen.IsLit(I)) { Burn[I] = 1.f; if (New >> I & 1) Burn[I] = Ease((PageFor - FireWait(K++)) * 1.1f); }
+		for (int I = 0; I < Prefs::FireCount; ++I) if (Burn[I] > 0.f)
+		{	// that part of the lit painting, melting into the dark one round it
+			const Hearth& H = Hearths()[static_cast<size_t>(I)]; constexpr int N = 10; auto A = [&](float a, float b) { const float u = H.U + a * H.Ru, E = bWide ? Clamp01((1.f - u) * 12.f) : 1.f; return White.WithAlpha(Burn[I] * E * Smooth01(1.7f - 1.7f * std::sqrt(a * a + b * b))); };
+			for (int i = 0; i < N; ++i) for (int j = 0; j < N; ++j) { const float a0 = -1.f + .2f * static_cast<float>(i), b0 = -1.f + .2f * static_cast<float>(j), a1 = std::min(a0 + .2f, (1.f - H.U) / H.Ru), b1 = b0 + .2f; if (a1 <= a0) continue; const auto P = At(H.U + a0 * H.Ru, H.V + b0 * H.Rv), Q = At(H.U + a1 * H.Ru, H.V + b1 * H.Rv); Image("village", P[0], P[1], Q[0], Q[1], H.U + a0 * H.Ru, H.V + b0 * H.Rv, H.U + a1 * H.Ru, H.V + b1 * H.Rv, A(a0, b0), A(a1, b0), A(a1, b1), A(a0, b1)); }
+		}
+		for (int I = 0; I < Prefs::FireCount; ++I) if (Burn[I] > 0.f) { const Hearth& H = Hearths()[static_cast<size_t>(I)]; const auto P = At(H.U, H.V); const float Up_ = (New >> I & 1) ? std::max(0.f, 1.f - std::fabs(Burn[I] - .45f) * 2.2f) : 0.f, F = .17f + .04f * std::sin(Clock * (3.f + .7f * static_cast<float>(I)) + static_cast<float>(I)); Soft(P[0], P[1], H.Ru * Wp * 1.1f, Orange.WithAlpha(F * Burn[I])); if (Up_ > 0.f) { Soft(P[0], P[1], H.Ru * Wp * 2.1f, Gold.WithAlpha(.8f * Up_)); Rays(P[0], P[1], 20.f, 330.f * Burn[I], 12, Gold.WithAlpha(.55f * Up_), Gold.WithAlpha(0.f), Clock * .6f); } }
+		Embers(10 + 3 * Chosen.FiresLit(), .8f); Fade(0.f, T + 260.f, .86f, 0.f); Fade(B - 800.f, B - 560.f, 0.f, .92f); Fade(B - 560.f, C.H, .92f, .97f);
+		for (int I = 0; I < Prefs::FireCount; ++I)
+		{	// a flame or a cold ring on every place; the chosen one is pointed at
+			const Hearth& H = Hearths()[static_cast<size_t>(I)]; const auto P = At(H.U, H.V + (I == Prefs::GreatFire ? .135f : 0.f)); const float Px = std::max(64.f, std::min(C.W - 64.f, P[0])), Py = P[1], R = I == Prefs::GreatFire ? 30.f : 23.f; const std::string Id = "fire:" + std::to_string(I); Buttons.push_back({ Id, Px - 50.f, Py - 50.f, 100.f, 100.f, true }); const bool bOn = I == Spot_;
+			if (bOn) { const float S = std::sin(Clock * 3.4f); Soft(Px, Py, 110.f, Gold.WithAlpha(.5f + .15f * S)); Arrow(Px, Py - R - 46.f + 7.f * S, 0.f, 1.f, 52.f, Gold, 1.f); }
+			Disc(Px, Py, R + 7.f, Ink.WithAlpha(.80f)); Disc(Px, Py, R + 3.f, (Burn[I] > .5f ? Gold : Grey).WithAlpha(.95f)); Disc(Px, Py, R, Burn[I] > .5f ? Lerp(Ink, Orange, .30f) : Lerp(Ink, Deep, .35f)); if (Burn[I] > .5f) FlameIcon(Px, Py + 4.f, R * .58f, 1.f); else Disc(Px, Py, 5.f, Grey);
+		}
+		Title("THE VILLAGE", X, T + 100.f, 92.f, Gold, 0.f, 760.f); const int Lit_ = Chosen.FiresLit(); Line(Lit_ == 0 ? "No fire burns here yet" : Lit_ == Prefs::FireCount ? "Every fire burns again" : std::to_string(Lit_) + (Lit_ == 1 ? " fire burns, " : " fires burn, ") + std::to_string(Prefs::FireCount - Lit_) + " still dark", X, T + 176.f, Style(Font::Hand, 48.f, Honey, 5.f));
+		Mark(); const Hearth& H = Hearths()[static_cast<size_t>(Spot_)]; const bool bLit = Chosen.IsLit(Spot_); const float Cy = B - 398.f; Panel(X, Cy, 1000.f, 420.f, 44.f); Title(H.Name, X, Cy - 142.f, 66.f, bLit ? Gold : Cream, 0.f, 860.f);
+		if (bLit) Wrapped(H.Tale, X, Cy - 54.f, 840.f, Style(Font::Hand, 46.f, Cream)); else if (Spot_ == Prefs::GreatFire) Wrapped("Cold since the gods took the flame. Beat the Hydra to light it.", X, Cy - 54.f, 840.f, Style(Font::Hand, 46.f, Cream)); else { const int Left_ = Prefs::FireAt(Spot_) - Chosen.Carried; Wrapped("Still dark. Carry home " + Thousands(Left_) + (Left_ == 1 ? " more ember" : " more embers") + " to light it.", X, Cy - 54.f, 840.f, Style(Font::Hand, 46.f, Cream)); }
+		int Next = 0; while (Next < Prefs::GreatFire && Chosen.IsLit(Next)) ++Next; const float By = Cy + 66.f; if (Next < Prefs::GreatFire) { const int From_ = Next ? Prefs::FireAt(Next - 1) : 0; const float F = Clamp01(static_cast<float>(Chosen.Carried - From_) / static_cast<float>(Prefs::FireAt(Next) - From_)); Round(X, By, 800.f, 40.f, 20.f, Ink); const float L = std::max(30.f, 788.f * F); Lit(X - 394.f + L * .5f, By, L, 28.f, 14.f, Lerp(Orange, Gold, .6f), Shade(Orange, .8f)); Line(Thousands(Chosen.Carried) + " of " + Thousands(Prefs::FireAt(Next)) + " embers for the next fire", X, By - 1.f, Style(Font::Hand, 36.f, White, 4.f)); } else Line(Thousands(Chosen.Carried) + " embers carried home", X, By, Style(Font::Hand, 46.f, Gold));
+		static const char* const Grown[5] = { "Pip is a hatchling, and grows with every fire.", "Pip is a fledgling, and fetches embers now.", "Pip is a young griffin, and reaches further.", "Pip is a sky hunter. Few embers get away.", "Pip is full grown: the guardian of the flame." }; Line(Grown[std::max(0, std::min(4, Chosen.PipStage()))], X, Cy + 142.f, Style(Font::Hand, 42.f, Honey));
+		PushButton("back", "BACK", X, B - 104.f, 520.f, 128.f, Orange, 60.f); Glide(PageFor);
 	}
 
 	/// The name of the level, while the camera takes its first look.
@@ -590,12 +634,15 @@ namespace Torch
 		if (G.bTutorial) { Dim(.35f * In); Title("YOU ARE", X, Y + 60.f, 132.f, Cream.WithAlpha(In), 0.f, C.W - 130.f); Title("READY", X, Y + 216.f, 170.f, Gold.WithAlpha(In), 0.f, C.W - 130.f); Rule(X, Y + 340.f, 760.f, In); Wrapped("Zeus has just counted his fires. One is missing.", X, Y + 470.f, 860.f, Style(Font::Hand, 60.f, Cream.WithAlpha(In), 6.f)); if (T > .5f) { PushButton("next", "BEGIN THE STORY", X, B - 330.f, 900.f, 170.f, Orange, 72.f); PushButton("restart", "AGAIN", X, B - 160.f, 474.f, 124.f, Deep, 54.f); } return; }
 		const LevelInfo& L = Level(G.Id); Title(bEnd ? "THE LIGHT" : bDaily ? "TODAY'S RUN" : L.Number, X, Y, bEnd ? 112.f : 66.f, Cream.WithAlpha(In), 0.f, C.W - 130.f); Title(bEnd ? "COMES HOME" : "COMPLETE", X, Y + 122.f, 118.f, Gold.WithAlpha(In), 0.f, C.W - 110.f); if (G.Caption.IsOn()) DrawCaption(G.Caption, Y + 290.f); else if (bDaily) Line(std::to_string(Chosen.Streak) + (Chosen.Streak == 1 ? " day in a row" : " days in a row"), X, Y + 214.f, Style(Font::Hand, 56.f, Honey.WithAlpha(In), 5.f));
 		const Score& S = G.Tally; const float Cy = B - 790.f, H = 850.f; Panel(X, Cy, 980.f, H, 44.f, In); const float Pt = Cy - H * .5f; const int Have = FlamesFor(G); const struct { std::string Why; bool bOn; } Why[3] = { { "Finished", true }, { "One hit or none", S.Hits <= 1 }, { Thousands(L.Target) + " points", S.Total() >= L.Target } }; (void)Have;
+		{	// what she carried home
+			const float A = Ease(T * 2.f - 1.2f), Vy = Pt - 74.f; std::string Say_ = Brought == 1 ? "1 ember for the village" : Thousands(Brought) + " embers for the village"; for (int I = 0; I < Prefs::GreatFire; ++I) if (Newly >> I & 1) Say_ = std::string("A fire is lit:  ") + Hearths()[static_cast<size_t>(I)].Name; const TextStyle St = Style(Font::Hand, 50.f, (Newly ? Gold : Honey).WithAlpha(A), 5.f); const float W = (Measure ? Measure(Say_, St.Face, St.Size) : 500.f) + 130.f; if (Newly) Round(X, Vy, W, 74.f, 37.f, Gold.WithAlpha(.45f * A * (.7f + .3f * std::sin(Clock * 5.f))), 0.f, 30.f); Round(X, Vy, W, 74.f, 37.f, Ink.WithAlpha(.80f * A)); if (A > .5f) FlameIcon(X - W * .5f + 48.f, Vy + 6.f, 17.f, 1.f); Line(Say_, X + 28.f, Vy, St);
+		}
 		for (int i = 0; i < 3; ++i) { const float Fx = X + 284.f * static_cast<float>(i - 1), K = Clamp01((T - .4f - .35f * static_cast<float>(i)) * 3.f); if (Why[i].bOn && K > 0.f) FlameIcon(Fx, Pt + 120.f, 56.f * Pop(K), 1.f); else { Disc(Fx, Pt + 116.f, 44.f, Ink.WithAlpha(In)); Disc(Fx, Pt + 116.f, 36.f, Grey.WithAlpha(.55f * In)); } Line(Why[i].Why, Fx, Pt + 208.f, Style(Font::Hand, 40.f, (Why[i].bOn ? Gold : Cream).WithAlpha(In * (Why[i].bOn ? 1.f : .6f)))); }
 		const double Count = static_cast<double>(Smooth01((T - .5f) / 1.5f)); Title(Thousands(static_cast<long long>(S.Points * Count)), X, Pt + 318.f, 138.f, White.WithAlpha(In), 0.f, 820.f);
 		if (Place >= 0 && T > 2.f) { const float P = Pop((T - 2.f) * 4.f); Title(Place == 0 ? "NEW HIGH SCORE!" : "NUMBER " + std::to_string(Place + 1) + " ON THE BOARD", X, Pt + 424.f, 62.f * (.6f + .4f * P), Gold, 0.f, 820.f); } else if (Place < 0 && T > 2.f) Line("Best  " + Thousands(Chosen.Best(G.Id)), X, Pt + 424.f, Style(Font::Hand, 54.f, Cream));
 		const struct { const char* What; std::string How; } Rows[4] = { { "Embers   /   smashed", Thousands(S.Embers) + "   /   " + Thousands(S.Smashed) }, { "Close calls   /   best multiplier", Thousands(S.Close) + "   /   x" + std::to_string(S.TopTimes) }, { "Flame still burning", "+" + Thousands(S.FlameBonus) }, { "Never hit", S.CleanBonus ? "+" + Thousands(S.CleanBonus) : std::string("-") } };
 		for (int i = 0; i < 4; ++i) { const float A = Ease(T * 2.5f - 1.4f - .35f * static_cast<float>(i)), Ry = Pt + 512.f + 72.f * static_cast<float>(i), Rw = Measure ? Measure(Rows[i].How, Font::Hand, 52.f) : 90.f; Left(Rows[i].What, X - 384.f, Ry, Style(Font::Hand, 46.f, Cream.WithAlpha(A))); Line(Rows[i].How, X + 384.f - Rw * .5f, Ry, Style(Font::Hand, 52.f, Gold.WithAlpha(A))); }
-		if (T > .9f) { const int N = bDaily ? -1 : G.Next(); if (N >= 0) { PushButton("next", N == LevelHydra ? "ON TO THE GATE" : N == LevelSea ? "INTO THE SEA" : "INTO THE DARK", X, B - 260.f, 900.f, 158.f, Orange, 72.f); } else PushButton("map", "CHAPTERS", X, B - 260.f, 900.f, 158.f, Orange, 72.f); PushButton("restart", "AGAIN", X - 246.f, B - 112.f, 474.f, 122.f, Deep, 54.f); PushButton(N >= 0 ? "map" : "scores", N >= 0 ? "CHAPTERS" : "HIGH SCORES", X + 246.f, B - 112.f, 474.f, 122.f, Deep, 46.f); }
+		if (T > .9f) { const int N = bDaily ? -1 : G.Next(); if (N >= 0) { PushButton("next", N == LevelHydra ? "ON TO THE GATE" : N == LevelSea ? "INTO THE SEA" : "INTO THE DARK", X, B - 260.f, 900.f, 158.f, Orange, 72.f); } else PushButton("map", "CHAPTERS", X, B - 260.f, 900.f, 158.f, Orange, 72.f); PushButton("restart", "AGAIN", X - 246.f, B - 112.f, 474.f, 122.f, Deep, 54.f); if (Newly) PushButton("village", "THE VILLAGE", X + 246.f, B - 112.f, 474.f, 122.f, Teal, 46.f); else PushButton(N >= 0 ? "map" : "scores", N >= 0 ? "CHAPTERS" : "HIGH SCORES", X + 246.f, B - 112.f, 474.f, 122.f, Deep, 46.f); }
 	}
 
 	// ---- pointer ----
@@ -628,7 +675,9 @@ namespace Torch
 	void Hud::Press(Game& G, const std::string& Id)
 	{
 		auto Keep = [this]() { if (Host) Host("save"); }; auto Run = [&](int L, bool bLearn) { const bool bToday = Id == "daily" || (Id == "restart" && bDaily); Show(Page::None); G.bEasy = Chosen.bEasy; bDaily = bToday; G.Seed = bLearn ? 0 : bToday ? static_cast<uint64_t>(Today) : Chosen.Best(L) ? static_cast<uint64_t>(1000 + ++Chosen.Runs) : 0; G.Begin(L, bLearn || (L == LevelHydra && Chosen.bGuide && Chosen.Best(LevelHydra) == 0 && Chosen.BestFlames == 0)); Veil = 1.f; Fell = 0; Place = -1; if (Host) Host("hush"); }; auto Turn = [&](int& V, int By) { V = std::max(0, std::min(10, V + By)); Keep(); };
-		if (Id == "play") Show(Chosen.bStory ? Page::Map : Page::Story); else if (Id == "told") { Chosen.bStory = true; Keep(); if (Host) Host("hush"); Show(Page::Lesson); } else if (Id == "nolesson") { Chosen.bLearned = true; Chosen.bGuide = false; Keep(); Run(LevelTheft, false); }
+		G.PipStage = Chosen.PipStage();
+		if (Id == "village") { if (G.Now == State::Won) { G.ToTitle(); Veil = 1.f; CameFrom = Page::Map; } else CameFrom = Open; Show(Page::Village); } else if (Id.rfind("fire:", 0) == 0) { Spot_ = Id[5] - '0'; SelFor = 0.f; Focus = Id; }
+		else if (Id == "play") Show(Chosen.bStory ? Page::Map : Page::Story); else if (Id == "told") { Chosen.bStory = true; Keep(); if (Host) Host("hush"); Show(Page::Lesson); } else if (Id == "nolesson") { Chosen.bLearned = true; Chosen.bGuide = false; Keep(); Run(LevelTheft, false); }
 		else if (Id.rfind("level:", 0) == 0) { const int L = Id[6] - '0'; if (Chosen.IsOpen(L)) { if (L == Sel && SelFor > .05f) Run(L, false); else { Sel = L; SelFor = 0.f; Focus = Id; } } } else if (Id == "go") Run(Sel, false); else if (Id == "daily") Run(Chosen.DailyLevel(Today), false); else if (Id == "next") Run(G.Next(), false); else if (Id == "map") { G.ToTitle(); Veil = 1.f; Show(Page::Map); } else if (Id == "scores") { if (G.Now == State::Won) G.ToTitle(); CameFrom = Open; Show(Page::Scores); } else if (Id == "board-" || Id == "board+" || Id == "row:board") { const std::string F = Focus; BoardOf = (BoardOf + (Id == "board-" ? LevelCount - 1 : 1)) % LevelCount; Place = -1; Focus = F; }
 		else if (Id == "moves") Show(Page::Moves); else if (Id == "learn") { Chosen.bGuide = true; Run(LevelTheft, true); } else if (Id == "howto") { CameFrom = Open; Show(Page::HowTo); } else if (Id == "settings") { CameFrom = Page::None; Show(Page::Settings); } else if (Id == "back") Back(G);
 		else if (Id == "skip") { Chosen.bLearned = true; Keep(); Run(LevelTheft, false); } else if (Id == "restart") Run(G.Id, G.bTutorial);
@@ -665,7 +714,7 @@ namespace Torch
 	bool Hud::Back(Game& G)
 	{
 		if (G.Now == State::Running) { if (G.Boss.IsFinishing()) return true; G.Pause(); Show(Page::None); return true; }
-		if (Open != Page::None) { if (Open == Page::Story && Host) Host("hush"); const Page To = Open == Page::Moves ? Page::Lesson : (Open == Page::Scores || Open == Page::HowTo) && CameFrom == Page::Map && G.Now == State::Title ? Page::Map : Page::None; CameFrom = Page::None; Show(To); return true; }
+		if (Open != Page::None) { if (Open == Page::Story && Host) Host("hush"); const Page To = Open == Page::Moves ? Page::Lesson : (Open == Page::Scores || Open == Page::HowTo || Open == Page::Village) && CameFrom == Page::Map && G.Now == State::Title ? Page::Map : Page::None; CameFrom = Page::None; Show(To); return true; }
 		if (G.Now == State::Paused) { G.Resume(); return true; } if (G.Now != State::Title) { G.ToTitle(); Veil = 1.f; return true; } return false;
 	}
 }

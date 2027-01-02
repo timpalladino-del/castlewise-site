@@ -51,7 +51,7 @@ namespace Torch
 	struct Mood { Vec3 SunTo; Colour Sun, Ambient, Haze, SkyTint, Sea, SeaShallow; float SunPower = 1.f, AmbientPower = 1.f, HazeThick = 1.f, Storm = 0.f, Wake = 40.f; };
 
 	struct Figure { BodyPose Body; Spot Frame; TorchHold Hold; };          // Body is relative to the frame
-	struct GriffinPose { Vec3 Pos; Quat Turn; float Flap = 0.f; std::array<Quat, GriffinJoints> Bone; std::array<Vec3, GriffinJoints> At; };
+	struct GriffinPose { float Size = 1.f; Vec3 Pos; Quat Turn; float Flap = 0.f; std::array<Quat, GriffinJoints> Bone; std::array<Vec3, GriffinJoints> At; };
 
 	struct Score
 	{
@@ -126,6 +126,8 @@ namespace Torch
 		bool IsShown(const Item& I) const;
 		const Figure& Hero() const { return Shown; }
 		const BodyAnimator& Motion() const { return Body; }
+		int PipStage = 0;                                  // how far Pip has grown, 0 to 4: bigger, and quicker to fetch embers
+		static float PipSize(int Stage) { const float K[5] = { 1.f, 1.16f, 1.34f, 1.54f, 1.76f }; return K[Stage < 0 ? 0 : Stage > 4 ? 4 : Stage]; }
 		const GriffinPose& Griffin() const { return Pet; }
 		const CameraView& Camera() const { return View; }
 		Mood Light() const;

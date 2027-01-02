@@ -202,7 +202,7 @@ def make_materials(tex):
     out['Shield'] = finish(g, c, g.code('float Green = saturate((S.g - max(S.r, S.b)) * 3.2); return S * 0.16 + float3(0.10, 1.0, 0.35) * Green * Green * Power;', F3, S=t, Power=g.scalar('Power', 2.2)), lift=.14, NORMAL=(g.picture('Bumps', 'T_Shield_Normal', 'NORMAL'), ''), METALLIC=g.code('return smoothstep(0.02, 0.22, S.r - S.b) * 0.6;', F1, S=t), ROUGHNESS=g.scalar('Rough', .38))
     g = start('M_Feather'); c = g.code('return ' + PAINT + ' * Tint;', F3, V=(g.V, ''), Tint=white(g)); out['Feather'] = finish(g, c, lift=.5, ROUGHNESS=g.scalar('Rough', .5))
     g = start('M_Wave', two_sided=True); f = g.node(E.MaterialExpressionFresnel)
-    c = g.code('float2 U = float2(P.x + P.y, P.z * 1.4) / 310; float A = Texture2DSample(Noise, NoiseSampler, U + float2(T * 0.25, -T * 0.5)).r, B = Texture2DSample(Noise, NoiseSampler, U * 2.3 - float2(T * 0.3, T * 0.8)).g; return ' + PAINT + ' * lerp(0.62, 1.55, smoothstep(0.3, 0.72, A * 0.55 + B * 0.45)) * Tint;', F3, V=(g.V, ''), P=g.P, T=g.T, Noise=g.noise, Tint=white(g))
+    c = g.code('float2 U = float2(P.y / 260, P.x / 1500 + P.z / 700); float A = Texture2DSample(Noise, NoiseSampler, U + float2(T * 0.03, T * 0.35)).r, B = Texture2DSample(Noise, NoiseSampler, U * 2.3 - float2(T * 0.04, -T * 0.6)).g; return ' + PAINT + ' * lerp(0.62, 1.55, smoothstep(0.3, 0.72, A * 0.55 + B * 0.45)) * Tint;', F3, V=(g.V, ''), P=g.P, T=g.T, Noise=g.noise, Tint=white(g))
     out['Wave'] = finish(g, c, g.code('return C * (0.55 + 0.5 * F) + float3(0.25, 0.75, 0.85) * F * 0.5;', F3, C=c, F=f), lift=.2, ROUGHNESS=g.scalar('Rough', .12))
 
     # the far ranges: a painting lit by whatever light there is, standing in the haze (red of the corners: how far back)

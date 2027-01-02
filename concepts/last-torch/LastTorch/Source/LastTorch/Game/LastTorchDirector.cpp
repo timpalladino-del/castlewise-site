@@ -193,7 +193,7 @@ void ALastTorchDirector::BeginPlay()
 	}
 
 	Pages.bKeys = Pages.bDesktop = PLATFORM_DESKTOP != 0; if (FParse::Param(Line, TEXT("TorchTouch"))) Pages.bKeys = Pages.bDesktop = false;
-	if (!Pilot) { FString Kept; if (FFileHelper::LoadFileToString(Kept, *KeptAt())) Pages.Chosen.Read(TCHAR_TO_UTF8(*Kept)); Game.bEasy = Pages.Chosen.bEasy; }
+	if (!Pilot) { FString Kept; if (FFileHelper::LoadFileToString(Kept, *KeptAt())) Pages.Chosen.Read(TCHAR_TO_UTF8(*Kept)); Game.bEasy = Pages.Chosen.bEasy; Game.PipStage = Pages.Chosen.PipStage(); }
 	Pages.Host = [this](const char* What) { Asked(What); };
 
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
@@ -321,7 +321,8 @@ void ALastTorchDirector::TickFilm()
 		if (FilmTime < Shots[FilmFrame]) { Step(1.f / 60.f); return; }
 		if (!FilmPage.IsEmpty())
 		{	// -TorchPage=<name>: that page, a moment after it opened
-			static const TMap<FString, Torch::Page> Names = { { TEXT("story"), Torch::Page::Story }, { TEXT("lesson"), Torch::Page::Lesson }, { TEXT("moves"), Torch::Page::Moves }, { TEXT("howto"), Torch::Page::HowTo }, { TEXT("settings"), Torch::Page::Settings }, { TEXT("map"), Torch::Page::Map }, { TEXT("scores"), Torch::Page::Scores } };
+			static const TMap<FString, Torch::Page> Names = { { TEXT("story"), Torch::Page::Story }, { TEXT("lesson"), Torch::Page::Lesson }, { TEXT("moves"), Torch::Page::Moves }, { TEXT("howto"), Torch::Page::HowTo }, { TEXT("settings"), Torch::Page::Settings }, { TEXT("map"), Torch::Page::Map }, { TEXT("scores"), Torch::Page::Scores }, { TEXT("village"), Torch::Page::Village } };
+			if (FilmPage == TEXT("village")) { Pages.Chosen.Carried = 356; Pages.Chosen.Seen = 7; }
 			if (FilmPage == TEXT("map") || FilmPage == TEXT("scores")) { Pages.Chosen.Enter(Torch::LevelTheft, 63662, 3); Pages.Chosen.Enter(Torch::LevelTheft, 48210, 2); Pages.Chosen.Enter(Torch::LevelTheft, 31870, 1); }
 			if (FilmPage == TEXT("pause")) Game.Pause(); else if (const Torch::Page* P = Names.Find(FilmPage)) Pages.Show(*P);
 			const int32 Wait = FilmPage == TEXT("story") ? 660 : 480; FilmPage.Reset(); for (int32 i = 0; i < Wait; ++i) TickPages(1.f / 60.f); FilmHold = 5; return;
@@ -494,7 +495,7 @@ void ALastTorchDirector::ShowFigures()
 	const Torch::Figure& F = Game.Hero(); const Torch::Quat H = F.Frame.Turn(); std::array<Torch::Quat, Torch::JointCount> Turn; std::array<Torch::Vec3, Torch::JointCount> At;
 	for (size_t j = 0; j < Torch::JointCount; ++j) { Turn[j] = H * F.Body.Turn[j]; At[j] = F.Frame.Pos + H.Rotate(F.Body.At[j]); }
 	Hero->Show(At[0], Turn.data(), At.data());
-	const Torch::GriffinPose& G = Game.Griffin(); Griffin->Show(G.Pos, G.Bone.data(), G.At.data());
+	const Torch::GriffinPose& G = Game.Griffin(); { float Big[Torch::GriffinJoints]; for (float& B : Big) B = G.Size; Griffin->Show(G.Pos, G.Bone.data(), G.At.data(), Big); }
 	for (int32 i = 0; i < Hydra.Num(); ++i)
 	{
 		const Torch::HydraHead& D = Game.Boss.Heads[static_cast<size_t>(i)];

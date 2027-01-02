@@ -15,7 +15,7 @@ void STorchPages::Construct(const FArguments& InArgs)
 	const TCHAR* Files[2] = { TEXT("CinzelDecorative-Black.ttf"), TEXT("AlegreyaSans-ExtraBold.ttf") };
 	for (int32 i = 0; i < 2; ++i)
 		Fonts[i] = MakeShared<FStandaloneCompositeFont>(FName(Files[i]), FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("LastTorch/Fonts") / Files[i]), EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
-	for (const char* N : { "logo", "fill", "rim", "panel", "map", "hall", "story1", "story2", "story3", "story4" }) Picture(N);      // all at once, so that no page waits for its picture
+	for (const char* N : { "logo", "fill", "rim", "panel", "map", "hall", "village", "story1", "story2", "story3", "story4" }) Picture(N);      // all at once, so that no page waits for its picture
 	Pages->Measure = [this](const std::string& S, Torch::Font F, float Size)
 	{
 		return static_cast<float>(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(TorchToString(S), FontInfo(F, MeasurePixels)).X) * Size / MeasurePixels;
