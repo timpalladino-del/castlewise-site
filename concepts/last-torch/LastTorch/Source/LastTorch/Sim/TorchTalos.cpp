@@ -169,7 +169,7 @@ namespace Torch
 			{
 				SlideIn = bStruck ? 99.f : I; Warn.bOn = false; if (!bAimed && I < W) { bAimed = true; Push(G, "HIS ARM! SLIDE!", "", W, Swipe::Down); G.Say("giant", .5f); } if (!bStruck) { Menace = Clamp01(1.f - I / W); Warn.bOn = I < W; Warn.Heat = Menace; for (bool& l : Warn.Lane) l = false; }
 				if (G.bLearning && !G.IsAsking() && I < .30f && LearnedB[static_cast<int>(Blow::Sweep)] < 1) { ++LearnedB[static_cast<int>(Blow::Sweep)]; if (!G.IsSliding()) G.AskMove("SLIDE UNDER HIS ARM!", "It sweeps the whole road", AskDown); }
-				Rake(G, I, NearAt, Dt); if (I <= 0.f && !bStruck) { bStruck = true; Warn.bOn = false; G.Say("whoosh"); G.Say("hit", .5f); G.Kick(.6f); G.Burst("crash", G.World(-3.f, .5f, NearAt), 1.2f); Judge(G, !G.IsSliding(), static_cast<float>(G.Lane) * Wide_); }
+				Rake(G, I, NearAt, Dt); if (I <= 0.f && !bStruck) { bStruck = true; Warn.bOn = false; G.Say("whoosh"); G.Say("hit", .5f); G.Kick(.6f); G.Burst("crash", G.World(-4.7f, .5f, NearAt), 1.2f); Judge(G, !G.IsSliding(), static_cast<float>(G.Lane) * Wide_); }
 			}
 			else
 			{

@@ -458,7 +458,7 @@ void ALastTorchDirector::ShowItems()
 		{
 			// knocked over: the thing itself goes and pieces of it fly on along the road
 			if (!Torch::IsObstacle(I.What) || I.Broken > PiecesLast) continue;
-			FTorchVisual* V = Seen(I.Id | 0x80000000u, bNew); if (bNew) for (int32 k = 0; k < Pieces; ++k) V->Meshes.Add(Take(FString::Printf(I.On == Torch::Road::Harbour ? TEXT("SM_Plank%d") : TEXT("SM_Chunk%d"), k % 3)));
+			FTorchVisual* V = Seen(I.Id | 0x80000000u, bNew); if (bNew) for (int32 k = 0; k < Pieces; ++k) V->Meshes.Add(Take((I.On == Torch::Road::Harbour ? FString(TEXT("SM_Plank")) : FString(TEXT("SM_Chunk"))) + FString::FromInt(k % 3)));
 			Torch::Random R(I.Id * 31u + 7u); const float T = I.Broken, Wide = 1.1f * static_cast<float>(I.Lanes);
 			for (UStaticMeshComponent* C : V->Meshes)
 			{
