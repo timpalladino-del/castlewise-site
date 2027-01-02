@@ -36,6 +36,7 @@ namespace Torch
 		void Tongue(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Foot, const Vec3& Tip, float Wide, float Bright, int Seed, const Colour& C = Colour(1.f, 1.f, 1.f)) const;
 		void Fire(FxLayer& O, const Vec3& X, const Vec3& Y, const Vec3& At, float Size, float Bright, float Seed) const;
 		static void Sprite(std::vector<FxVertex>& O, const Vec3& X, const Vec3& Y, const Vec3& P, float Size, const Colour& C, int Seed = 0);
+		void Hearths(const Game& G, FxLayer& O, const Vec3& X, const Vec3& Y, const Vec3& Z) const;
 		void Life(const Game& G, FxLayer& O, const Vec3& X, const Vec3& Y, const Colour& Lit) const;
 		void Gods(const Game& G, FxLayer& O, const Vec3& X, const Vec3& Y, const Colour& Lit) const;
 		void Lane(const Game& G, std::vector<FxVertex>& O, float From, float To, float X, float Wide, const Colour& C) const;

@@ -195,7 +195,7 @@ namespace Torch
 		case Move::Cheer:                                                                        // the torch goes up as high as it will go
 		{
 			const float B = std::sin(T * 5.f), K = Ease(0.f, .35f, T); C[HipY] = (-.03f + .02f * B) * L; C[HipZ] = 0.f; Trunk(-4.f * K, -14.f * K, 0.f, -7.f * K + 2.f * B, -8.f * K, -12.f * K, 6.f); Feet(0.f, .12f, 0.f, 0.f, -.16f, 0.f); C[FootLX] = -.10f; C[FootRX] = .12f;
-			Arms(-18.f, 30.f, 96.f, 168.f * K, 12.f, 10.f); break;
+			Arms(-18.f, 30.f, 96.f, 160.f * K, 12.f - 34.f * K, 14.f); break;
 		}
 		case Move::Fly:                                                                          // stretched out along the air, one hand reaching ahead, the legs trailing and kicking gently
 		{

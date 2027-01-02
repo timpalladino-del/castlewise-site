@@ -170,6 +170,7 @@ namespace Torch
 		void DrawMap();
 		void DrawScores();
 		void DrawVillage();
+		void DrawEnding(const Game& G);
 		void DrawChapter(const Game& G);
 		void DrawCaption(const Notice& N, float Y);
 		void DrawDone(const Game& G, float T);

@@ -471,10 +471,10 @@ void ALastTorchDirector::ShowItems()
 	for (int32 k = 0; k < static_cast<int32>(Game.Braziers.size()); ++k)
 	{
 		const Torch::Brazier& B = Game.Braziers[static_cast<size_t>(k)]; const float Ahead = B.S - Game.S;
-		if (Ahead < -16.f || Ahead > 260.f || (Game.bChosen && (B.On == Torch::Road::Ocean || B.On == Torch::Road::Underworld) && B.On != Game.Branch)) continue;
+		if (Ahead < (Game.IsHome() ? -760.f : Game.Now == Torch::State::Won ? -90.f : -16.f) || Ahead > 260.f || (Game.bChosen && (B.On == Torch::Road::Ocean || B.On == Torch::Road::Underworld) && B.On != Game.Branch)) continue;
 		const Torch::Spot Here = Torch::Course::On(B.On, B.S - Torch::Course::StartOf(B.On)); bool bNew = false;
 		FTorchVisual* V = Seen(static_cast<uint32>(k) | 0x40000000u, bNew); if (bNew) V->Meshes.Add(Take(TEXT("SM_Brazier")));
-		V->Meshes[0]->SetRelativeTransform(FTransform(TorchToUnreal(Here.Turn()), TorchToUnreal(Here.Local(B.X, 0.f)))); if (B.Lit > .02f && Ahead > -7.f) Lit.Add({ B.Lit, TorchToUnreal(Here.Local(B.X, 2.1f)) });
+		V->Meshes[0]->SetRelativeTransform(FTransform(TorchToUnreal(Here.Turn()), TorchToUnreal(Here.Local(B.X, 0.f)))); if (B.Lit > .02f && Ahead > (Game.Now == Torch::State::Won ? -60.f : -7.f)) Lit.Add({ B.Lit, TorchToUnreal(Here.Local(B.X, 2.1f)) });
 	}
 	for (const Torch::Prop& T : Game.Props())
 	{

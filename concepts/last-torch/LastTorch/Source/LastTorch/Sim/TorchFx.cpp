@@ -89,6 +89,7 @@ namespace Torch
 			else if (N == "hurt") { Sparks(E.Pos + Up * .6f, 34, 7.f, .07f, .7f, Gold, Red, 7.f, Ride * .5f); Dust(E.Pos, 10, 1.4f, Ride * .3f, Stone); }
 			else if (N == "spark") Sparks(E.Pos, 16, 6.f, .06f, .35f, White, Gold, 6.f, Vec3());
 			else if (N == "hit" || N == "blow") { Sparks(E.Pos, static_cast<int>(36 * V), 15.f, .12f * V, .55f, White, Gold, 3.f, Vec3()); Sparks(E.Pos, static_cast<int>(20 * V), 9.f, .10f * V, .7f, Cyan, Violet, 3.f, Vec3()); for (int i = 0; i < 3; ++i) Rings.push_back({ E.Pos, -.05f * static_cast<float>(i), .45f, (2.6f + 1.4f * static_cast<float>(i)) * V, i == 1 ? Cyan : i ? Orange : White, false }); }
+			else if (N == "temple") Sparks(E.Pos, 26, 7.f * V, .30f * V, 1.6f, Gold, Orange, -2.f, Vec3());
 			else if (N == "relic" || N == "beacon") { Sparks(E.Pos, static_cast<int>(40 * V), 6.f * V, .09f * V, 1.1f, Gold, Teal, -1.5f, N == "relic" ? Ride * .8f : Vec3()); for (int i = 0; i < 4; ++i) Rings.push_back({ E.Pos, -.12f * static_cast<float>(i), .9f, 4.f * V, i % 2 ? Teal : Gold, false }); }
 		}
 
@@ -191,6 +192,36 @@ namespace Torch
 		Tongue(O.Flame, X, At - X * (Size * .55f) - Up * (.10f * Size), At - X * (Size * .62f) + Up * (Size * 1.5f) + X * Sway, Size * .78f, Show, N + 1); Tongue(O.Flame, X, At + X * (Size * .55f) - Up * (.10f * Size), At + X * (Size * .66f) + Up * (Size * 1.7f) + X * Sway, Size * .78f, Show, N + 2);
 		Tongue(O.Flame, X, At - Up * (.14f * Size), At + Up * (Size * 2.9f) + X * (Sway * 1.6f), Size * 1.25f, Show, N);
 		for (int i = 0; i < 4; ++i) { const float T = Clock * .62f + Seed + static_cast<float>(i) * .25f, K = T - std::floor(T); const uint32_t H = static_cast<uint32_t>(i) * 31u + static_cast<uint32_t>(std::floor(T)) * 17u + static_cast<uint32_t>(Seed * 53.f); Sprite(O.Glow, X, Y, At + X * ((Hash(H) - .5f) * Size * 1.3f + .3f * Size * std::sin(T * 7.f)) + Up * (Size * (1.2f + 4.2f * K)), .035f * (1.f - .5f * K), Gold.WithAlpha(Bright * (1.f - K))); }
+	}
+
+	/// Every fire she has woken: the bowls along the road, the temples on the hills, and at the end of the story the lanterns people send up.
+	void Effects::Hearths(const Game& G, FxLayer& O, const Vec3& X, const Vec3& Y, const Vec3& Z) const
+	{
+		const Vec3 Eye = G.Camera().Pos; const bool bHome = G.Now == State::Won && G.IsHome(); const float Reach = bHome ? 760.f : 120.f;
+		for (const Brazier& B : G.Braziers)
+		{
+			if (B.Lit <= 0.f || std::fabs(B.S - G.S) > Reach || (!(bHome && B.On == Course::At(B.S, G.Branch)) && B.On != G.Here() && B.On != Course::At(B.S, G.Branch))) continue;
+			const Spot Here = Course::On(B.On, B.S - Course::StartOf(B.On)); const Vec3 At = Here.Local(B.X, 1.62f); const float D = Dot(At - Eye, Z); if (D < .5f) continue;
+			const float Big = Smooth01(B.Lit) * (1.f + 1.5f * B.Flare); Fire(O, X, Y, At, .46f * Big, 1.f, B.S * .37f + B.X);
+			if (B.Flare > .02f) Sprite(O.Glow, X, Y, At + Up * .8f, 3.2f * B.Flare + .6f, Gold.WithAlpha(.55f * B.Flare)); if (bHome && D > 60.f) Sprite(O.Glow, X, Y, At + Up * .6f, .9f + D * .006f, Orange.WithAlpha(.55f));       // far fires still show as points
+		}
+		for (const Temple& T : G.Temples)
+		{
+			if (T.Lit <= 0.f) continue; const Vec3 Mid = T.Local(0.f, 7.f, 0.f); const float D = Dot(Mid - Eye, Z); if (D < -20.f || D > 1400.f) continue;
+			const float On = Smooth01(T.Lit), Beat = 1.f + .06f * std::sin(Clock * 7.f + T.P.x) + .04f * std::sin(Clock * 13.f + T.P.z);
+			for (float a : { -9.f, 0.f, 9.f }) Sprite(O.Glow, X, Y, T.Local(0.f, 6.5f, a), 8.5f * T.Size * Beat, Colour(1.f, .56f, .17f, .52f * On));            // the light inside, behind the columns
+			Sprite(O.Glow, X, Y, Mid + Up * (4.f * T.Size), (17.f + 16.f * T.Flare) * T.Size, Orange.WithAlpha((.07f + .30f * T.Flare) * On));
+			for (float sx : { -1.f, 1.f }) for (float sz : { -1.f, 1.f }) { const Vec3 At = T.Local(11.4f * sx, 2.6f, 17.2f * sz); if (Dot(At - Eye, Z) > 2.f) Fire(O, X, Y, At, (1.05f + .8f * T.Flare) * T.Size * On, 1.f, T.P.x * .13f + sx + 2.3f * sz); }
+		}
+		if (!bHome || G.LightRun() <= 0.f) return;
+		for (uint32_t i = 0; i < 190; ++i)
+		{	// sky lanterns, from both sides of the road and out on the water
+			const float A = Hash(i * 5u + 11u), B = Hash(i * 5u + 12u), C = Hash(i * 5u + 13u), Back = i < 26 ? 9.f + 30.f * A : 30.f + 520.f * A * A, Side = (i % 2 ? 1.f : -1.f) * (i < 26 ? 5.5f + 11.f * B : 7.f + (30.f + .22f * Back) * B * 1.6f);
+			const float Age = G.StateFor - Game::ToHer - Back / 120.f - 2.2f * C; if (Age <= 0.f) continue; const float Climb = 1.5f + 1.3f * C;
+			Vec3 P = G.World(Side + .9f * std::sin(Clock * .5f + 40.f * C), 0.f, Course::BeaconAt - Back); P.y = std::max(1.5f, P.y) + 1.f + Climb * Age * (1.f - .25f * std::exp(-Age)) + 9.f * B * Smooth01(Age * .3f); const float Dl = Dot(P - Eye, Z); if (Dl < 1.2f) continue;
+			const float In = Clamp01(Age * 1.4f), Beat = .9f + .1f * std::sin(Clock * 5.f + 30.f * A), Size = (.34f + .16f * B) * (1.f + Clamp01((Dl - 40.f) / 160.f) * 1.5f);
+			Sprite(O.Glow, X, Y, P, Size * 3.4f, Orange.WithAlpha(.20f * In * Beat)); Sprite(O.Dust, X * .74f, Y, P, Size, Colour(1.f, .50f, .16f, .85f * In)); Sprite(O.Glow, X * .62f, Y * .8f, P - Y * (.18f * Size), Size * .9f, Colour(1.f, .80f, .42f, .95f * In * Beat));
+		}
 	}
 
 	/// What makes the air alive: petals over the cliffs, spray and gulls by the sea, slow lights in the underworld, rain in the storm, mist on the water. Everything hangs in a box that travels with the eye, so nothing has to be remembered.
@@ -331,10 +362,8 @@ namespace Torch
 			Tongue(Out.Flame, X, Foot - L, Foot - L * 1.9f + Lean * .58f, .17f * Big, 1.f, 3); Tongue(Out.Flame, X, Foot + L, Foot + L * 2.1f + Lean * .66f, .17f * Big, 1.f, 5); Tongue(Out.Flame, X, Foot, Foot + Lean * Flick, .30f * Big, 1.f, 1);
 		}
 
-		for (const Brazier& B : G.Braziers)
-		{
-			if (B.Lit <= 0.f || std::fabs(B.S - G.S) > 120.f || (B.On != G.Here() && B.On != Course::At(B.S, G.Branch))) continue; const Vec3 At = Course::On(B.On, B.S - Course::StartOf(B.On)).Local(B.X, 1.62f); if (Dot(At - Eye, Z) < .5f) continue; Shade(Course::On(B.On, B.S - Course::StartOf(B.On)), B.X, 0.f, .95f, .95f, .5f); Fire(Out, X, Y, At, .46f * Smooth01(B.Lit), 1.f, B.S * .37f + B.X);
-		}
+		for (const Brazier& B : G.Braziers) if (B.Lit > 0.f && std::fabs(B.S - G.S) < 90.f && B.On == Course::At(B.S, G.Branch)) { const Spot Here = Course::On(B.On, B.S - Course::StartOf(B.On)); if (Dot(Here.Pos - Eye, Z) > 1.f) Shade(Here, B.X, 0.f, .95f, .95f, .5f); }
+		Hearths(G, Out, X, Y, Z);
 		for (const Item& I : G.Items)
 		{
 			if (!G.IsShown(I) || I.bBroken || IsObstacle(I.What)) continue; const float D = I.S - G.S; if (D < -4.f || D > 130.f) continue; const Vec3 P = G.SpotOf(I).Local(I.X, I.Y + .06f * std::sin(Clock * 3.f + I.S)); const float Pulse = .85f + .15f * std::sin(Clock * 6.f + I.S), Far = Clamp01((130.f - D) / 40.f);

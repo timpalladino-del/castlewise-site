@@ -63,13 +63,15 @@ static void WholeRun(Road B, float Dt, bool bLearn = false)
 		else for (int i = 0; i < 300; ++i) P.Step(1 / 60.f, i % 9 == 0);
 	}
 	for (const std::string& S : P.Sounds) { if (S.rfind("vo_", 0) == 0) { CHECK(FindVoice(S.c_str()), "no words for %s", S.c_str()); CHECK(std::ifstream("ArtSource/Sound/S_" + S + ".wav").good(), "nobody says %s", S.c_str()); } else CHECK((Have.count(S) || std::ifstream("ArtSource/Sound/S_" + S + ".wav").good()) && std::any_of(std::begin(EffectIds), std::end(EffectIds), [&S](const char* E) { return S == E; }), "no sound called %s", S.c_str()); }
-	for (int i = 0; i < 640; ++i)
+	int Flared = 0;
+	for (int i = 0; i < 1200; ++i)
 	{
-		P.Step(1 / 60.f); if (!P.G.IsHome() || P.G.StateFor < .5f) continue;      // she must be seen on the steps of the beacon, not in them or behind a column
+		P.Step(1 / 60.f); if (!P.G.IsHome() || P.G.StateFor < .5f) continue; if (P.G.StateFor > 9.f && P.G.StateFor < 9.1f) for (const Brazier& Br : P.G.Braziers) Flared += Br.Flare > 0.f; if (P.G.IsEnding() && P.G.StateFor >= Game::ToSky) continue;      // she must be seen on the steps of the beacon, not in them or behind a column
 		const Vec3 Feet = P.G.Under().Pos, Eye = P.G.Camera().Pos, Chest = Feet + Vec3(0.f, 1.1f, 0.f), Mid = P.G.World(0.f, 0.f, Course::BeaconAt) ; CHECK(Feet.y - Course::Where(P.G.S, B).Pos.y > 1.75f, "she stands in the steps");
 		for (int c = 0; c < 8; ++c) { const float Q = 6.2831853f * (static_cast<float>(c) + .5f) / 8.f; const Vec3 Col = Mid + Vec3(7.45f * std::sin(Q), 0.f, 7.45f * std::cos(Q)); float Near = 99.f; for (int k = 0; k <= 40; ++k) { const Vec3 W = Lerp(Eye, Chest, static_cast<float>(k) / 40.f); Near = std::min(Near, std::hypot(W.x - Col.x, W.z - Col.z)); } CHECK(Near > .9f, "a column hides her in the last scene (%.2f m)", static_cast<double>(Near)); }
 		const Vec3 Ahead = Unit(P.G.Camera().LookAt - Eye), To = Unit(Chest - Eye); CHECK(Dot(Ahead, To) > .88f, "she is out of the picture in the last scene");
 	}
+	CHECK(Flared > 0, "the light did not run down the road"); CHECK(!P.G.IsEnding(), "the ending does not end"); CHECK(P.Sounds.count("vo_boy"), "the boy never spoke"); for (const Temple& T : P.G.Temples) CHECK(T.Lit >= 1.f, "a temple is still dark"); CHECK(P.MostFx < 60000, "%zu effect corners in the ending", P.MostFx);
 	CHECK(P.Pages.Chosen.Best(LevelHydra) == P.G.Tally.Total() && P.Pages.Chosen.Flames(LevelHydra) >= 2, "the last score is not on the board once the beacon burns");
 	CHECK(P.G.Dawn > .95f, "the colour did not come back: %.2f", static_cast<double>(P.G.Dawn));
 }
@@ -151,6 +153,7 @@ static void Scenery()
 		for (Road R : { Road::Cliffs, Road::Ocean, Road::Underworld, Road::Causeway }) for (float S = 0.f; S < Course::Length(R); S += 2.f) { const Spot Q = Course::On(R, S); if (std::fabs(Q.Pos.x - V[0]) + std::fabs(Q.Pos.z - V[2]) > 12.f) continue; const Vec3 D = Vec3(V[0], V[1], V[2]) - Q.Pos; if (std::fabs(Dot(D, Q.Right)) < Course::HalfRoad && std::fabs(Dot(D, Q.Ahead)) < 1.5f && std::fabs(D.y) < 4.f) { if (Bad++ < 5) std::printf("  %s\n", L.c_str()); break; } }
 	}
 	CHECK(N > 5000, "%d pieces", N); CHECK(Bad == 0, "%d pieces stand in the road", Bad);
+	{ std::ifstream T("Content/LastTorch/Data/Scenery.txt"); std::string W; size_t K = 0; Game G; while (T >> W) { float Q[7]; for (float& V : Q) T >> V; if (W != "Temple") continue; CHECK(K < G.Temples.size() && std::fabs(G.Temples[K].P.x - Q[0]) < .02f && std::fabs(G.Temples[K].P.z - Q[2]) < .02f && std::fabs(G.Temples[K].Size - Q[6]) < .002f, "temple %zu is not where the world has it: write TorchTemples.inl again", K); ++K; } CHECK(K == G.Temples.size() && K > 10, "%zu temples in the world, %zu in the game", K, G.Temples.size()); }
 }
 
 static void Soak(int From, int To)
@@ -196,7 +199,7 @@ static void Daily()
 /// Where the eye and the runner go, for Tools/check_world.py
 static void PrintPath(Road B)
 {
-	Game G; G.Journey(false); AutoPilot A(B); for (int i = 0; i < 60 * 220 && !(G.Now == State::Won && G.StateFor > 6.f && G.IsHome()) && G.Now != State::Fallen; ++i) { A.Drive(G, 1 / 60.f); G.Tick(1 / 60.f); G.TakeEvents(); const Vec3 E = G.Camera().Pos; const Spot U = G.Under(); if (i % 3 == 0) std::printf("%.2f %.3f %.3f %.3f %.3f %.3f %.3f %.4f %.4f\n", static_cast<double>(G.S), static_cast<double>(E.x), static_cast<double>(E.y), static_cast<double>(E.z), static_cast<double>(U.Pos.x), static_cast<double>(U.Pos.y), static_cast<double>(U.Pos.z), static_cast<double>(U.Right.x), static_cast<double>(U.Right.z)); }
+	Game G; G.Journey(false); AutoPilot A(B); for (int i = 0; i < 60 * 220 && !(G.Now == State::Won && G.StateFor > 10.6f && G.IsHome()) && G.Now != State::Fallen; ++i) { A.Drive(G, 1 / 60.f); G.Tick(1 / 60.f); G.TakeEvents(); const Vec3 E = G.Camera().Pos; const Spot U = G.Under(); if (i % 3 == 0) std::printf("%.2f %.3f %.3f %.3f %.3f %.3f %.3f %.4f %.4f\n", static_cast<double>(G.S), static_cast<double>(E.x), static_cast<double>(E.y), static_cast<double>(E.z), static_cast<double>(U.Pos.x), static_cast<double>(U.Pos.y), static_cast<double>(U.Pos.z), static_cast<double>(U.Right.x), static_cast<double>(U.Right.z)); }
 }
 
 int main(int N, char** V)

@@ -112,6 +112,8 @@ namespace Torch
 		Put(U, Kind::Relic, 782.f, 0.f, 3, 1.2f);
 		Line(W, 808.f, 0, 8); Line(W, 832.f, -1, 4); Line(W, 832.f, 1, 4);
 
+#include "Sim/TorchTemples.inl"
+		Temples.clear(); for (const auto& T : TemplesAt) Temples.push_back({ { T[0], T[1], T[2] }, T[3], T[4] });
 		auto Lamps = [this](Road R, float A, float B, float Gap) { for (float At = A; At < B; At += Gap) for (int s = -1; s <= 1; s += 2) Braziers.push_back({ R, At, static_cast<float>(s) * 5.3f }); };
 		Lamps(C, 20.f, 400.f, 42.f); Lamps(O, 452.f, 780.f, 42.f); Lamps(U, 452.f, 780.f, 34.f); Lamps(W, 820.f, Course::EndAt - 20.f, 48.f);
 		std::stable_sort(Items.begin(), Items.end(), [](const Item& A, const Item& B) { return A.S < B.S; });
@@ -124,7 +126,7 @@ namespace Torch
 		const bool bTitle = Now == State::Title; Id = Which; const LevelInfo& L = Level(Id); const bool bPart = FromS >= 0.f; const Road Keep = Branch; bTutorial = bLearn && Id == LevelTheft; bJourney = false; if (!bPart) FromS = L.From;
 		Now = State::Running; StateFor = 0.f; S = FromS; Checkpoint = FromS; Flame = .85f; Dash = DashLeft = Dawn = 0.f; X.Reset(0.f); Lane = 0; Y = 0.f; bChosen = FromS >= Course::ForkAt; Branch = Id == LevelSea ? Road::Ocean : Id == LevelDead ? Road::Underworld : bChosen ? Keep : Road::Ocean;
 		Tally = Score(); Told = Caption = Notice(); Last = Popup(); Boss.Reset(); Doing = Move::Run; Did = 0.f; Takes = 1.f; Pace = FromS > 0.f ? 11.f : 8.f; Slow = SlowTo = 1.f; SlowFor = Trauma = Safe = Staggered = 0.f; TorchUp = 1.f; bCarried = bDive = bArrived = bAblaze = false; Stand = 0.f; FlyLeft = Fly = Surf = StoneLeft = Guard = 0.f; Stoned = 9.f; Stones = 0; bSurf = bTrail = bLanding = false; FlyY.Reset(0.f); Queued = Swipe::None; Rng.Reset(3); SinceMove = 9.f; Quiet = 0.f; Told_ = 0;
-		bLearning = bLearn; Ready = 0.f; Asked = AskNone; AskedFor = 0.f; bPointAtFlame = false; Lesson = FromS > 0.f ? 99 : 0; Praised = 0; for (int& T : Taught) T = FromS > 0.f ? 1 : 0; bToldEmber = FromS > 0.f; bToldFork = bToldRoad = false; Place(); for (Item& I : Items) if (I.S < S + 12.f) I.bGone = true; for (Brazier& B : Braziers) if (B.S < S) B.Lit = 1.f;
+		bLearning = bLearn; Ready = 0.f; Asked = AskNone; AskedFor = 0.f; bPointAtFlame = false; Lesson = FromS > 0.f ? 99 : 0; Praised = 0; for (int& T : Taught) T = FromS > 0.f ? 1 : 0; bToldEmber = FromS > 0.f; bToldFork = bToldRoad = false; Place(); for (Item& I : Items) if (I.S < S + 12.f) I.bGone = true; for (Brazier& B : Braziers) if (B.S < S) B.Lit = 1.f; { const Vec3 Her = Under().Pos; for (Temple& T : Temples) if (T.P.z - Her.z < 40.f) T.Lit = 1.f; }
 		PetV = {}; Pet.Pos = World(FromS <= 0.f ? 1.4f : -1.4f, 2.4f, S + 1.f); if (!bTitle) bCamSet = false; Opening = bPart || bTutorial ? 0.f : OpeningFor;
 		if (bTutorial) Tell("LEARN TO RUN", "Nice and slow. I will show you every move.", 3.f, Swipe::None, 2); Say("start");
 	}
@@ -342,7 +344,21 @@ namespace Torch
 			std::stable_sort(Items.begin(), Items.end(), [](const Item& A, const Item& B) { return A.S < B.S; });
 		}
 		if (Items.size() > 400) Items.erase(std::remove_if(Items.begin(), Items.end(), [this](const Item& I) { return I.bGone && I.S < S - 30.f; }), Items.end());
-		for (Brazier& B : Braziers) if (B.On == Here() || B.On == Course::At(S + 10.f, Branch)) { const bool bWas = B.Lit > 0.f; if (S > B.S - 9.f || Dawn > 0.f) B.Lit = Clamp01(B.Lit + Dt * 3.f); if (!bWas && B.Lit > 0.f && Now == State::Running) Say("light", .35f); }
+		TickLights(Dt);
+	}
+
+	/// The world was left dark. Bowls beside the road catch as she comes by, temples on the hills wake one after another, and at the very end
+	/// the light runs back along the whole road she came.
+	void Game::TickLights(float Dt)
+	{
+		const float Run = LightRun(); const Vec3 Her = Under().Pos;
+		auto Burn = [&](auto& L, bool bNear, float FromHome, float Quick) { const bool bWas = L.Lit > 0.f; if (bNear || Dawn >= 1.f) L.Lit = Clamp01(L.Lit + Dt * Quick); L.Flare = std::max(0.f, L.Flare - Dt * 1.1f); if (Run > 0.f && FromHome <= Run && FromHome > Run - 120.f * Dt - .01f) { L.Flare = 1.f; L.Lit = std::max(L.Lit, .5f); } return !bWas && L.Lit > 0.f; };
+		for (Brazier& B : Braziers) if (B.On == Here() || B.On == Course::At(S + 10.f, Branch) || bArrived) if (Burn(B, S > B.S - 9.f, Course::BeaconAt - B.S, 3.f) && Now == State::Running) Say("light", .35f);
+		for (Temple& T : Temples)
+		{
+			const float Dx = T.P.x - Her.x, Dz = T.P.z - Her.z, Far = std::sqrt(Dx * Dx + Dz * Dz);
+			if (Burn(T, Dz < 150.f || Far < 190.f, Far, .8f) && Now == State::Running && S > 30.f) { T.Flare = 1.f; Burst("temple", T.Local(0.f, 9.f, 0.f), T.Size); if (Far < 220.f) Say("fire", .22f); }
+		}
 	}
 
 	/// The first run explains itself: each new thing is met once, slowly, and time waits for the right move.
@@ -409,7 +425,8 @@ namespace Torch
 			{	// the flame has leapt from her torch into the bowl
 				bAblaze = true; Say("clear"); Say("fire"); Say("cheer", .7f); Burst("beacon", World(0.f, 7.8f, Course::BeaconAt), 3.f); Line("vo_home"); Tell("THE LIGHT COMES HOME", "", 3.2f, Swipe::None, 2); Kick(.5f); Events.push_back({ EventType::Save, "won", {}, 1.f });
 			}
-			if (bAblaze && StateFor > 4.4f && Told_ < 90) { Told_ = 90; Line("vo_boy"); } if (bAblaze) Dawn = Clamp01(Dawn + Dt / 3.2f); TickItems(Dt); break;
+			if (bAblaze && Told_ < 88 && StateFor > ToHer) { Told_ = 88; Say("whoosh"); Say("fire", .8f); } if (bAblaze && Told_ < 89 && StateFor > ToSky) { Told_ = 89; Say("relic", .7f); }
+			if (bAblaze && StateFor > ToVillage + .9f && Told_ < 90) { Told_ = 90; Line("vo_boy"); } if (bAblaze) Dawn = Clamp01(Dawn + Dt / 5.6f); TickItems(Dt); break;
 		}
 		case State::Fallen: Pace = MoveTowards(Pace, 0.f, 22.f * Dt); S += Pace * Dt; Y = std::max(0.f, Y - 9.f * Dt); Did += Dt; break;
 		default: Did += Dt; break;
@@ -433,7 +450,7 @@ namespace Torch
 		if ((Now == State::Title || Now == State::Running) && !Boss.IsOn() && (Chatter -= Dt) <= 0.f) { Chatter = 8.5f + 4.f * std::sin(Clock * 1.3f); if (Clock > 2.f) Say("chirp", Now == State::Title ? .55f : .35f); }
 		Pet.Size = PipSize(PipStage); const float Big = Pet.Size - 1.f;
 		Vec3 To = F.Local(X.x + Side * (1.35f + .9f * Big) + .18f * std::sin(Clock * 1.7f), Y * .8f + 1.30f + .55f * Big + .16f * std::sin(Clock * 2.3f), .1f + .8f * Dash);
-		if (Now == State::Title) To = F.Local(-.12f - .5f * Big, 1.80f + .35f * Big + .10f * std::sin(Clock * 2.3f), -.93f - .5f * Big); if (Now == State::Won) To = F.Local(-1.5f - .6f * Big, 1.7f + .4f * Big + .12f * std::sin(Clock * 2.3f), .2f);
+		if (Now == State::Title) To = F.Local(-.12f - .5f * Big, 1.80f + .35f * Big + .10f * std::sin(Clock * 2.3f), -.93f - .5f * Big); if (Now == State::Won) To = F.Local(-1.5f - .6f * Big, 1.7f + .4f * Big + .12f * std::sin(Clock * 2.3f), .2f); if (Now == State::Won && bArrived) To = F.Local(-.72f - .40f * Big, 1.72f + .30f * Big + .10f * std::sin(Clock * 2.3f), -.95f - .9f * Big);
 		if (Boss.IsOn()) { To = F.Local(X.x - 1.9f, Y + 2.5f, .8f); for (const Item& I : Items) if (I.What == Kind::Bolt && !I.bGone && I.S > S) To = World(I.X, I.Y + 1.1f, I.S); }
 		const Vec3 Ride = F.Ahead * (Pace * Going); const float K = 34.f, D = 9.5f; PetV = PetV + ((To - Pet.Pos) * K - (PetV - Ride) * D) * Dt; if (Dt > .5f) { Pet.Pos = To; PetV = Ride; } else Pet.Pos = Pet.Pos + PetV * Dt;
 		if ((Pet.Pos - To).Length() > 30.f) { Pet.Pos = To; PetV = Ride; }
@@ -470,12 +487,19 @@ namespace Torch
 		if (Now == State::Won && (Id != LevelHydra || bTutorial)) { Turned = 2.45f; Back = 5.2f; High = 1.7f; LookHigh = .2f; Fov = 58.f; Q = 2.6f; Across = X.x; }
 		else if (Now == State::Won)
 		{	// low behind her so that the bowl towers over both, then up and back while the colour floods out, then down to her for the results
-			const float K = bArrived ? Smooth01((StateFor - .8f) / 3.f) : 0.f, Page = bArrived ? Smooth01((StateFor - 3.9f) / 1.2f) : 0.f; Rise = 0.f; Across = 0.f; Q = bArrived ? 2.6f : 2.2f;
+			const float K = bArrived ? Smooth01((StateFor - .8f) / 3.f) : 0.f, Page = bArrived && StateFor > ToHer ? 1.f : 0.f; Rise = 0.f; Across = 0.f; Q = bArrived ? 2.6f : 2.2f;
 			Back = 11.5f + 3.f * K; High = 2.3f + 1.6f * K + 2.4f * Page; Look = Course::BeaconAt - StopAt; LookHigh = 5.8f - 4.4f * Page; Fov = 64.f;
 		}
 		if (Now == State::Fallen) { Turned = .5f; Back = 4.6f; High = 2.2f; LookHigh = .5f; Look = 1.f; Fov = 54.f; Q = 2.5f; }
 		Glide* G[8] = { &CamX, &CamY, &CamBack, &CamUp, &CamFov, &CamTurn, &LookY, &LookAhead }; const float V[8] = { Across, Rise, Back, High, Fov, Turned, LookHigh, Look };
 		for (int i = 0; i < 8; ++i) { if (!bCamSet) G[i]->Reset(V[i]); else G[i]->To(V[i], i == 0 ? std::max(Q, Boss.IsFinishing() ? 15.f : 7.5f) : Q, Dt + (Real - Dt) * .5f); } bCamSet = true;
+		if (Now == State::Won && IsEnding() && StateFor >= ToHer)
+		{	// two cuts, and from here on the glides above start afresh
+			const Spot H = Under(); const bool bHer = StateFor < ToSky; const float U = bHer ? (StateFor - ToHer) / (ToSky - ToHer) : Clamp01((StateFor - ToSky) / (ToVillage + 1.f - ToSky)); bCamSet = false;
+			if (bHer) { View.Pos = H.Local(-1.35f + .35f * U, 1.30f + .35f * U, 2.60f - .28f * U); View.LookAt = H.Local(-.16f, 1.62f, -.5f); View.FovY = 54.f; }
+			else { View.Pos = H.Local(20.f - 7.f * U, 19.f + 9.f * U, 27.f + 9.f * U); View.LookAt = H.Local(-3.f, 6.f - 2.f * U, -60.f); View.FovY = 62.f; }
+			View.Roll = 0.f; return;
+		}
 		// Behind her on the road when running; swung round her when a page or a finishing move asks for it.
 		const Spot H = Under(); const float A = CamTurn.x, W = Smooth01(std::fabs(A) / .6f); const Vec3 Run = Course::Where(S - CamBack.x, Branch).Local(CamX.x, CamUp.x + CamY.x), Dir = (H.Ahead * -std::cos(A) + H.Right * std::sin(A)) * CamBack.x, Orbit = H.Local(CamX.x, CamUp.x + CamY.x) + Dir;
 		const Vec3 LookRun = Course::Where(S + LookAhead.x, Branch).Local(CamX.x * .55f, LookY.x), LookOrbit = H.Local(CamX.x, LookY.x) + H.Ahead * (Boss.IsFinishing() ? 2.2f : 0.f);

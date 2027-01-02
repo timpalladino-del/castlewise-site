@@ -338,7 +338,7 @@ namespace Torch
 		case State::Running: DrawRun(G); if (G.Ready > 0.f) DrawReady(G); else if (G.IsAsking()) DrawAsk(G); else { DrawFork(G); if (G.Opening > 0.f) DrawChapter(G); else DrawNotice(G); DrawKeys(G); } if (!G.IsAsking()) DrawCaption(G.Caption, C.H - C.SafeBottom - (bKeys ? 384.f : 190.f)); break;
 		case State::Paused: DrawPause(G); break;
 		case State::Fallen: DrawFallen(G); break;
-		case State::Won: if (G.Id != LevelHydra || G.bTutorial) DrawDone(G, G.StateFor - .9f); else if (G.Dawn < 1.f || G.StateFor < 4.2f) { DrawNotice(G); DrawCaption(G.Caption, C.H - C.SafeBottom - 230.f); } else { DrawDone(G, G.StateFor - 4.2f); } break;
+		case State::Won: if (G.Id != LevelHydra || G.bTutorial) DrawDone(G, G.StateFor - .9f); else if (!G.IsHome() || G.IsEnding()) DrawEnding(G); else { DrawDone(G, G.StateFor - Game::EndingFor); Quad(C.W * .5f, C.H * .5f, C.W, C.H, Ink.WithAlpha(1.f - Clamp01((G.StateFor - Game::EndingFor) * 2.f))); } break;
 		}
 		if (Veil > 0.f) Quad(C.W * .5f, C.H * .5f, C.W, C.H, Ink.WithAlpha(Veil));
 		// the arrow keys always stand on something: the page's first button to begin with
@@ -568,6 +568,21 @@ namespace Torch
 	}
 
 	/// What someone says, along the foot of the picture. A god has his name in front of it.
+	/// The last minute of the story: the host shows the world, and then the village as it looks with every fire lit.
+	void Hud::DrawEnding(const Game& G)
+	{
+		const float T = G.IsHome() ? G.StateFor : 0.f; auto Flashed = [&](float At) { return T >= At ? std::max(0.f, 1.f - (T - At) * 3.f) : 0.f; };
+		const float In = Ease((T - Game::ToVillage) * .85f); if (In > 0.f)
+		{
+			const float On = Clamp01((T - Game::ToVillage) / (Game::EndingFor - Game::ToVillage)); Backdrop("village", 1.42f - .30f * Smooth01(On), .60f - .08f * On, .52f, In);
+			Soft(C.W * (.30f + .02f * std::sin(Clock * 3.f)), C.H * .47f, C.W * (.42f + .02f * std::sin(Clock * 11.f)), Orange.WithAlpha(.20f * In)); Embers(34, In); Fade(C.H * .62f, C.H, 0.f, .80f * In); Fade(0.f, C.H * .22f, .55f * In, 0.f);
+		}
+		Quad(C.W * .5f, C.H * .5f, C.W, C.H, Colour(1.f, .90f, .66f, .60f * std::max(Flashed(Game::ToHer), Flashed(Game::ToSky))));
+		DrawNotice(G); DrawCaption(G.Caption, C.H - C.SafeBottom - 300.f);
+		if (T > 2.2f) Line(bKeys ? "Enter: go on" : "Tap to go on", C.W * .5f, C.H - C.SafeBottom - 96.f, Style(Font::Hand, 38.f, White.WithAlpha(.62f * Clamp01(T - 2.2f)), 4.f));
+		if (T > Game::EndingFor - .6f) Quad(C.W * .5f, C.H * .5f, C.W, C.H, Ink.WithAlpha(Clamp01((T - Game::EndingFor + .6f) / .55f)));
+	}
+
 	void Hud::DrawCaption(const Notice& N, float Y)
 	{
 		if (!N.IsOn()) return; const float A = Clamp01(N.Age * 5.f) * Clamp01((N.Life - N.Age) * 4.f), X = C.W * .5f; const bool bGod = N.Tone == 1; const TextStyle S = Style(Font::Hand, 50.f, (bGod ? Gold : Cream).WithAlpha(A), 5.f); const float W = Measure ? Measure(N.Big, Font::Hand, 50.f) : 600.f; const bool bTwo = W > 880.f;
@@ -669,7 +684,7 @@ namespace Torch
 	{
 		const std::string Id = Pressed; const bool bTap = bTracking && std::fabs(X - StartX) < TapSlop && std::fabs(Y - StartY) < TapSlop; PointerCancel();
 		if (!Id.empty()) { for (const Button& B : Buttons) if (B.Id == Id && B.bEnabled && X >= B.X - 30.f && X <= B.X + B.W + 30.f && Y >= B.Y - 30.f && Y <= B.Y + B.H + 30.f) { Press(G, Id); return; } return; }
-		if (bTap && G.Now == State::Running) G.Answer();
+		if (bTap && G.Now == State::Running) G.Answer(); else if (bTap && G.Now == State::Won) G.SkipEnding();
 	}
 
 	void Hud::Press(Game& G, const std::string& Id)
@@ -707,7 +722,7 @@ namespace Torch
 
 	void Hud::Confirm(Game& G)
 	{
-		if (G.Now == State::Running) { G.Answer(); return; }
+		if (G.Now == State::Running) { G.Answer(); return; } if (G.Now == State::Won && G.IsEnding()) { G.SkipEnding(); return; }
 		for (const Button& B : Buttons) if (B.Id == Focus && B.bStop && B.bEnabled) { const std::string Id = Focus; Press(G, Id); return; }
 	}
 
@@ -715,6 +730,7 @@ namespace Torch
 	{
 		if (G.Now == State::Running) { if (G.Boss.IsFinishing()) return true; G.Pause(); Show(Page::None); return true; }
 		if (Open != Page::None) { if (Open == Page::Story && Host) Host("hush"); const Page To = Open == Page::Moves ? Page::Lesson : (Open == Page::Scores || Open == Page::HowTo || Open == Page::Village) && CameFrom == Page::Map && G.Now == State::Title ? Page::Map : Page::None; CameFrom = Page::None; Show(To); return true; }
+		if (G.Now == State::Won && G.IsEnding()) { G.SkipEnding(); return true; }
 		if (G.Now == State::Paused) { G.Resume(); return true; } if (G.Now != State::Title) { G.ToTitle(); Veil = 1.f; return true; } return false;
 	}
 }

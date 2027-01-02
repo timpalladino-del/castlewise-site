@@ -29,7 +29,9 @@ namespace Torch
 		bool bGone = false, bBroken = false, bPassed = false; float Broken = 0.f, Spin = 0.f; Vec3 Fly;                      // knocked over: seconds since, and where it goes
 	};
 
-	struct Brazier { Road On; float S, X; float Lit = 0.f; };
+	struct Brazier { Road On; float S, X; float Lit = 0.f, Flare = 0.f; };      // Flare: 1 the moment the light runs past, then fading
+	/// A temple on the hills: dark until she comes by with the flame.
+	struct Temple { Vec3 P; float Yaw, Size; float Lit = 0.f, Flare = 0.f; Vec3 Local(float Rx, float Uy, float Az) const { const float C = std::cos(Yaw), N = std::sin(Yaw); return P + Vec3(C * Rx + N * Az, Uy, C * Az - N * Rx) * Size; } };
 
 	/// Something to tell the player: one big line, one small line and perhaps a swipe to show.
 	struct Notice { std::string Big, Small; Swipe Show = Swipe::None; float Age = 0.f, Life = 0.f; int Tone = 0; bool IsOn() const { return Age < Life; } };
@@ -88,7 +90,7 @@ namespace Torch
 		float S = 0.f, Flame = .85f, Clock = 0.f, Dash = 0.f, DashLeft = 0.f, Dawn = 0.f;
 		float FlyLeft = 0.f, Fly = 0.f, Surf = 0.f, StoneLeft = 0.f, Guard = 0.f, Stoned = 9.f; int Stones = 0; bool bSurf = false;      // winged sandals, the wave, the shield: seconds left, 0..1 how far into it, blows the shield can still take and how long ago it took one
 		Glide X; int Lane = 0; float Y = 0.f; Road Branch = Road::Ocean; bool bChosen = false;
-		Score Tally; Notice Told, Caption; Popup Last; int Id = LevelTheft; bool bTutorial = false, bJourney = false; float Opening = 0.f, Checkpoint = 0.f; std::vector<Item> Items; std::vector<Brazier> Braziers; Hydra Boss;
+		Score Tally; Notice Told, Caption; Popup Last; int Id = LevelTheft; bool bTutorial = false, bJourney = false; float Opening = 0.f, Checkpoint = 0.f; std::vector<Item> Items; std::vector<Brazier> Braziers; std::vector<Temple> Temples; Hydra Boss;
 
 		/// 0: the road as the story first tells it. Anything else: a road of its own, the same every time for the same number.
 		uint64_t Seed = 0;
@@ -120,6 +122,14 @@ namespace Torch
 		Road Here() const { return Course::At(S, Branch); }
 		Spot Under() const { Spot P = Course::Where(S, Branch); P.Pos.y += Stand; return P; }
 		bool IsHome() const { return bArrived; }                            // she has reached the beacon
+		/// The end of the story, in seconds after she reaches the beacon: the bowl catches; her face, with the light running away down the road behind her;
+		/// the whole coast from above; and the village at home, which the host's pages paint.
+		static constexpr float ToHer = 3.3f, ToSky = 6.7f, ToVillage = 10.2f, EndingFor = 15.6f;
+		bool IsEnding() const { return bArrived && StateFor < EndingFor; }
+		float EndingLeft() const { return EndingFor - StateFor; }
+		void SkipEnding() { if (IsEnding() && StateFor > 1.2f) { StateFor = EndingFor; Dawn = 1.f; Told = Caption = Notice(); bCamSet = false; if (Told_ < 90) Told_ = 90; } }
+		/// How far down the road, in metres from the beacon, the light has run.
+		float LightRun() const { return !bAblaze ? 0.f : std::max(0.f, StateFor - ToHer + .3f) * 120.f; }
 		bool IsDone() const { return Now == State::Won && (Id != LevelHydra || bTutorial || bArrived); }
 		Vec3 World(float Across, float Up, float Along) const { return Course::Where(Along, Branch).Local(Across, Up); }
 		Spot SpotOf(const Item& I) const { return Course::On(I.On, I.S - Course::StartOf(I.On)); }
@@ -164,6 +174,7 @@ namespace Torch
 		void Coach();
 		void Teach();
 		void Pose(float Dt, float Real);
+		void TickLights(float Dt);
 		void TickGriffin(float Dt, float Going = 1.f);
 		void TickCamera(float Dt, float Real);
 		void Act(Move M, float Seconds);

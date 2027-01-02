@@ -47,7 +47,7 @@ int main(int N, char** V)
 		if (G.Boss.Fire.bOn) { const Spot S = Course::Where(G.Boss.Fire.S, G.Branch); std::fprintf(F, "fire %d", G.Boss.Fire.bHigh); Q(S.Turn(), S.Pos); std::fprintf(F, "\n"); }
 		for (float s = G.S - 12.f; s < G.S + 200.f; s += 3.f) { const Spot S = Course::Where(s, G.Branch); std::fprintf(F, "road"); Q(S.Turn(), S.Pos); std::fprintf(F, "\n"); }
 		FxLayer L; Fx.Build(G, L); for (const auto* Set : { &L.Glow, &L.Dust, &L.Flame }) { std::fprintf(F, "%s %zu", Set == &L.Glow ? "glow" : Set == &L.Dust ? "dust" : "flame", Set->size()); for (const FxVertex& W : *Set) std::fprintf(F, " %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f", W.P.x, W.P.y, W.P.z, W.C.r, W.C.g, W.C.b, W.C.a, W.U, W.V); std::fprintf(F, "\n"); }
-		for (const Brazier& B : G.Braziers) if (std::fabs(B.S - G.S) < 200.f && (B.On == Course::At(B.S, G.Branch))) { const Spot S = Course::On(B.On, B.S - Course::StartOf(B.On)); std::fprintf(F, "brazier"); Q(S.Turn(), S.Local(B.X, 0.f)); std::fprintf(F, "\n"); }
+		for (const Brazier& B : G.Braziers) if (std::fabs(B.S - G.S) < (G.IsHome() ? 600.f : 200.f) && (B.On == Course::At(B.S, G.Branch))) { const Spot S = Course::On(B.On, B.S - Course::StartOf(B.On)); std::fprintf(F, "brazier"); Q(S.Turn(), S.Local(B.X, 0.f)); std::fprintf(F, "\n"); }
 		std::fclose(F);
 		Canvas C0; C0.H = 1920.f; DrawList D; Pages.Draw(G, C0, D); std::snprintf(Name, sizeof Name, "%s/f%06.2f.hud", V[1], static_cast<double>(To)); F = std::fopen(Name, "w");
 		Write(F, D);
