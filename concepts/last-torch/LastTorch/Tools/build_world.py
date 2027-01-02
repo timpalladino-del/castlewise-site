@@ -676,6 +676,13 @@ def step_quay():
         r_ = .50; w = Mesh(); a = np.linspace(0, 2 * np.pi, 25); w.grid(np.array([[(h_, rr * math.cos(t), rr * math.sin(t)) for rr, h_ in ((r_ - .09, -.045), (r_, -.045), (r_, .045), (r_ - .09, .045), (r_ - .09, -.045))] for t in a]), 'Wood', (.46, .29, .17)); w.lathe([(.10, -.09), (.10, .09), (.001, .10)], 'Bronze', BRONZE * .7, 12, axis='x'); [w.put(Mesh().box((-.025, .06, -.03), (.025, r_ - .06, .03), 'Wood', (.60, .42, .25), 0), (0, 0, 0), 0, pitch=j * math.pi / 4) for j in range(8)]; m.put(w, (sg * .98, r_, -.1))
     [barrel(m, a_, tint=t_) for a_, t_ in (((-.42, .62, -.45), 1.), ((.42, .62, -.45), 1.12), ((.0, .62, .35), .92))]; barrel(m, (.0, 1.54, -.3), tint=1.08); [m.lathe([(.001, .0), (.10, .02), (.16, .14), (.20, .34), (.15, .52), (.07, .60), (.07, .70), (.11, .74)], 'Plaster', TILE * 1.1, 14, at=a_) for a_ in ((-.60, .62, .30), (.62, .62, .35), (-.3, .62, .62), (.34, .62, .66))]; m.put(Mesh().box((-.04, -.04, 0), (.04, .04, 1.1), 'Wood', (.56, .38, .22), .01), (-.5, .55, .8), pitch=.38).put(Mesh().box((-.04, -.04, 0), (.04, .04, 1.1), 'Wood', (.56, .38, .22), .01), (.5, .55, .8), pitch=.38); export('SM_Block_Harbour', m, 45, shade=(1., 0., .8))
 
+def step_nail():
+    """What Zeus drove into Talos: a square-cut spike of storm metal with a wide head, pointing out of his chest along z."""
+    n_ = Mesh(); m = n_; blue = np.array([.30, .78, 1.]); iron = np.array([.34, .40, .52])
+    m.lathe([(.0, -2.1), (.10, -1.7), (.20, -.9), (.25, -.02)], 'Glow', blue, 6); m.lathe([(.25, -.05), (.52, .0), (.74, .07), (.80, .18), (.74, .30), (.52, .38), (.50, .44), (.30, .50), (.0, .52)], 'Bronze', iron, 8)
+    m.lathe([(.60, .345), (.66, .355), (.60, .39), (.54, .395)], 'Glow', blue, 24); m.lathe([(.26, .50), (.24, .54), (.0, .56)], 'Glow', blue * 1.1, 8); m = Mesh(); m.put(n_, pitch=math.pi / 2); z = m.done()[0][:, 2]; assert z.max() < .6 and z.min() < -2, (z.min(), z.max()); export('SM_Nail', m, 32)
+
+
 def harbour_scenery():
     rng = np.random.default_rng(55); rows = []
     def put(kind, s_, o, dy=0., yaw=0., k=1., pitch=0., roll=0.): p, h = harbour(s_, o); rows.append((kind, *(p + [0, dy, 0]), math.degrees(float(h) + yaw), math.degrees(pitch), math.degrees(roll), k))
@@ -705,7 +712,7 @@ def harbour_scenery():
     s_ = -10.
     while s_ < 1080:
         big = rng.random() < .4; p, h = harbour(s_, rng.uniform(8.3, 9.0) + .3 * big); rows.append(('BoatMast' if big else 'Boat', p[0], -.28, p[2], math.degrees(float(h) + rng.uniform(-.10, .10) + (math.pi if rng.random() < .3 else 0)), rng.uniform(-1.5, 1.5), rng.uniform(-3, 3), rng.uniform(.9, 1.1))); s_ += rng.uniform(7.6, 15)
-    p, h = harbour(1300, 0); rows.append(('OldLight', p[0], p[1], p[2] + 17., 20., 0, 0, .78))
+    p, h = harbour(1306, -21); rows.append(('OldLight', p[0], -.6, p[2], 20., 0, 0, .78))      # beside the end of the mole, so that there is room for someone to kneel
     for s_ in np.arange(1110, 1290, 6.):                             # rocks along the foot of the mole
         for sg in (-1, 1): r_ = rng.uniform(1.6, 3.4); p, h = harbour(s_ + rng.uniform(-2, 2), sg * rng.uniform(8.6, 10.2)); rows.append(('Boulder', p[0], -.35 * r_, p[2], rng.uniform(0, 360), rng.uniform(-14, 14), rng.uniform(-14, 14), r_))
     return rows

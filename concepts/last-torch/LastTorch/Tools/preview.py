@@ -118,14 +118,15 @@ def hud(im, f):
 
 def frame(path, out, w=540, h=960, samples=24):
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; L = [l.split() for l in open(path)]; g = {l[0]: l[1:] for l in L}; f3 = lambda k: np.array(g[k][:3], float)
-    for n in ('Hero', 'Griffin', 'Hydra'): D[n] if n in D else D.__setitem__(n, np.load(os.path.join(ART, 'Work', n + '.npz')))
-    M = {n: mat(n, tex=f'T_{n}_Color.jpg') for n in ('Hero', 'Griffin', 'Hydra')}; stone, gold, red, blue, ember, sea = mat('stone', (.55, .5, .45)), mat('gold', (1, .6, .12), glow=3), mat('red', (.9, .1, .05), glow=1), mat('blue', (.3, .7, 1), glow=6), mat('ember', (1, .35, .05), glow=6), mat('sea', (.03, .2, .25), rough=.15)
-    drop = world(f3('cam'), float(g['storm'][0]), g) if WORLD else None; ROADS = ('Cliffs', 'Ocean', 'Underworld', 'Cliffs')
+    for n in ('Hero', 'Griffin', 'Hydra', 'Talos'): D[n] if n in D else D.__setitem__(n, np.load(os.path.join(ART, 'Work', n + '.npz')))
+    M = {n: mat(n, tex=f'T_{n}_Color.jpg') for n in ('Hero', 'Griffin', 'Hydra', 'Talos')}; stone, gold, red, blue, ember, sea = mat('stone', (.55, .5, .45)), mat('gold', (1, .6, .12), glow=3), mat('red', (.9, .1, .05), glow=1), mat('blue', (.3, .7, 1), glow=6), mat('ember', (1, .35, .05), glow=6), mat('sea', (.03, .2, .25), rough=.15)
+    drop = world(f3('cam'), float(g['storm'][0]), g) if WORLD else None; ROADS = ('Cliffs', 'Ocean', 'Underworld', 'Cliffs', 'Harbour')
     r = []
     for l in L:
         k, a = l[0], l[1:]
         if k in ('hero', 'griffin'): big = None if k == 'hero' else float(a.pop(0)); q = np.array(a, float).reshape(-1, 7); n = k.title(); mesh(n, skin(D[n], q, big and [big] * len(q)), D[n]['tri'], M[n], D[n]['uv'])
         elif k == 'hydra': q = np.array(a, float).reshape(-1, 8); mesh('Hydra', skin(D['Hydra'], q, q[:, 7]), D['Hydra']['tri'], M['Hydra'], D['Hydra']['uv'])
+        elif k == 'talos': q = np.array(a, float).reshape(-1, 7); o = mesh('Talos', skin(D['Talos'], q), D['Talos']['tri'], M['Talos'], D['Talos']['uv']); p_ = M['Talos'].node_tree.nodes['Principled BSDF']; p_.inputs['Metallic'].default_value = .45; p_.inputs['Roughness'].default_value = .5
         elif k in ('glow', 'dust', 'flame'): fx(k, a[1:], 0) if WORLD else None
         elif WORLD and k in ('torch', 'brazier', 'item'):
             n = {'torch': 'Torch', 'brazier': 'Brazier'}.get(k) or (('Low_', 'High_', 'Block_')[int(a[0])] + ROADS[int(a[1])] if int(a[0]) < 3 else [None, 'Bolt', 'Relic', 'Sandals', 'Trident', 'Shield'][int(a[0]) - 3]); q = np.array(a[3:] if k == 'item' else a, float)

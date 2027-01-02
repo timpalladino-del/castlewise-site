@@ -118,13 +118,6 @@ namespace Torch
 		if (T > Ready_) { Go(Phase::Fight); Move_ = 0; AttackT = 0.f; bHitThisRound = false; }
 	}
 
-	void Hydra::Judge(Game& G, bool bHit, float Across)
-	{
-		if (bHit) { G.Hurt(bHitThisRound ? .25f : .14f, !bHitThisRound); bHitThisRound = true; return; }
-		++G.Tally.Dodged; G.Say("whoosh"); const bool bClose = G.Moved() < .55f; G.Gain(bClose ? 400 : 200, bClose ? "CLOSE!" : "DODGED"); if (bClose) { G.Hold(.30f, .17f); G.Kick(.3f); }
-		const float L = Across; for (int i = 0; i < 4; ++i) G.Drop(Kind::Ember, G.S + 13.f + 2.6f * static_cast<float>(i), L);
-	}
-
 	/// One head strikes along one lane like a snake: it comes down in front of her, coils back with its mouth open, holds still for a breath, and then it is past her.
 	void Hydra::Lunge(Game& G, HydraHead& H, int i, float Goal, float K, float Wind, bool bHard, float Dt)
 	{
@@ -191,23 +184,11 @@ namespace Torch
 		const bool bNext = Move_ + 1 < Count[Round] && Plan[Round][Move_ + 1].Warn < .8f; if (K > Hit + Stay + (bNext ? .22f : Recover)) { ++Move_; AttackT = 0.f; Helper = -1; }
 	}
 
-	bool Hydra::OnSwipe(Game& G, Swipe W)
-	{
-		if (Now == Phase::Prompt && W == Swipe::Up) { G.Tally.Perfect++; G.Gain(1000, "PERFECT!"); Go(Phase::Leap); G.Hold(1.f, 0.f); G.Say("jump"); G.Tell("PERFECT!", "", .9f, Swipe::None, 2); G.Say("effort", .8f); FromS = G.S; FromX = G.X.x; FromY = G.Y; return true; }
-		return Now == Phase::Prompt || IsFinishing();
-	}
-
 	void Hydra::Tick(Game& G, float Dt)
 	{
 		if (Now == Phase::Away) return;
 		T += Dt; Clock += Dt;
-		if (Fire.bOn)
-		{
-			Fire.Age += Dt; Fire.S += (G.Speed() - 24.f / FireFlight) * Dt;
-			if (!Fire.bJudged && Fire.S < G.S + .3f) { Fire.bJudged = true; if (Fire.bHigh ? !G.IsSliding() : G.Y < .55f) { G.Hurt(bHitThisRound ? .25f : .14f, !bHitThisRound); bHitThisRound = true; } else { G.Tally.Dodged++; G.Say("whoosh"); G.Gain(250, "THROUGH THE FIRE!"); } }
-			if (G.bLearning && !G.IsAsking() && !Fire.bJudged && Fire.S - G.S < 11.5f && Learned[Fire.bHigh ? 3 : 2] < 1) { Learned[Fire.bHigh ? 3 : 2]++; if (Fire.bHigh ? !G.IsSliding() : G.Y <= 0.f) G.AskMove(Fire.bHigh ? "SLIDE UNDER IT!" : "JUMP OVER IT!", Fire.bHigh ? "The fire is high" : "The fire is low", Fire.bHigh ? AskDown : AskUp); }
-			if (Fire.S < G.S - 9.f) Fire.bOn = false;
-		}
+		TickWall(G, Dt, FireFlight);
 		HydraHead& H = Heads[static_cast<size_t>(Round)];
 		switch (Now)
 		{

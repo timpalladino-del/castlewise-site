@@ -3,6 +3,7 @@
 #pragma once
 #include "TorchCourse.h"
 #include "TorchHydra.h"
+#include "TorchTalos.h"
 
 namespace Torch
 {
@@ -13,7 +14,7 @@ namespace Torch
 	enum class Magic : uint8_t { None, Zeus, Poseidon, Hades };            // lightning on a lane, a wave across the road, shades at head height
 
 	/// The levels, in the order of the story. The crossroads at the end of the first decides which road is the second.
-	enum LevelId : int { LevelTheft, LevelSea, LevelDead, LevelHydra, LevelCount };
+	enum LevelId : int { LevelTheft, LevelSea, LevelDead, LevelHydra, LevelNight, LevelCount };
 	struct LevelInfo { const char *Number, *Name, *Tale, *Goal; float From, To; Road On; const char* Voice; int Target; };       // Target: the score that earns the third flame
 	const LevelInfo& Level(int Id);
 
@@ -50,7 +51,7 @@ namespace Torch
 		float HalfWidthTan(float Aspect) const;                            // portrait keeps the height, a wide window keeps the picture from going narrow
 	};
 
-	struct Mood { Vec3 SunTo; Colour Sun, Ambient, Haze, SkyTint, Sea, SeaShallow; float SunPower = 1.f, AmbientPower = 1.f, HazeThick = 1.f, Storm = 0.f, Wake = 40.f; };
+	struct Mood { Vec3 SunTo; Colour Sun, Ambient, Haze, SkyTint, Sea, SeaShallow; float SunPower = 1.f, AmbientPower = 1.f, HazeThick = 1.f, Storm = 0.f, Rain = 0.f, Wake = 40.f; bool bStars = false; };
 
 	struct Figure { BodyPose Body; Spot Frame; TorchHold Hold; };          // Body is relative to the frame
 	struct GriffinPose { float Size = 1.f; Vec3 Pos; Quat Turn; float Flap = 0.f; std::array<Quat, GriffinJoints> Bone; std::array<Vec3, GriffinJoints> At; };
@@ -81,7 +82,7 @@ namespace Torch
 		void Pause() { if (Now == State::Running) { Now = State::Paused; } }
 		void Resume() { if (Now == State::Paused) { Now = State::Running; if (Asked == AskNone) Ready = ReadyFor; } }
 		void Retry();                                                      // the level again; the Hydra keeps the heads she has already knocked out, at half the points
-		int Next() const { return bTutorial ? LevelTheft : Id == LevelTheft ? (Branch == Road::Underworld ? LevelDead : LevelSea) : Id < LevelHydra ? LevelHydra : -1; }
+		int Next() const { return bTutorial ? LevelTheft : Id == LevelTheft ? (Branch == Road::Underworld ? LevelDead : LevelSea) : Id < LevelHydra ? LevelHydra : Id == LevelHydra ? LevelNight : -1; }
 		void Tick(float RealSeconds);
 		std::vector<Event> TakeEvents() { std::vector<Event> E; E.swap(Events); return E; }
 
@@ -90,7 +91,14 @@ namespace Torch
 		float S = 0.f, Flame = .85f, Clock = 0.f, Dash = 0.f, DashLeft = 0.f, Dawn = 0.f;
 		float FlyLeft = 0.f, Fly = 0.f, Surf = 0.f, StoneLeft = 0.f, Guard = 0.f, Stoned = 9.f; int Stones = 0; bool bSurf = false;      // winged sandals, the wave, the shield: seconds left, 0..1 how far into it, blows the shield can still take and how long ago it took one
 		Glide X; int Lane = 0; float Y = 0.f; Road Branch = Road::Ocean; bool bChosen = false;
-		Score Tally; Notice Told, Caption; Popup Last; int Id = LevelTheft; bool bTutorial = false, bJourney = false; float Opening = 0.f, Checkpoint = 0.f; std::vector<Item> Items; std::vector<Brazier> Braziers; std::vector<Temple> Temples; Hydra Boss;
+		Score Tally; Notice Told, Caption; Popup Last; int Id = LevelTheft; bool bTutorial = false, bJourney = false; float Opening = 0.f, Checkpoint = 0.f; std::vector<Item> Items; std::vector<Brazier> Braziers; std::vector<Temple> Temples; Hydra Boss; Talos Giant;
+		/// Whoever stands in the road in this chapter.
+		Battle& Foe() { return Id == LevelNight ? static_cast<Battle&>(Giant) : Boss; } const Battle& Foe() const { return Id == LevelNight ? static_cast<const Battle&>(Giant) : Boss; }
+		/// A chapter that ends with the flame set down where everyone can see it: the beacon on the causeway, or the giant's hand at the end of the mole.
+		bool IsLast() const { return !bTutorial && (Id == LevelHydra || Id == LevelNight); }
+		float GoalS() const { return Id == LevelNight ? Course::HarbourEnd + 15.6f : Course::BeaconAt; }
+		float StopS() const { return Id == LevelNight ? Course::HarbourEnd + 7.5f : Course::BeaconAt - 4.5f; }
+		Vec3 Bowl() const { return Id == LevelNight ? Giant.Palm() : World(0.f, 7.3f, Course::BeaconAt); }
 
 		/// 0: the road as the story first tells it. Anything else: a road of its own, the same every time for the same number.
 		uint64_t Seed = 0;
@@ -130,7 +138,7 @@ namespace Torch
 		void SkipEnding() { if (IsEnding() && StateFor > 1.2f) { StateFor = EndingFor; Dawn = 1.f; Told = Caption = Notice(); bCamSet = false; if (Told_ < 90) Told_ = 90; } }
 		/// How far down the road, in metres from the beacon, the light has run.
 		float LightRun() const { return !bAblaze ? 0.f : std::max(0.f, StateFor - ToHer + .3f) * 120.f; }
-		bool IsDone() const { return Now == State::Won && (Id != LevelHydra || bTutorial || bArrived); }
+		bool IsDone() const { return Now == State::Won && (!IsLast() || bArrived); }
 		Vec3 World(float Across, float Up, float Along) const { return Course::Where(Along, Branch).Local(Across, Up); }
 		Spot SpotOf(const Item& I) const { return Course::On(I.On, I.S - Course::StartOf(I.On)); }
 		bool IsShown(const Item& I) const;

@@ -45,7 +45,7 @@ namespace Torch
 		static constexpr int Places = 10; std::array<std::array<Entry, Places>, LevelCount> Board{};      // the best scores of every level, best first
 		int Best(int L) const { return Board[static_cast<size_t>(L)][0].Points; }
 		int Flames(int L) const { int N = 0; for (const Entry& E : Board[static_cast<size_t>(L)]) N = std::max(N, E.Flames); return N; }
-		bool IsOpen(int L) const { return L == LevelTheft || BestFlames > 0 || Best(L) > 0 || (L == LevelHydra ? Best(LevelSea) > 0 || Best(LevelDead) > 0 : Best(LevelTheft) > 0); }
+		bool IsOpen(int L) const { return L == LevelTheft || BestFlames > 0 || Best(L) > 0 || (L == LevelNight ? Best(LevelHydra) > 0 : L == LevelHydra ? Best(LevelSea) > 0 || Best(LevelDead) > 0 : Best(LevelTheft) > 0); }
 		/// Today's run: the same road for everyone on the same day, and a count of days in a row.
 		int DailyLevel(int Today) const { const int L = Today % 3; return IsOpen(L) ? L : LevelTheft; }
 		/// The village at home: seven fires lit by the embers she has carried there, and the great one that only the end of the road can light.

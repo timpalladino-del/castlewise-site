@@ -26,12 +26,13 @@ struct Player
 	Player() { Pages.Measure = [](const std::string& S, Font F, float Size) { float X = 0.f; for (char c : S) X += Wide[static_cast<size_t>(F)][static_cast<size_t>(c) & 127u]; return X * Size; }; }
 	void Step(float Dt, bool bDraw = true)
 	{
-		G.Tick(Dt); Time += Dt; const std::vector<Event> E = G.TakeEvents(); for (const Event& V : E) { if (V.Type == EventType::Sound) Sounds.insert(V.Text); if (V.Type == EventType::Burst && V.Text == "crash" && G.Boss.Now == Hydra::Phase::Fight && G.Tally.Hits == HitsBefore && std::fabs(G.X.x - static_cast<float>(G.Lane) * Course::LaneWidth) < .2f && (V.Pos - G.Under().Pos).Length() < 7.f) { ++Strikes; CHECK(std::fabs(Dot(V.Pos - G.Under().Pos, G.Under().Right) - G.X.x) > 1.9f, "a head falls on her although she is in a safe lane (%.2f m)", static_cast<double>(std::fabs(Dot(V.Pos - G.Under().Pos, G.Under().Right) - G.X.x))); } }
+		G.Tick(Dt); Time += Dt; const std::vector<Event> E = G.TakeEvents(); for (const Event& V : E) { if (V.Type == EventType::Sound) Sounds.insert(V.Text); if (V.Type == EventType::Burst && V.Text == "crash" && G.Foe().Now == Battle::Phase::Fight && G.Tally.Hits == HitsBefore && std::fabs(G.X.x - static_cast<float>(G.Lane) * Course::LaneWidth) < .2f && (V.Pos - G.Under().Pos).Length() < 7.f) { ++Strikes; CHECK(std::fabs(Dot(V.Pos - G.Under().Pos, G.Under().Right) - G.X.x) > 1.9f, "a head falls on her although she is in a safe lane (%.2f m)", static_cast<double>(std::fabs(Dot(V.Pos - G.Under().Pos, G.Under().Right) - G.X.x))); } }
 		HitsBefore = G.Tally.Hits; Fx.Tick(G, E, Dt); Pages.Tick(G, E, Dt);
 		if (G.Told.IsOn() && (Told.empty() || Told.back() != G.Told.Big)) Told.push_back(G.Told.Big);
 		const Vec3 Eye = G.Camera().Pos, Her = G.Hero().Frame.Pos + G.Hero().Frame.Turn().Rotate(G.Hero().Body.At[0]); if (!bFirst) { EyeJump = std::max(EyeJump, (Eye - LastEye).Length() / Dt); HerJump = std::max(HerJump, (Her - LastHer).Length() / Dt); } LastEye = Eye; LastHer = Her; bFirst = false; Fastest = std::max(Fastest, G.Speed());
 		if (!Sane(Eye) || !Sane(Her) || !(G.Camera().FovY > 20.f && G.Camera().FovY < 120.f)) { CHECK(false, "a number ran away at %.1f s", static_cast<double>(Time)); std::exit(1); }
 		for (const HydraHead& H : G.Boss.Heads) if (H.bShown) for (const Vec3& P : H.At) if (!Sane(P)) { CHECK(false, "the Hydra ran away"); std::exit(1); }
+		if (G.Giant.bShown && G.Id == LevelNight) for (const Vec3& Q : G.Giant.At) if (!Sane(Q)) { CHECK(false, "Talos ran away"); std::exit(1); }
 		if (!bDraw) return; FxLayer L; Fx.Build(G, L); MostFx = std::max(MostFx, L.Glow.size() + L.Dust.size()); for (const auto* S : { &L.Glow, &L.Dust }) { if (S->size() % 3) CHECK(false, "half a triangle"); for (const FxVertex& V : *S) if (!Sane(V.P) || !std::isfinite(V.C.a)) { CHECK(false, "an effect ran away"); std::exit(1); } }
 		DrawList D; for (const Canvas& C : { Canvas{}, Canvas{ 1080.f, 2340.f, 130.f, 90.f }, Canvas{ 3000.f, 1920.f } }) { D.clear(); Pages.Draw(G, C, D); for (const DrawCmd& K : D) if (!K.Pic.empty()) { if (!Pictures.count(K.Pic)) { Pictures.insert(K.Pic); CHECK(std::ifstream("ArtSource/UI/UI_" + K.Pic + ".png").good() || std::ifstream("ArtSource/UI/UI_" + K.Pic + ".jpg").good(), "there is no picture %s", K.Pic.c_str()); } for (const Vertex& V : K.Verts) if (!(V.u > -.001f && V.u < 1.001f && V.v > -.001f && V.v < 1.001f)) { CHECK(false, "%s is drawn past its edge (%.3f, %.3f)", K.Pic.c_str(), static_cast<double>(V.u), static_cast<double>(V.v)); std::exit(1); } } else if (K.bText && K.Style.Fill.a > .9f && !(G.ForkShown() > 0.f && G.ForkShown() < 1.f)) { const float W = Pages.Measure(K.Text, K.Style.Face, K.Style.Size); if (K.x - W / 2 < -40.f || K.x + W / 2 > C.W + 40.f || K.y < -160.f || K.y > C.H + 160.f) { CHECK(false, "'%s' leaves the screen (%.0f, %.0f, %.0f wide)", K.Text.c_str(), static_cast<double>(K.x), static_cast<double>(K.y), static_cast<double>(W)); std::exit(1); } } }
 	}
@@ -47,22 +48,9 @@ static void Roads()
 	}
 }
 
-/// The whole story: the lesson if it is wanted, the theft, one of the two roads, and the Hydra, each from its own start.
-static void WholeRun(Road B, float Dt, bool bLearn = false)
+/// After the Hydra: the steps of the beacon, the light down the road, the village.
+static void HomeAgain(Player& P, Road B)
 {
-	Player P; P.Pages.bKeys = bLearn; AutoPilot A(B); int Frames = 0; const char* N = B == Road::Ocean ? "ocean" : "underworld"; std::set<std::string> Have; for (const SoundClip& C : MakeSounds()) { Have.insert(C.Id); CHECK(C.Samples.size() > 1000, "%s is empty", C.Id); }
-	std::vector<std::pair<int, bool>> Plan; if (bLearn) Plan.push_back({ LevelTheft, true }); for (int L : { LevelTheft, B == Road::Ocean ? LevelSea : LevelDead, LevelHydra }) Plan.push_back({ L, false });
-	for (const auto& Q : Plan)
-	{
-		const int L = Q.first; P.bFirst = true; P.EyeJump = P.HerJump = P.Time = 0.f; P.MostFx = 0; P.Strikes = 0; P.Told.clear(); P.G.Begin(L, Q.second || (bLearn && L == LevelHydra)); while (P.G.Now == State::Running && P.Time < 180.f) { A.Drive(P.G, Dt); P.Step(Dt, ++Frames % 7 == 0); }
-		std::printf("%s, %s%s at %.0f fps: %.1f s, %s points, x%d, %d embers, %d close, %d hits, flame %.2f, camera up to %.0f m/s, hero up to %.0f m/s, %zu effect corners\n", N, Q.second ? "tutorial" : Level(L).Name, bLearn && !Q.second ? " (first run)" : "", static_cast<double>(1.f / Dt), static_cast<double>(P.Time), std::to_string(P.G.Tally.Total()).c_str(), P.G.Tally.TopTimes, P.G.Tally.Embers, P.G.Tally.Close, P.G.Tally.Hits, static_cast<double>(P.G.Flame), static_cast<double>(P.EyeJump), static_cast<double>(P.HerJump), P.MostFx);
-		CHECK(P.G.Now == State::Won, "%s was not finished", Level(L).Name); CHECK(P.G.Tally.Hits == 0, "%d hits in %s", P.G.Tally.Hits, Level(L).Name); CHECK(P.EyeJump < 75.f, "the camera jumps: %.0f m/s in %s", static_cast<double>(P.EyeJump), Level(L).Name); CHECK(P.HerJump < 75.f, "she jumps: %.0f m/s", static_cast<double>(P.HerJump)); CHECK(P.MostFx < 40000, "%zu", P.MostFx);
-		if (Q.second) { CHECK(P.Pages.Chosen.bLearned, "the lesson was not kept"); CHECK(P.Pages.Chosen.Best(L) == 0, "a lesson is on the board"); }
-		else if (P.G.Now == State::Won) { if (L != LevelHydra) CHECK(P.Pages.Chosen.Best(L) == P.G.Tally.Total() && P.Pages.Chosen.Flames(L) >= 2, "the score is not on the board"); CHECK(P.G.Tally.Total() > Level(L).Target / 2 && P.G.Tally.Total() < 10LL * Level(L).Target, "%s points for a target of %d", std::to_string(P.G.Tally.Total()).c_str(), static_cast<int>(Level(L).Target)); CHECK(L == LevelHydra ? P.G.Next() < 0 : P.Pages.Chosen.IsOpen(P.G.Next()), "the story does not go on after %s", Level(L).Name); }
-		if (L == LevelHydra) { CHECK(P.G.Boss.HeadsLeft() == 0, "heads left"); CHECK(P.Strikes >= 5, "only %d strikes were watched", P.Strikes); CHECK(P.Told.size() > 12, "only %zu directions", P.Told.size()); }
-		else for (int i = 0; i < 300; ++i) P.Step(1 / 60.f, i % 9 == 0);
-	}
-	for (const std::string& S : P.Sounds) { if (S.rfind("vo_", 0) == 0) { CHECK(FindVoice(S.c_str()), "no words for %s", S.c_str()); CHECK(std::ifstream("ArtSource/Sound/S_" + S + ".wav").good(), "nobody says %s", S.c_str()); } else CHECK((Have.count(S) || std::ifstream("ArtSource/Sound/S_" + S + ".wav").good()) && std::any_of(std::begin(EffectIds), std::end(EffectIds), [&S](const char* E) { return S == E; }), "no sound called %s", S.c_str()); }
 	int Flared = 0;
 	for (int i = 0; i < 1200; ++i)
 	{
@@ -74,6 +62,39 @@ static void WholeRun(Road B, float Dt, bool bLearn = false)
 	CHECK(Flared > 0, "the light did not run down the road"); CHECK(!P.G.IsEnding(), "the ending does not end"); CHECK(P.Sounds.count("vo_boy"), "the boy never spoke"); for (const Temple& T : P.G.Temples) CHECK(T.Lit >= 1.f, "a temple is still dark"); CHECK(P.MostFx < 60000, "%zu effect corners in the ending", P.MostFx);
 	CHECK(P.Pages.Chosen.Best(LevelHydra) == P.G.Tally.Total() && P.Pages.Chosen.Flames(LevelHydra) >= 2, "the last score is not on the board once the beacon burns");
 	CHECK(P.G.Dawn > .95f, "the colour did not come back: %.2f", static_cast<double>(P.G.Dawn));
+}
+
+/// After Talos: he kneels, takes the flame out of her torch, and stands up with it.
+static void LastNight(Player& P)
+{
+	float PalmLow = 99.f, PalmHigh = 0.f, Near = 99.f, Jump = 0.f; Vec3 Was; bool bHad = false; for (int i = 0; i < 1500; ++i)
+	{
+		P.Step(1 / 60.f); const Vec3 H = P.G.Giant.Palm(); if (bHad) Jump = std::max(Jump, (H - Was).Length() * 60.f); Was = H; bHad = true; if (!P.G.IsHome()) continue; if (P.G.StateFor < .9f) { PalmLow = std::min(PalmLow, H.y); Near = std::min(Near, (H - P.G.Hero().Frame.Pos).Length()); } if (P.G.StateFor > 6.f) PalmHigh = std::max(PalmHigh, H.y);
+	}
+	std::printf("  his hand: %.1f m high when he takes the flame, %.1f m from her, %.1f m when he stands; it moves at up to %.0f m/s\n", static_cast<double>(PalmLow), static_cast<double>(Near), static_cast<double>(PalmHigh), static_cast<double>(Jump));
+	CHECK(Near < 10.f, "his hand is %.1f m away when the flame leaps", static_cast<double>(Near)); CHECK(PalmHigh > 18.f, "he does not stand up: %.1f m", static_cast<double>(PalmHigh)); CHECK(!P.G.IsEnding(), "the night does not end"); CHECK(P.Sounds.count("vo_tower") && P.Sounds.count("vo_free"), "the storyteller is silent"); CHECK(P.G.Dawn > .95f, "no morning"); CHECK(P.Pages.Chosen.Best(LevelNight) == P.G.Tally.Total() && P.Pages.Chosen.Flames(LevelNight) >= 2, "the night is not on the board"); CHECK(P.MostFx < 60000, "%zu effect corners", P.MostFx);
+}
+
+/// The whole story: the lesson if it is wanted, the theft, one of the two roads, and the Hydra, each from its own start.
+static void WholeRun(Road B, float Dt, bool bLearn = false)
+{
+	Player P; P.Pages.bKeys = bLearn; AutoPilot A(B); int Frames = 0; const char* N = B == Road::Ocean ? "ocean" : "underworld"; std::set<std::string> Have; for (const SoundClip& C : MakeSounds()) { Have.insert(C.Id); CHECK(C.Samples.size() > 1000, "%s is empty", C.Id); }
+	std::vector<std::pair<int, bool>> Plan; if (bLearn) Plan.push_back({ LevelTheft, true }); for (int L : { LevelTheft, B == Road::Ocean ? LevelSea : LevelDead, LevelHydra, LevelNight }) Plan.push_back({ L, false });
+	for (const auto& Q : Plan)
+	{
+		const int L = Q.first; P.bFirst = true; P.EyeJump = P.HerJump = P.Time = 0.f; P.MostFx = 0; P.Strikes = 0; P.Told.clear(); P.G.Begin(L, Q.second || (bLearn && L >= LevelHydra)); float FoughtTo = 0.f; while (P.G.Now == State::Running && P.Time < 180.f) { A.Drive(P.G, Dt); P.Step(Dt, ++Frames % 7 == 0); if (P.G.Foe().IsOn()) FoughtTo = P.G.S; }
+		std::printf("%s, %s%s at %.0f fps: %.1f s, %s points, x%d, %d embers, %d close, %d hits, flame %.2f, camera up to %.0f m/s, hero up to %.0f m/s, %zu effect corners\n", N, Q.second ? "tutorial" : Level(L).Name, bLearn && !Q.second ? " (first run)" : "", static_cast<double>(1.f / Dt), static_cast<double>(P.Time), std::to_string(P.G.Tally.Total()).c_str(), P.G.Tally.TopTimes, P.G.Tally.Embers, P.G.Tally.Close, P.G.Tally.Hits, static_cast<double>(P.G.Flame), static_cast<double>(P.EyeJump), static_cast<double>(P.HerJump), P.MostFx);
+		CHECK(P.G.Now == State::Won, "%s was not finished", Level(L).Name); CHECK(P.G.Tally.Hits == 0, "%d hits in %s", P.G.Tally.Hits, Level(L).Name); CHECK(P.EyeJump < 75.f, "the camera jumps: %.0f m/s in %s", static_cast<double>(P.EyeJump), Level(L).Name); CHECK(P.HerJump < 75.f, "she jumps: %.0f m/s", static_cast<double>(P.HerJump)); CHECK(P.MostFx < 40000, "%zu", P.MostFx);
+		if (Q.second) { CHECK(P.Pages.Chosen.bLearned, "the lesson was not kept"); CHECK(P.Pages.Chosen.Best(L) == 0, "a lesson is on the board"); }
+		else if (P.G.Now == State::Won) { if (L < LevelHydra) CHECK(P.Pages.Chosen.Best(L) == P.G.Tally.Total() && P.Pages.Chosen.Flames(L) >= 2, "the score is not on the board"); CHECK(P.G.Tally.Total() > Level(L).Target / 2 && P.G.Tally.Total() < 10LL * Level(L).Target, "%s points for a target of %d", std::to_string(P.G.Tally.Total()).c_str(), static_cast<int>(Level(L).Target)); CHECK(L == LevelNight ? P.G.Next() < 0 : L == LevelHydra ? P.G.Next() == LevelNight : P.Pages.Chosen.IsOpen(P.G.Next()), "the story does not go on after %s", Level(L).Name); }
+		if (L == LevelHydra) { CHECK(P.G.Boss.HeadsLeft() == 0, "heads left"); CHECK(P.Strikes >= 5, "only %d strikes were watched", P.Strikes); CHECK(P.Told.size() > 12, "only %zu directions", P.Told.size()); HomeAgain(P, B); }
+		else if (L == LevelNight)
+		{
+			std::printf("  the night: %s, road used up to S %.0f of %.0f\n", N, static_cast<double>(FoughtTo), static_cast<double>(Course::HarbourEnd)); CHECK(P.G.Giant.NailsLeft() == 0, "nails left"); CHECK(P.Strikes >= 5, "only %d blows were watched", P.Strikes); CHECK(P.Told.size() > 12, "only %zu directions", P.Told.size()); CHECK(FoughtTo < Course::HarbourEnd - 45.f, "the fight runs out of road: S %.0f", static_cast<double>(FoughtTo)); LastNight(P);
+		}
+		else for (int i = 0; i < 300; ++i) P.Step(1 / 60.f, i % 9 == 0);
+	}
+	for (const std::string& S : P.Sounds) { if (S.rfind("vo_", 0) == 0) { CHECK(FindVoice(S.c_str()), "no words for %s", S.c_str()); CHECK(std::ifstream("ArtSource/Sound/S_" + S + ".wav").good(), "nobody says %s", S.c_str()); } else CHECK((Have.count(S) || std::ifstream("ArtSource/Sound/S_" + S + ".wav").good()) && std::any_of(std::begin(EffectIds), std::end(EffectIds), [&S](const char* E) { return S == E; }), "no sound called %s", S.c_str()); }
 }
 
 /// Every recording the game asks for is there, captions last as long as the voice, and the music changes with the place.

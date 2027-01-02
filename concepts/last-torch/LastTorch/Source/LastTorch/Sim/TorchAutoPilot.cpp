@@ -12,10 +12,10 @@ namespace Torch
 			if (G.AskedFor < 1.5f || Wait > 0.f) return;
 			const int M = G.Asked; Make(G, M & AskAny || M & AskUp ? Swipe::Up : M & AskDown ? Swipe::Down : (M & AskLeft) && (M & AskRight) && !G.bChosen && G.S > Course::ForkAt - 70.f ? (Want == Road::Ocean ? Swipe::Left : Swipe::Right) : M & AskLeft ? Swipe::Left : Swipe::Right); Wait = .2f; bFireDone = true; return;
 		}
-		const Hydra& B = G.Boss;
+		const Battle& B = G.Foe();
 		if (B.IsOn())
 		{
-			if (B.Now == Hydra::Phase::Prompt && B.T > .05f) { if (Wait <= 0.f) { Make(G, Swipe::Up); Wait = .2f; } return; }
+			if (B.Now == Battle::Phase::Prompt && B.T > .05f) { if (Wait <= 0.f) { Make(G, Swipe::Up); Wait = .2f; } return; }
 			if (!B.Fire.bOn) bFireDone = false; else if (!bFireDone && !B.Fire.bJudged && B.Fire.S - G.S < (B.Fire.bHigh ? 6.f : 7.5f)) { bFireDone = true; Make(G, B.Fire.bHigh ? Swipe::Down : Swipe::Up); }
 			if (B.SlideIn < .34f && !G.IsSliding() && Wait <= 0.f) { Make(G, Swipe::Down); Wait = .3f; }
 			if (B.Warn.bOn && B.Warn.Heat > (G.bLearning ? .66f : .42f) && B.Warn.Lane[G.Lane + 1]) { int Best = G.Lane; for (int d = 1; d <= 2 && Best == G.Lane; ++d) for (int s = -1; s <= 1; s += 2) { const int L = G.Lane + s * d; if (L >= -1 && L <= 1 && !B.Warn.Lane[L + 1]) { Best = L; break; } } Steer(G, Best); }
