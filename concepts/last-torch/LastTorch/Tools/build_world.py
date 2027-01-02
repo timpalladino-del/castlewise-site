@@ -149,7 +149,7 @@ def export(name, m, smooth=42, weld=True, shade=None, part=False):
         # the world turned inside out? corners run the other way in game axes, so the way out is told by the finished triangles
         a = dim(P, T[:, ::-1], N, reach=shade[0], floor=shade[1]); K = K * (1 - shade[2] * (1 - a))[:, None]
     if part: np.savez(os.path.join(WORK, 'mesh_' + name + '.npz'), pos=P.astype(np.float32), tri=T.astype(np.int32), uv=U.astype(np.float32), col=K.astype(np.float32), mat=M.astype(np.int8), slots=m.mats, nor=N.astype(np.float32)); print(f'{name:20s}{len(T):8d} tris  (a part)', flush=True); return
-    slots = [x + '_Near' if x in ('Marble', 'Bronze', 'Gold', 'Glow', 'Glass', 'Leaf') + PAINTED + (('Wood', 'Window') if 'Harbour' in name else ()) and name.startswith(('SM_Low', 'SM_High', 'SM_Block', 'SM_Gate')) else x for x in m.mats]; me = bpy.data.meshes.new(name)
+    slots = [x + '_Near' if x in ('Marble', 'Bronze', 'Gold', 'Glow', 'Glass', 'Leaf') + PAINTED + (('Wood', 'Window') if 'Harbour' in name else ()) and name.startswith(('SM_Low', 'SM_High', 'SM_Block', 'SM_Gate', 'SM_Roller')) else x for x in m.mats]; me = bpy.data.meshes.new(name)
     if weld and np.isnan(N).all():                                   # join what touches, so light runs smoothly over it
         key = np.round(np.c_[P / 1e-3, U / 1e-3, K / .01]).astype(np.int64); _, i, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); P, U, K, N, T = P[i], U[i], K[i], N[i], inv[T]
     ok = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2]); T, M = T[ok], M[ok]; np.savez(os.path.join(WORK, 'mesh_' + name + '.npz'), pos=P.astype(np.float32), tri=T.astype(np.int32), uv=U.astype(np.float32), col=K.astype(np.float32), mat=M.astype(np.int8), slots=slots, nor=N.astype(np.float32))
@@ -325,7 +325,6 @@ def step_props():
 def step_things():
     """What is on the road: things in the way, things to pick up, and the fire bowls beside it."""
     rng = np.random.default_rng(21); W = 4.2
-    drum = lambda L, r, col: Mesh().lathe([(r * .55, -L / 2), (r * .98, -L / 2), (r, -L / 2 + .07), (r, L / 2 - .07), (r * .98, L / 2), (r * .55, L / 2)], 'Marble', col, 40, flutes=20, depth=.09, axis='x')
     def rubble(m, n, x0, x1, r, mat='Marble', col=MARBLE):
         for _ in range(n): s = rng.uniform(*r); c = Mesh().box((-s, -s * .7, -s * .8), (s, s * .7, s * .8), mat, col * rng.uniform(.8, 1.05), s * .3); m.put(c, (rng.uniform(x0, x1), s * .5, rng.uniform(-.7, .7)), rng.uniform(0, 6), pitch=rng.uniform(-.4, .4), roll=rng.uniform(-.4, .4))
     crystal = lambda m, at, h, lean, tw: m.put(part('Crystal'), (at[0], at[1] - h * .06, at[2]), tw, h, roll=lean)
@@ -351,9 +350,9 @@ def step_things():
         else: [crystal(m, (x, 0, zz), h, l, rng.uniform(0, 6)) for x, zz, h, l in ((0, .05, 2.3, .03), (-.52, -.12, 1.35, .22), (.55, -.1, 1.45, -.2), (-.1, -.5, .8, .1))]; stones(m, 12, -.95, .95, (.2, .6), tint, .6)
         export(f'SM_Block_{skin}', m, shade=(1.1, 0., .85))
     for i in range(3): z = part('Pebble', np.array([(1., .8, .7), (.7, 1., .8), (.8, .7, 1.)][i]) * (.60, .44, .34)[i]); P, T, U, K, M, N = z.done(); m = Mesh(); m.add(P - (P.min(0) + P.max(0)) / 2, T, 'Boulder', K * 1.15, U, N); export(f'SM_Chunk{i}', m, 180)
-    m = Mesh(); m.put(drum(1.86, .98, MARBLE * [1.25, 1.2, 1.1]))      # a drum of a fallen column that comes rolling down the road: its middle is its axle
-    for sg in (-1, 1): m.lathe([(.001, sg * .85), (.16, sg * .85), (.17, sg * .80), (.30, sg * .80), (.31, sg * .86), (.56, sg * .88)][::1 if sg < 0 else -1], 'Marble', MARBLE * [.92, .86, .76], 40, axis='x')
-    export('SM_Roller', m, shade=(.8, 0., .9))
+    half = [(.001, .80), (.17, .80), (.20, .76), (.52, .76), (.57, .90), (.93, .93), (1.0, .84), (1.0, .30), (.95, .26), (.95, .0)]; m = Mesh()      # a drum of a fallen column that comes rolling down the road: its middle is its axle. One closed shape, grooved like the column it was
+    m.lathe([(r, -x) for r, x in half] + half[-2::-1], 'Marble', MARBLE * [1.12, 1.07, .98], 80, flutes=20, depth=.10, axis='x')
+    export('SM_Roller', m, shade=(.5, None, .8))
     lo, hi = span('Tripod'); k = 1.60 / (hi[1] - lo[1]); m = Mesh(); m.put(part('Tripod', (k,) * 3), (0, -lo[1] * k, 0)); export('SM_Brazier', m, shade=(.9, 0., .8))
     m = Mesh(); m.lathe([(.001, -.26), (.026, -.25), (.024, .1), (.03, .22)], 'Wood', (.34, .20, .11), 12); [m.lathe([(.031, y), (.036, y + .012), (.031, y + .025)], 'Gold', GOLD, 14) for y in (-.18, .05)]; m.lathe([(.03, .20), (.05, .235), (.046, .26), (.085, .35), (.098, .41), (.082, .415), (.05, .36), (.001, .34)], 'Gold', GOLD, 18); m.lathe([(.090, .345), (.103, .352), (.103, .366), (.092, .374)], 'Gold', GOLD * .8, 24); m.lathe([(.055, .245), (.064, .255), (.055, .268)], 'Gold', GOLD * .8, 20)
     for y in np.linspace(-.15, .02, 7): m.lathe([(.027, y - .010), (.0325, y), (.027, y + .010)], 'Wood', np.array([.50, .24, .12]) * (1 if int(round(y * 1000)) % 2 else .8), 12)                       # leather wound round the grip
